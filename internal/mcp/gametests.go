@@ -78,12 +78,16 @@ func snapshotPath(root, rel string) (string, error) {
 	return abs, nil
 }
 
+// gameTestLimit is how long one game_test call may run in all: the files
+// run one after the other and the call has no timeout argument.
+var gameTestLimit = 10 * time.Minute
+
 var toolGameTest = &tool{
 	name: "game_test", title: "Run the game tests",
 	description: "Build the target and replay the recorded-input game tests (tests/*.gametest.toml) in VICE, one after the " +
 		"other, as Run 6502 Tests does in the IDE (same replay, caps and results): C64 programs only, VICE from the settings, " +
 		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
-		"assertion (frame, what, got, want). A program must not be running (call stop first). Takes a few seconds a test.",
+		"assertion (frame, what, got, want). A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: the first target.", 100),
 		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
@@ -143,11 +147,18 @@ var toolGameTest = &tool{
 		env.WorkDir = p.Root
 		rows := make([]gameRow, 0, len(files))
 		pass, fail := 0, 0
+		tctx, cancel := context.WithTimeout(ctx, gameTestLimit)
+		defer cancel()
+		timedOut := false
 		for _, rel := range files {
 			if ctx.Err() != nil {
 				return errResult("Cancelled.")
 			}
-			row := runGameFile(ctx, env, p.Root, rel, prg, caps.Frames(), caps.FileBytes())
+			if tctx.Err() != nil {
+				timedOut = true // the rows so far are the answer
+				break
+			}
+			row := runGameFile(tctx, env, p.Root, rel, prg, caps.Frames(), caps.FileBytes())
 			if row.Passed {
 				pass++
 			} else {
@@ -155,7 +166,12 @@ var toolGameTest = &tool{
 			}
 			rows = append(rows, row)
 		}
-		return okResult(map[string]any{"passed": pass, "failed": fail, "tests": rows})
+		out := map[string]any{"passed": pass, "failed": fail, "tests": rows}
+		if timedOut || ctx.Err() == nil && tctx.Err() != nil {
+			out["timed_out"] = true
+			out["message"] = "The game tests ran out of time (" + gameTestLimit.String() + "); the rows are the files done so far."
+		}
+		return okResult(out)
 	},
 }
 

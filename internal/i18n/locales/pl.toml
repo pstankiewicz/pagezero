@@ -3153,6 +3153,7 @@ git_branch_from_prompt = "Nazwa nowej gałęzi z {{.From}} (Enter tworzy ją i p
 git_rename_prompt = "Nowa nazwa gałęzi {{.Name}}:"
 git_rename_what = "Zmienić nazwę można tylko lokalnej gałęzi."
 git_rename_exists = "Gałąź o nazwie {{.Name}} już istnieje."
+git_rename_same = "Nazwa się nie zmieniła."
 git_ok_rename = "Zmieniono nazwę gałęzi {{.Old}} na {{.New}}."
 git_ok_branch_created = "Utworzono gałąź {{.Name}} z {{.From}}."
 git_checkout_tag_title = "Przełącz na tag"

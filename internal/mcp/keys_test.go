@@ -84,3 +84,19 @@ func TestGameTestTool(t *testing.T) {
 		t.Errorf("snapshot outside: %v", rows[1])
 	}
 }
+
+func TestGameTestTimeLimit(t *testing.T) {
+	old := gameTestLimit
+	gameTestLimit = time.Nanosecond
+	defer func() { gameTestLimit = old }()
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": tomlOne, "src/main.asm": goodSrc,
+		"tests/a.gametest.toml": "[[assert]]\nframe = 1\n",
+		"tests/b.gametest.toml": "[[assert]]\nframe = 1\n",
+	}})
+	r.init()
+	got := r.ok("game_test", nil)
+	if got["timed_out"] != true || len(got["tests"].([]any)) > 1 {
+		t.Fatalf("limit %v", got)
+	}
+}

@@ -20,6 +20,9 @@ type runState struct {
 	wake chan struct{}
 	// readyAt are the hooks of the stop at READY once armed (zero: not).
 	readyAt readyHooks
+	// readyAdded says that the breakpoint at the end hook is the server's
+	// own (the agent's breakpoints are never removed).
+	readyAdded bool
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
@@ -123,7 +126,7 @@ var toolRun = &tool{
 	schema: obj(map[string]any{
 		"target": strProp("Target name. Default: the first target.", 100),
 		"debug":  boolProp("Run under the debugger. Default true."),
-		"stop_at_ready": boolProp("BASIC V2 programs on the C64 and VIC-20 (needs debug): stop when the program ends " +
+		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
 			"reason \"BASIC ready\"."),
 	}),
@@ -148,6 +151,7 @@ var toolRun = &tool{
 		if st := ctl.Status(); st.Busy || st.Running {
 			return errResult("A program is already running or being built. Call stop first.")
 		}
+		s.disarmReady() // the stop at READY is per run
 		if a.StopAtReady {
 			if r := s.armReady(ws); r != nil {
 				return r
@@ -209,6 +213,7 @@ var toolStop = &tool{
 		if r := s.trust(); r != nil {
 			return r
 		}
+		s.disarmReady()
 		ctl := s.controller()
 		if !ctl.Stop() {
 			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
@@ -449,7 +454,7 @@ var toolWaitStop = &tool{
 		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error.",
 	schema: obj(map[string]any{
 		"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30),
-		"until_ready": boolProp("BASIC V2 programs on the C64 and VIC-20: also stop when the program ends and BASIC is back " +
+		"until_ready": boolProp("BASIC V2 programs on the C64 only: also stop when the program ends and BASIC is back " +
 			"at READY (as run's stop_at_ready; arm it at run when the program may end quickly)."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {

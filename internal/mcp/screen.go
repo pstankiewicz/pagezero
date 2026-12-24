@@ -20,6 +20,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
+	"pagezero/internal/project"
 )
 
 // The text screen tools: screen reads the text screen of the running
@@ -99,6 +100,10 @@ func vic20Layout(r9002, r9003, r9005 byte) textScreen {
 	switch r9005 & 0x0F {
 	case 0:
 		ts.charset = "rom upper"
+	case 1: // the ROM's reversed sets
+		ts.charset = "rom upper (reversed)"
+	case 3:
+		ts.charset, ts.lower = "rom lower (reversed)", true
 	case 2:
 		ts.charset, ts.lower = "rom lower", true
 	default:
@@ -257,7 +262,7 @@ var toolScreen = &tool{
 		"in $DD00 and the screen base in $D018; VIC-20: its size and place from the VIC). Letters follow the character set " +
 		"(upper case set: capitals; lower case set: both cases); a graphics character is ▒. reverse marks reverse cells with #. " +
 		"Works while the program runs (it pauses for the read) or is stopped. colours adds the colour RAM (0-15 a cell); " +
-		"png writes a picture of the whole display to a .png file in the project's build folder.",
+		"png writes a picture of the whole display to a .png file in the project's build folder (C64 only).",
 	schema: obj(map[string]any{
 		"colours": boolProp("Also return the colour RAM, one row of hex digits a screen row."),
 		"codes":   boolProp("Also return the screen codes, one row of hex bytes a screen row."),
@@ -278,6 +283,9 @@ var toolScreen = &tool{
 		}
 		var pngRel, pngAbs string
 		if a.PNG != "" {
+			if msg := pngMachineRefusal(mach); msg != "" {
+				return errResult(msg)
+			}
 			var msg string
 			pngRel, pngAbs, msg = buildFilePath(ws.Project().Root, a.PNG, ".png")
 			if msg != "" {
@@ -328,6 +336,17 @@ func hexRows(b []byte, cols int, f string) []string {
 	return out
 }
 
+// pngMachineRefusal is the refusal of a screenshot on a machine whose
+// display colours the tool cannot draw. The grab gives VIC-I palette
+// indices on the VIC-20, and PageZero has no table for them (the C64 table
+// would show another picture).
+func pngMachineRefusal(machineID string) string {
+	if machineID == "vic20" {
+		return "png is not available on the VIC-20: its display colours are not the C64's and PageZero has no table for them. Read the text with the screen tool (colours gives the colour RAM)."
+	}
+	return ""
+}
+
 // buildFilePath checks a path for a file the tools write: inside the
 // project, in its build folder, with the extension ext, and writable by the
 // write rules. msg is the refusal.
@@ -336,7 +355,7 @@ func buildFilePath(root, p, ext string) (rel, abs, msg string) {
 	if err != nil {
 		return "", "", "png: " + err.Error()
 	}
-	if !strings.HasPrefix(strings.ToLower(rel), "build/") || len(rel) <= len("build/") {
+	if !hasBuildPrefix(rel) {
 		return "", "", "png must be a path in the build folder, such as build/screen.png."
 	}
 	if !strings.EqualFold(filepath.Ext(rel), ext) {
@@ -452,4 +471,17 @@ var toolWaitForScreen = &tool{
 		}
 		return okResult(out)
 	},
+}
+
+// hasBuildPrefix reports whether rel is a path below the build folder; the
+// case counts where the file system tells the cases apart.
+func hasBuildPrefix(rel string) bool {
+	const b = "build/"
+	if len(rel) <= len(b) {
+		return false
+	}
+	if project.FoldCase() {
+		return strings.EqualFold(rel[:len(b)], b)
+	}
+	return rel[:len(b)] == b
 }

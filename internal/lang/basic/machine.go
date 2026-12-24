@@ -237,3 +237,15 @@ func DetokenizeAuto(prg []byte, def *Dialect) ([]byte, *Dialect, error) {
 	out, err := DetokenizeDialect(prg, d)
 	return out, d, err
 }
+
+// DetokenizeListing is DetokenizeAuto for tools that map a text line to a
+// program line: a $0D byte inside a program line is spelled {return} in
+// quotes and {$0d} outside, so it never splits the line.
+func DetokenizeListing(prg []byte, def *Dialect) ([]byte, *Dialect, error) {
+	d := DetectDialect(prg)
+	if d == nil {
+		d = def.orV2()
+	}
+	out, err := detokenize(prg, d, true)
+	return out, d, err
+}

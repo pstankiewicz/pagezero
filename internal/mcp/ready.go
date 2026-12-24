@@ -16,20 +16,19 @@ import (
 
 // errNoReadyMachine is the refusal of the READY stop for a machine whose
 // BASIC ROM the server does not know.
-var errNoReadyMachine = errors.New("the stop at READY knows the BASIC V2 ROM of the C64 and the VIC-20 only")
+var errNoReadyMachine = errors.New("the stop at READY works on the C64 only: BASIC programs are debugged on the C64 only")
 
 // readyHooks are the BASIC V2 ROM addresses of the stop at READY: the common
 // end of END and STOP (entered also when the program runs off its last
 // line), and the direct mode loop BASIC goes on to after READY. printed.
-// The VIC-20's BASIC is the C64's, $2000 higher.
+// The controller debugs BASIC programs on the C64 only, so only the C64's
+// ROM addresses are here.
 type readyHooks struct{ end, loop uint16 }
 
 func readyHooksFor(machineID string) (readyHooks, error) {
 	switch machineID {
 	case "c64":
 		return readyHooks{end: 0xA84B, loop: 0xA480}, nil
-	case "vic20":
-		return readyHooks{end: 0xC84B, loop: 0xC480}, nil
 	}
 	return readyHooks{}, errNoReadyMachine
 }
@@ -52,13 +51,22 @@ func (s *Server) armReady(ws *cli.Workspace) *toolResult {
 	}
 	ctl := s.controller()
 	ctl.Breakpoints.SetProject(ws.Project())
+	s.cmu.Lock()
+	ours := s.readyAdded
+	s.cmu.Unlock()
 	b, exists := ctl.Breakpoints.GetAddr(h.end)
-	if !exists {
+	added := false
+	switch {
+	case exists && !ours && b.Condition != readyCondition:
+		// the agent's own breakpoint: never change its condition
+		return errResult(fmt.Sprintf("There is a breakpoint at $%04X already (the stop at READY needs that address). Clear it with clear_breakpoint first.", h.end))
+	case !exists:
 		if ctl.Breakpoints.Len() >= maxBreakpoints {
 			return errResult(fmt.Sprintf("Too many breakpoints (the limit is %d). Clear some with clear_breakpoint first.", maxBreakpoints))
 		}
 		ctl.Breakpoints.ToggleAddr(h.end)
 		b, _ = ctl.Breakpoints.GetAddr(h.end)
+		added = true
 	}
 	if b.Condition != readyCondition {
 		ctl.Breakpoints.UpdateID(b.ID, func(x *ide.Breakpoint) { x.Condition = readyCondition })
@@ -66,8 +74,29 @@ func (s *Server) armReady(ws *cli.Workspace) *toolResult {
 	ctl.BreakpointsChanged()
 	s.cmu.Lock()
 	s.readyAt = h
+	s.readyAdded = s.readyAdded && exists || added
 	s.cmu.Unlock()
 	return nil
+}
+
+// disarmReady ends the stop at READY, which is per run: it removes the
+// breakpoint armReady added (one the agent set itself stays) and forgets the
+// hooks. It runs at stop and at a run that does not ask for the stop.
+func (s *Server) disarmReady() {
+	s.cmu.Lock()
+	h, added := s.readyAt, s.readyAdded
+	s.readyAt, s.readyAdded = readyHooks{}, false
+	ctl := s.ctl
+	s.cmu.Unlock()
+	if h.end == 0 || ctl == nil {
+		return
+	}
+	if added {
+		if b, ok := ctl.Breakpoints.GetAddr(h.end); ok && b.Condition == readyCondition {
+			ctl.Breakpoints.ToggleAddr(h.end)
+			ctl.BreakpointsChanged()
+		}
+	}
 }
 
 // settleReady is called when the program stopped while the stop at READY is

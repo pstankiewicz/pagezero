@@ -1278,6 +1278,7 @@ func (s *state) gitInit() {
 // opens it as the project.
 func (s *state) gitClone() {
 	s.ask(s.tr.T("git_clone_prompt"), "", nil, func(url string) {
+		url = strings.TrimSpace(url)
 		if err := gitrepo.ValidURL(url); err != nil {
 			s.gitNote(s.gitErrText(err), true)
 			return

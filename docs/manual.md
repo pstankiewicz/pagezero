@@ -551,14 +551,16 @@ never trusts a folder by itself, and the agent has no tool for it.
   `wait_stop` (up to 30 seconds). One program runs at a time.
 - Knowing when a BASIC program has finished: `run` with `stop_at_ready`
   true, or `wait_stop` with `until_ready` true, stops a BASIC V2 program on
-  the C64 or the VIC-20 when it ends (END, STOP, its last line, RUN/STOP, or
+  the C64 (other machines get a clear refusal: BASIC programs are debugged on
+  the C64 only) when it ends (END, STOP, its last line, RUN/STOP, or
   a run time error) and lets BASIC go on to READY, so the screen shows
   `READY.` (and the error message). `wait_stop` then reports the reason
   `BASIC ready`, `ended` (`END`, `BREAK` or `error`), `basic_line` and the
   error text. It is a breakpoint on BASIC's common end of END and STOP
-  ($A84B, $C84B on the VIC-20) with the condition `@cpu:$3a != $ff`, which
-  holds only while a program runs, so a command typed at READY never
-  stops there. Arm it with `run` when the program may end quickly: one that
+  ($A84B) with the condition `@cpu:$3a != $ff`, which holds only while a
+  program runs, so a command typed at READY never stops there. The stop is
+  per run: `stop`, or a `run` without `stop_at_ready`, removes it. A
+  breakpoint of your own at $A84B is never changed (the call is refused). Arm it with `run` when the program may end quickly: one that
   ended before `until_ready` was called is not seen. It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
@@ -566,10 +568,11 @@ never trusts a folder by itself, and the agent has no tool for it.
   screen the VIC shows now (the VIC bank in $DD00 and the screen base in
   $D018), not always $0400; on the VIC-20 the size and place come from the
   VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
-  or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
+  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
   cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
   and `png` writes a picture of the display to a `.png` file in the build
-  folder (`build/...`; any other place is refused).
+  folder (`build/...`; any other place is refused; C64 only, the VIC-20's
+  colours have no table yet).
 - `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second.
@@ -584,6 +587,8 @@ never trusts a folder by itself, and the agent has no tool for it.
   it (up to `timeout_seconds`), and the result says how many keys were
   typed and how many are left. A program that reads the keyboard matrix
   itself (most games) does not see these keys; use a game test for those.
+  In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
+  one key of a long text can be lost; check the screen when it matters.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in

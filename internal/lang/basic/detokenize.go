@@ -39,6 +39,13 @@ func Detokenize(prg []byte) ([]byte, error) { return DetokenizeDialect(prg, nil)
 // an unused number in the table as nothing. Unlike petcat, a prefix at the
 // end of a line is listed as ($ce) and the line ends there.
 func DetokenizeDialect(prg []byte, d *Dialect) ([]byte, error) {
+	return detokenize(prg, d, false)
+}
+
+// detokenize is DetokenizeDialect. With crName a $0D byte inside a line is
+// spelled {return} (in quotes) or {$0d} (outside) instead of ending the text
+// line as petcat does, so every program line is exactly one text line.
+func detokenize(prg []byte, d *Dialect, crName bool) ([]byte, error) {
 	if len(prg) < 2 {
 		return nil, ErrTooShort
 	}
@@ -59,7 +66,7 @@ func DetokenizeDialect(prg []byte, d *Dialect) ([]byte, error) {
 		}
 		num := int(prg[pos+2]) | int(prg[pos+3])<<8
 		var complete bool
-		out, pos, complete = appendLine(d, out, num, prg, pos+4)
+		out, pos, complete = appendLine(d, out, num, prg, pos+4, crName)
 		if !complete {
 			return out, ErrTruncated
 		}
@@ -70,7 +77,7 @@ func DetokenizeDialect(prg []byte, d *Dialect) ([]byte, error) {
 // appendLine lists the line text that starts at prg[pos]. It returns the new
 // output, the position after the line's terminator, and false when prg ends
 // before the terminator.
-func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int) ([]byte, int, bool) {
+func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int, crName bool) ([]byte, int, bool) {
 	s := strconv.Itoa(num)
 	for i := len(s); i < 5; i++ {
 		out = append(out, ' ')
@@ -109,11 +116,11 @@ func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int) ([]byte, i
 				if prg[pos] == '"' {
 					out = append(out, '"')
 				} else {
-					out = appendListed(out, prg[pos], false)
+					out = appendListed(out, prg[pos], false, crName)
 				}
 			}
 		default:
-			out = appendListed(out, b, quote)
+			out = appendListed(out, b, quote, crName)
 		}
 	}
 	return append(out, '\n'), pos, false
@@ -152,8 +159,13 @@ func appendHex(out []byte, b byte) []byte {
 }
 
 // appendListed spells one byte the way petcat -2 does.
-func appendListed(out []byte, b byte, quote bool) []byte {
+func appendListed(out []byte, b byte, quote, crName bool) []byte {
 	switch {
+	case b == '\r' && crName:
+		if quote {
+			return append(out, "{return}"...)
+		}
+		return appendHex(out, b)
 	case b == '\r':
 		return append(out, '\n')
 	case b == 0xff:
