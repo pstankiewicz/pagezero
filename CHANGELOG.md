@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Counts in about 60 messages use the right plural form in English and Polish (1 plik, 2 pliki, 5 plików; "1 hint", not "1 hints"); a locale test flags any new count without a plural group.
 - The status text for a disabled command (palette and menus) comes from one translatable template instead of joined pieces.
 - The session (open tabs, layout, bookmarks, breakpoints) is saved as compact JSON and never larger than the program reads back: the oldest projects' entries go first. A session file that cannot be read is kept as `session-damaged.json` and the window says so.
 - Encyclopedia: closing it, or running the next step, no longer deletes the temporary folder of a step that is still building or starting VICE; the folder is removed once that run has ended, and at exit.
