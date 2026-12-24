@@ -267,17 +267,26 @@ func openGfxQuiet(s *state, abs string) (*gfxed.Editor, error) {
 // pushMemory writes live edits to the emulator.
 func (s *state) pushMemory(ws []live.Write) error {
 	if !s.ctl.SessionRunning() {
-		return ide.ErrNoSession
+		return s.liveWriteErr(ide.ErrNoSession)
 	}
 	for _, w := range ws {
 		if err := s.ctl.WriteMemory(w.Addr, w.Data); err != nil {
-			if errors.Is(err, ide.ErrWritesBusy) {
-				return errors.New(s.tr.T("dbgerr_busy"))
-			}
-			return err
+			return s.liveWriteErr(err)
 		}
 	}
 	return nil
+}
+
+// liveWriteErr turns the error of a live write into one whose text is a
+// sentence in the UI's language (the editors show it inside gfx_live_error).
+func (s *state) liveWriteErr(err error) error {
+	switch {
+	case errors.Is(err, ide.ErrNoSession):
+		return errors.New(s.tr.T("gfx_live_no_session"))
+	case errors.Is(err, ide.ErrWritesBusy):
+		return errors.New(s.tr.T("dbgerr_busy"))
+	}
+	return errors.New(s.viceErrText(err))
 }
 
 // ---- opening files ----
