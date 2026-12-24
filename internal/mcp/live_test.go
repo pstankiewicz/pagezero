@@ -237,3 +237,49 @@ func TestScreenPNGAndCharsetRemarks(t *testing.T) {
 		t.Error("BUILD/ follows the file system's case rule")
 	}
 }
+
+// The stop at READY is per run: stop and a run without it take it out, and
+// a breakpoint of the agent's own is never changed.
+func TestStopAtReadyIsPerRun(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"stop_at_ready": true})
+	bps := &r.srv.controller().Breakpoints
+	if _, ok := bps.GetAddr(0xA84B); !ok || r.srv.readyAt.end == 0 {
+		t.Fatal("not armed")
+	}
+	r.ok("stop", nil)
+	if _, ok := bps.GetAddr(0xA84B); ok || r.srv.readyAt.end != 0 {
+		t.Fatalf("stop left it: %v %+v", bps.List(), r.srv.readyAt)
+	}
+	// armed again, then a plain run
+	r.ok("run", map[string]any{"stop_at_ready": true})
+	r.ok("stop", nil)
+	r.ok("run", map[string]any{"stop_at_ready": true})
+	r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	r.ok("stop", nil)
+	r.ok("run", nil)
+	if _, ok := bps.GetAddr(0xA84B); ok || r.srv.readyAt.end != 0 {
+		t.Fatalf("plain run kept it: %v", bps.List())
+	}
+	r.ok("stop", nil)
+	// the agent's own breakpoint: refused, kept as it was
+	r.ok("set_breakpoint", map[string]any{"address": 0xA84B})
+	if _, isErr, text := r.tool("run", map[string]any{"stop_at_ready": true}); !isErr || !strings.Contains(text, "already") {
+		t.Fatalf("own breakpoint: %v %q", isErr, text)
+	}
+	if b, ok := bps.GetAddr(0xA84B); !ok || b.Condition != "" {
+		t.Fatalf("own breakpoint changed: %+v", b)
+	}
+	r.ok("stop", nil)
+	if _, ok := bps.GetAddr(0xA84B); !ok {
+		t.Error("stop removed the agent's breakpoint")
+	}
+}
+
+func TestReadyHooksCurrentMachines(t *testing.T) {
+	if _, err := readyHooksFor("c64"); err != nil {
+		t.Error(err)
+	}
+	if _, err := readyHooksFor("vic20"); err == nil || !strings.Contains(err.Error(), "C64 only") {
+		t.Errorf("vic20: %v", err)
+	}
+}
