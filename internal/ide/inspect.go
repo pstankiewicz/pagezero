@@ -103,6 +103,8 @@ type SymRow struct {
 	Name   string
 	Addr   uint16
 	Offset int // PC minus Addr for the symbol PC is in; 0 otherwise
+	// Current is set on the symbol PC is in, also when PC is exactly on it.
+	Current bool
 }
 
 // CVarRow is a C variable of the program with the bytes it holds.
@@ -491,6 +493,7 @@ func (d *Debug) fetchSymbols(snap *Snapshot) {
 		for i := range snap.Syms {
 			if snap.Syms[i].Addr == s.Addr && snap.Syms[i].Name == s.Name {
 				snap.Syms[i].Offset = off
+				snap.Syms[i].Current = true
 			}
 		}
 	}

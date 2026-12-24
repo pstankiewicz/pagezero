@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"gioui.org/unit"
 
 	"pagezero/internal/c64/basicvars"
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 )
 
@@ -126,5 +128,33 @@ func TestImportScanStaysScanningUntilTheWalkEnds(t *testing.T) {
 	r.s.pollImport(d)
 	if d.scanning || len(d.files) != 1 {
 		t.Fatalf("scanning %v files %v", d.scanning, d.files)
+	}
+}
+
+// R65D-R4: the symbols around PC scroll with the selection, and a new stop
+// shows the symbol PC is in even in a short dock.
+func TestSymbolsAroundPCScrollAndShowTheCurrentOne(t *testing.T) {
+	r := newDockRig(t, image.Pt(800, 600))
+	d := r.s.dbg
+	pp, rect := dockPaint(r, 800, 300)
+	d.nrows = 4
+	var syms []ide.SymRow
+	for i := 0; i < 12; i++ {
+		syms = append(syms, ide.SymRow{Name: fmt.Sprintf("sym%02d", i), Addr: uint16(0x900 + i*16)})
+	}
+	syms[9].Current = true
+	snap := &ide.Snapshot{Syms: syms, Stop: &debugger.Stop{Seq: 99}}
+	d.tab = tabVars
+	draw := func() []string {
+		return spyTexts(func() { r.s.layoutVars(pp, rect, snap) })
+	}
+	if got := draw(); !slices.Contains(got, "sym09") {
+		t.Fatalf("a stop on sym09 does not show it: %q", got)
+	}
+	// Down moves the selection past the drawn rows: the list scrolls to it.
+	d.sel[tabVars] = 12
+	d.top[tabVars] = 8
+	if got := draw(); len(got) == 0 || !slices.Contains(got, "sym11") {
+		t.Fatalf("the last symbol is not reachable: %q", got)
 	}
 }
