@@ -259,3 +259,22 @@ func TestGitNewBranchAndTagTrimTheName(t *testing.T) {
 		return strings.Contains(cli(t, prog, root, "tag", "--list"), "v9\n")
 	})
 }
+
+// R64B-R2: Delete branch is greyed, with the reason, while the panel is not
+// ready, like the other items of the menu.
+func TestGitDeleteBranchGreyedWhenNotReady(t *testing.T) {
+	_, s, _, _ := ctxRig(t)
+	s.gp.state = gpsError
+	it := gitMenuItem(t, s.gitBranchMenu(gitrepo.Branch{Name: "side"}), s.tr.T("git_btn_delete_branch"))
+	if !it.disabled || it.why != s.tr.T("git_not_ready") {
+		t.Fatalf("delete: disabled %v why %q", it.disabled, it.why)
+	}
+	s.gp.state = gpsOK
+	if it := gitMenuItem(t, s.gitBranchMenu(gitrepo.Branch{Name: "side"}), s.tr.T("git_btn_delete_branch")); it.disabled {
+		t.Fatal("delete greyed when ready")
+	}
+	it = gitMenuItem(t, s.gitBranchMenu(gitrepo.Branch{Name: "main", Current: true}), s.tr.T("git_btn_delete_branch"))
+	if !it.disabled || it.why != s.tr.T("git_delete_what") {
+		t.Fatalf("delete current: disabled %v why %q", it.disabled, it.why)
+	}
+}

@@ -41,7 +41,10 @@ func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 	}
 	merge, mergeWhy := other(s.tr.T("git_merge_what"), s.tr.T("git_merge_detached"))
 	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"), s.tr.T("git_rebase_detached"))
-	del := b.Remote || b.Current
+	del, delWhy := b.Remote || b.Current, s.tr.T("git_delete_what")
+	if !ready {
+		del, delWhy = true, s.tr.T("git_not_ready")
+	}
 	kind := gitBranchKind(b)
 	return []menuItem{
 		{label: s.tr.T("git_btn_switch"), disabled: b.Current, why: s.tr.T("git_ctx_why_current"), act: func() { s.gitSwitch(b) }},
@@ -52,7 +55,7 @@ func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 		{label: s.tr.T("git_btn_rebase"), disabled: rebase, why: rebaseWhy, act: func() { s.gitRebaseBranch(b) }},
 		{label: s.tr.T("git_btn_history_of"), act: func() { s.gitHistoryOfBranch(b) }},
 		{sep: true},
-		{label: s.tr.T("git_btn_delete_branch"), disabled: del, why: s.tr.T("git_delete_what"), act: func() { s.gitDeleteBranch(b) }},
+		{label: s.tr.T("git_btn_delete_branch"), disabled: del, why: delWhy, act: func() { s.gitDeleteBranch(b) }},
 		{sep: true},
 		{label: s.tr.T("git_ctx_copy_name"), act: func() { s.gitCopyText(b.Name) }},
 	}
