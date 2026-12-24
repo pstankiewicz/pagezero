@@ -236,8 +236,9 @@ func TestOptionChordTypesInTextFields(t *testing.T) {
 	if got := s.fb.find.Text(); got != "Ï" {
 		t.Fatalf("the find field holds %q, want Ï", got)
 	}
-	// Cmd chords still run in the field.
-	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModShortcut, State: key.Press})
+	// Cmd chords still run in the field. The Mac keymap binds Cmd, which is
+	// not key.ModShortcut on Linux and Windows.
+	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModCommand, State: key.Press})
 	h.frame()
 	h.frame()
 	if len(ran) == 0 {
