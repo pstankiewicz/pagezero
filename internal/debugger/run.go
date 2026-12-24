@@ -15,6 +15,14 @@ import (
 // goes back to Stopped.
 func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx context.Context, c *binmon.Client) error) error {
 	s.mu.Lock()
+	parked := len(s.parked) > 0
+	s.mu.Unlock()
+	if parked {
+		uctx, ucancel := s.callCtx(ctx)
+		s.unparkDriveCPs(uctx)
+		ucancel()
+	}
+	s.mu.Lock()
 	if s.state != Stopped {
 		st := s.state
 		s.mu.Unlock()
@@ -615,6 +623,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
 	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
 	s.driveCPs = map[uint32]bool{}
+	s.parked = map[uint32]bool{}
 	s.cache = memCache{pages: map[cacheKey][]byte{}}
 	s.exitErr = nil
 	s.staleTemps = nil

@@ -29,6 +29,8 @@ type DriveMonitor interface {
 	DriveGo(ctx context.Context, cmd string) error
 	// DeleteCheckpoint deletes a checkpoint by number.
 	DeleteCheckpoint(ctx context.Context, n uint32) error
+	// SetCheckpointEnabled enables or disables a checkpoint by number.
+	SetCheckpointEnabled(ctx context.Context, n uint32, on bool) error
 }
 
 var _ DriveMonitor = (*TextMonitor)(nil)
@@ -242,5 +244,18 @@ func (m *TextMonitor) DeleteCheckpoint(ctx context.Context, n uint32) error {
 		return errors.New("debugger: checkpoint 0")
 	}
 	_, err := m.command(ctx, "del "+strconv.FormatUint(uint64(n), 10), 4096)
+	return err
+}
+
+// SetCheckpointEnabled sends "enable n" or "disable n".
+func (m *TextMonitor) SetCheckpointEnabled(ctx context.Context, n uint32, on bool) error {
+	if n == 0 {
+		return errors.New("debugger: checkpoint 0")
+	}
+	cmd := "disable "
+	if on {
+		cmd = "enable "
+	}
+	_, err := m.command(ctx, cmd+strconv.FormatUint(uint64(n), 10), 4096)
 	return err
 }

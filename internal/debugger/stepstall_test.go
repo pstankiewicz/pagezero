@@ -1,6 +1,7 @@
 package debugger
 
 import (
+	"fmt"
 	"testing"
 
 	"pagezero/internal/vice/binmon"
@@ -141,5 +142,53 @@ func TestRunBackSkipsDriveBreakpoints(t *testing.T) {
 	want := f.cpAt(0x0810)
 	if len(nums) != 1 || len(want) != 1 || nums[0] != want[0] || cpu.ID == 0 {
 		t.Fatalf("checkpoints %v, want %v", nums, want)
+	}
+}
+
+// While the program is stopped in drive code the drive's checkpoints are
+// disabled (a tight loop with one would wedge the binary monitor's catch-up),
+// and they are enabled again before anything resumes (R66A-R1).
+func TestDriveCheckpointsAreParkedAtAStop(t *testing.T) {
+	drv := &fakeDrive{regs: Registers{PC: 0x0500, SP: 0x45}}
+	s, f, _ := attach(t, Options{Drive: drv, DriveLines: driveLinesMap{}})
+	f.mu.Lock()
+	f.res = map[string]int{"Drive8Type": 1541, "Drive8TrueEmulation": 1}
+	f.mu.Unlock()
+	ctx := ctxT(t, 10e9)
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0500, Space: binmon.MemDrive8}); err != nil {
+		t.Fatal(err)
+	}
+	num := f.cpAt(0x0500)[0]
+	f.hit(0xE5CF, num)
+	if _, err := s.WaitStopped(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("disable %d", num)
+	has := func(c string) int {
+		n := 0
+		for _, got := range drv.commands() {
+			if got == c {
+				n++
+			}
+		}
+		return n
+	}
+	if has(want) != 1 {
+		t.Fatalf("commands %v", drv.commands())
+	}
+	// A refresh does not park twice.
+	if err := s.RefreshStop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if has(want) != 1 || has(fmt.Sprintf("enable %d", num)) != 0 {
+		t.Fatalf("commands %v", drv.commands())
+	}
+	drv.onGo = func(string) { f.stopPlain(0xE5CF) }
+	if err := s.DriveContinue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cmds := drv.commands()
+	if cmds[len(cmds)-2] != fmt.Sprintf("enable %d", num) || cmds[len(cmds)-1] != "x" {
+		t.Fatalf("commands %v", cmds)
 	}
 }

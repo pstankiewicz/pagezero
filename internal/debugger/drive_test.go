@@ -3,6 +3,7 @@ package debugger
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -57,6 +58,13 @@ func (d *fakeDrive) DeleteCheckpoint(_ context.Context, n uint32) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.cmds = append(d.cmds, "del")
+	return nil
+}
+
+func (d *fakeDrive) SetCheckpointEnabled(_ context.Context, n uint32, on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.cmds = append(d.cmds, fmt.Sprintf("%s %d", map[bool]string{true: "enable", false: "disable"}[on], n))
 	return nil
 }
 
@@ -154,7 +162,8 @@ func TestDriveBreakpointStopAndStep(t *testing.T) {
 	if f.count(binmon.CmdAdvanceInstructions) != adv {
 		t.Fatal("the drive was stepped through the binary monitor")
 	}
-	if got := drv.commands(); got[len(got)-1] != "z" {
+	// The stop parks the drive's checkpoints again after the step ("z").
+	if got := drv.commands(); got[len(got)-2] != "z" || got[len(got)-1] != "disable 1" {
 		t.Fatalf("commands %v", got)
 	}
 	// Drive memory comes through the drive monitor.

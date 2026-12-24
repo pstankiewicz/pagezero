@@ -165,6 +165,7 @@ type Session struct {
 	vmSpace   binmon.MemSpace
 	prevDrive *Registers
 	driveCPs  map[uint32]bool
+	parked    map[uint32]bool // drive checkpoints disabled at a stop in drive code (parkDriveCPs)
 
 	rw     *rwState                   // the rewind timeline; nil when off
 	replay atomic.Pointer[replayWait] // set while a rewind drives the CPU
@@ -207,6 +208,7 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		points:   map[int]*point{},
 		cps:      map[uint32]cpOwner{},
 		driveCPs: map[uint32]bool{},
+		parked:   map[uint32]bool{},
 		haltWake: make(chan struct{}),
 		changed:  make(chan struct{}),
 		done:     make(chan struct{}),
@@ -535,6 +537,7 @@ func (s *Session) releaseFunc() func() {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
 		defer cancel()
+		s.unparkDriveCPs(ctx)
 		if err := c.Resume(ctx); err != nil {
 			s.report(err)
 		}
