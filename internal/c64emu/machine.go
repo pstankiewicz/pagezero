@@ -524,6 +524,11 @@ func (m *Machine) run(end uint64) StopReason {
 			// stops at the return address.
 			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
 				c.Cycles += trapCycles
+				if m.stopReq { // a watchpoint on memory the LOAD wrote
+					m.stopReq = false
+					m.advanceTo(c.Cycles)
+					return StopAccess
+				}
 				continue
 			}
 		} else if m.OnExec != nil {

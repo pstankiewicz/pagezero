@@ -280,7 +280,9 @@ monitor protocol: the debugger drives the machine's hooks.
   stopping after the accessing instruction with `Stop.Access`. An
   instruction's own fetch bytes and the dummy read after them are not
   loads; a read-modify-write is one hit. Watchpoints wait for the start
-  address like in VICE.
+  address like in VICE. A store watchpoint sees the bytes a LOAD of the
+  virtual drive writes; it stops once the trap has served the call, at the
+  return address, with the trap's entry ($F4A5) as `Access.PC`.
 - Stops: breakpoint, watchpoint, step, run to, raster, pause, program
   start, IRQ and NMI (from `Machine.Entered`), BRK (with the BRK's
   address), JAM; each with the registers, the processor port, the raster

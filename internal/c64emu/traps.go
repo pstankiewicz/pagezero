@@ -204,6 +204,11 @@ func (m *Machine) kernalLoad() {
 			}
 		} else {
 			m.write(addr, b)
+			// A store watchpoint sees the bytes LOAD writes; the stop
+			// comes when the trap has served the whole call.
+			if m.OnAccess != nil && m.OnAccess(addr, b, true) {
+				m.stopReq = true
+			}
 		}
 		addr++
 		if addr == 0 {
