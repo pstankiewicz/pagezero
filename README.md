@@ -18,7 +18,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -76,6 +76,18 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.8
+
+- A visual review of the whole interface: many panels, toolbars and dialogs now use the same buttons, icons, tooltips and spacing, and text no longer gets cut off in narrow panels.
+- One Variables tab in the debugger, with Locals, Globals and All; All also holds your Watch rows and refreshes them live while the program runs.
+- Bottom panels collapse to a strip when the editor would get too small, instead of the oldest panel being closed; click the strip to open it again. Find in Files, References, Bookmarks and Local History share one tabbed area.
+- New Project has a filter field and marks the recommended template; Enter creates the project once a name is typed. Settings has a row of category buttons.
+- The View menu has Language and Focus submenus, and Debug Panels and Options work without a debug session.
+- Polish wording: tabs are "karta" and code bookmarks are "zakładka". On macOS, Open Folder is Cmd+Shift+K.
+- Memory fixes: closing a document frees what the assistant kept for it, so long sessions stay small.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## New in 1.7
 
@@ -188,8 +200,10 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.7.0** (2026-12-22); see the
-[changelog](CHANGELOG.md). 1.7 adds a built-in C64 emulator next to VICE: run
+Version **1.8.0** (2026-12-24); see the
+[changelog](CHANGELOG.md). 1.8 is a visual review of 1.7: consistent buttons,
+icons and tooltips, one Variables tab, bottom panels that collapse instead of
+closing, a New Project filter and tidier menus. 1.7 adds a built-in C64 emulator next to VICE: run
 a program in a panel under the editor, with sound, keyboard, joystick and a
 virtual drive 8, without starting VICE. It also sends keys to the focused
 panel, scrolls every list with the wheel, and keeps code colours readable on
@@ -202,7 +216,7 @@ the IDE to other tools and added new ways to look at your code: a command line
 and an agent interface, bookmarks, snippets, macros and local history, Frame
 X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
 builds, a zero page allocator, and sending programs to real hardware. See
-[New in 1.7](#new-in-17).
+[New in 1.8](#new-in-18).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,
