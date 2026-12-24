@@ -315,11 +315,16 @@ func (d *Drive) load(raw []byte) ([]byte, bool) {
 	}
 	name, _ := splitName(raw)
 	files, _ := d.files()
+	// A folder also finds a file by the host name SAVE gives a name the host
+	// cannot store as it is ("HI/LO" is hi_lo.prg), so what SAVE wrote LOAD
+	// reads back.
+	wild := indexByte(name, '*') >= 0 || indexByte(name, '?') >= 0
 	for _, f := range files {
 		if !f.closed || f.typ == disk.DEL || f.typ == disk.REL || f.typ == disk.CBM {
 			continue
 		}
-		if !match(name, f.name, d.img == nil) {
+		if !match(name, f.name, d.img == nil) &&
+			(d.img != nil || wild || len(name) == 0 || !strings.EqualFold(filepath.Base(f.path), disk.HostName(name, f.typ))) {
 			continue
 		}
 		b, err := d.read(f)
