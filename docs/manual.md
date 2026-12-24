@@ -1017,7 +1017,13 @@ there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. So on
 Windows and Linux every Alt chord goes to the C64 while its screen has the
 keyboard, Alt+Shift+- (Build and Run in Built-in Emulator) included. To use that
 shortcut, press F12 first to leave the screen, or use the Build menu. The
-keys are mapped by position, as on a US keyboard:
+keys are mapped by position, as on a US keyboard, unless Settings, Built-in
+emulator, Keyboard mapping (`[emulator] keyboard = "symbolic"`) is Symbolic:
+then the character a key types is the character the C64 gets (so the Polish and
+German layouts work: `"` is C64 SHIFT+2, `:` and `@` are the C64 keys of those
+characters, a letter with no C64 equivalent is ignored), and only the special
+keys below are positional. A host Shift adds SHIFT to a special key (Shift+Home
+is CLR). In the positional mapping:
 
 - Letters, digits, Space, Return (RETURN), Backspace (DEL), Shift (SHIFT).
 - The key right of 0 is +, the next one is -; `[` is @, `]` is *, `;` is :,
@@ -1132,6 +1138,7 @@ sound = true                  # false: VICE starts muted (Toggle VICE Sound)
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
 run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator
+keyboard = "positional"       # "symbolic": the typed character is the C64's, whatever the layout
 kernal_rom = ""               # ROM files of the built-in emulator; empty: from the VICE installation
 basic_rom = ""
 char_rom = ""

@@ -79,6 +79,8 @@ type Session struct {
 	seq    uint64 // frames published
 	closed bool
 
+	taps tapper // goroutine only: typed chords (see taps.go)
+
 	wake chan struct{} // cap 1: a command is queued or the state changed
 	quit chan struct{}
 	done chan struct{}
@@ -361,6 +363,7 @@ func (s *Session) Key(row, col int, down bool) {
 func (s *Session) ReleaseKeys() {
 	s.Do(func(m *c64emu.Machine) {
 		m.ReleaseKeys()
+		s.taps.reset()
 		m.SetJoystick(1, 0)
 		m.SetJoystick(2, 0)
 	})
@@ -526,6 +529,7 @@ func (s *Session) loop() {
 		if s.snd != nil {
 			s.snd.skip = s.warp.Load() // warp does not clock the chip
 		}
+		s.stepTaps()
 		switch r := s.m.RunFrame(); r {
 		case c64emu.StopJam:
 			s.jammed.Store(true)

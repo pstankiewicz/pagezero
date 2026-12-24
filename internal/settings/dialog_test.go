@@ -204,3 +204,28 @@ func TestSetEmulatorSIDModel(t *testing.T) {
 		t.Fatal("sid_model 8581 accepted")
 	}
 }
+
+func TestSetEmulatorKeyboard(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(p, []byte("[emulator]\nvideo = \"pal\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Default().Emulator.SymbolicKeys() {
+		t.Fatal("symbolic by default")
+	}
+	if err := SetEmulatorKeyboard(p, KeyboardSymbolic); err != nil {
+		t.Fatal(err)
+	}
+	if SetEmulatorKeyboard(p, "qwerty") == nil {
+		t.Fatal("a bad value was written")
+	}
+	s, _, err := Load(p)
+	if err != nil || !s.Emulator.SymbolicKeys() || s.Emulator.Video != "pal" {
+		t.Fatalf("%+v %v", s.Emulator, err)
+	}
+	bad := Default()
+	bad.Emulator.Keyboard = "x"
+	if bad.Validate() == nil {
+		t.Fatal("keyboard x accepted")
+	}
+}

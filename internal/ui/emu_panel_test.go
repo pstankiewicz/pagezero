@@ -540,3 +540,73 @@ func TestEmuKeysHintInStatusLine(t *testing.T) {
 		t.Errorf("hint with the panel hidden: %q", got)
 	}
 }
+
+func TestEmuSymbolicKeys(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	u.symTest = true
+	ev := func(n key.Name, st key.State, m key.Modifiers) {
+		h.s.emuKey(key.Event{Name: n, State: st, Modifiers: m})
+	}
+	// Character keys and Shift are the typed text's, not the matrix's.
+	ev(key.NameShift, key.Press, key.ModShift)
+	ev("2", key.Press, key.ModShift)
+	ev("2", key.Release, key.ModShift)
+	ev("A", key.Press, 0)
+	ev("A", key.Release, 0)
+	ev(key.NameShift, key.Release, 0)
+	if u.count != [8][8]int8{} || len(u.held) != 0 {
+		t.Fatalf("symbolic text keys reached the matrix: %v", u.count)
+	}
+	// Return with Shift is SHIFT+RETURN; both go when it is released, even
+	// if Shift was let go first.
+	ev(key.NameReturn, key.Press, key.ModShift)
+	if u.count[0][1] != 1 || u.count[1][7] != 1 {
+		t.Fatalf("shift+return: %v", u.count)
+	}
+	ev(key.NameReturn, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// Special keys stay positional: Home, F1, Left (SHIFT+CRSR right).
+	ev(key.NameHome, key.Press, 0)
+	ev(key.NameF1, key.Press, 0)
+	ev(key.NameLeftArrow, key.Press, 0)
+	if u.count[6][3] != 1 || u.count[0][4] != 1 || u.count[0][2] != 1 || u.count[1][7] != 1 {
+		t.Fatalf("specials: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+	// C= with a key is positional: C=+1 swaps the colour.
+	cm := emuKeyMods &^ key.ModShift
+	ev(key.NameCtrl, key.Press, cm)
+	ev("1", key.Press, cm)
+	if u.count[7][0] != 1 || u.count[7][5] != 1 {
+		t.Fatalf("C=+1: %v", u.count)
+	}
+	h.s.emuText("1") // the text of that chord is not typed again (no session: nothing to check, but no panic)
+	ev("1", key.Release, cm)
+	ev(key.NameCtrl, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// Characters without a C64 key, and control characters, queue nothing and
+	// leave nothing down.
+	h.s.emuText("ąęłóżź€\\|~{}`\r\n\t\uF700")
+	if u.count != [8][8]int8{} {
+		t.Fatal(u.count)
+	}
+}
+
+func TestEmuPositionalKeepsTextKeys(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	if h.s.emuSymbolic() {
+		t.Fatal("symbolic is the default")
+	}
+	h.s.emuKey(key.Event{Name: key.NameShift, State: key.Press})
+	h.s.emuKey(key.Event{Name: "2", State: key.Press, Modifiers: key.ModShift})
+	if u.count[1][7] != 1 || u.count[7][3] != 1 {
+		t.Fatalf("positional shift+2: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+}

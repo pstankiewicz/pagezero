@@ -176,6 +176,11 @@ type Emulator struct {
 	// SIDModel is the SID chip of the built-in emulator: "6581" (the
 	// default when empty) or "8580". A user setting only.
 	SIDModel string `toml:"sid_model"`
+	// Keyboard is how the host keyboard maps to the built-in emulator's:
+	// "positional" (the default when empty: the key in the same place) or
+	// "symbolic" (the character typed is the character the C64 gets). A user
+	// setting only.
+	Keyboard string `toml:"keyboard"`
 }
 
 // SID models of the built-in emulator.
@@ -192,6 +197,16 @@ const (
 	RunTargetVICE    = "vice"
 	RunTargetBuiltin = "builtin"
 )
+
+// Keyboard mappings of the built-in emulator.
+const (
+	KeyboardPositional = "positional"
+	KeyboardSymbolic   = "symbolic"
+)
+
+// SymbolicKeys reports whether the built-in emulator types the characters the
+// host keyboard produces (see Keyboard).
+func (e Emulator) SymbolicKeys() bool { return strings.EqualFold(e.Keyboard, KeyboardSymbolic) }
 
 // RunBuiltin reports whether Run starts C64 programs in the built-in
 // emulator.
@@ -663,6 +678,12 @@ func (s Settings) Validate() error {
 	case "", SID6581, SID8580:
 	default:
 		return fmt.Errorf("settings: emulator.sid_model %q must be \"6581\" or \"8580\"", s.Emulator.SIDModel)
+	}
+
+	switch strings.ToLower(s.Emulator.Keyboard) {
+	case "", KeyboardPositional, KeyboardSymbolic:
+	default:
+		return fmt.Errorf("settings: emulator.keyboard %q must be \"positional\" or \"symbolic\"", s.Emulator.Keyboard)
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
