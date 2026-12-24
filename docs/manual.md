@@ -8051,7 +8051,7 @@ These items of the design are not implemented in this version:
   ([section 8.10](#810-commander-x16-projects)). oscar64 and llvm-mos for
   the X16, and 65C02 cycle counts in the gutter.
 - More than one breakpoint, Step Out and line steps when debugging MEGA65
-  programs: Xemu's monitor has one breakpoint and no step over
+  programs: Xemu's monitor has one breakpoint and no step out
   ([Debugging on the MEGA65](#debugging-on-the-mega65)). C and ca65 for the MEGA65, its 28-bit address space and `MAP` banking in
   the memory documentation, and F1 pages for every BASIC 65 word.
 - In the Git panel: moving submodules and interactive rebase (listing,
