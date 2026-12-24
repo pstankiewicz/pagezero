@@ -5987,7 +5987,9 @@ through the text monitor. Some actions taken while stopped in drive code
 (changing breakpoints, reading the computer's memory, switching to the
 computer) still go through the binary monitor and let the drive run on a few
 cycles to a frame; the registers shown are those of the stop until the next
-one. Drive memory cannot be edited. The C64 side and the drive code may not
+one. While stopped in drive code PageZero disables the drive's breakpoints and
+enables them again when the program resumes, so a breakpoint on a tight loop
+(`JMP *`) cannot block the monitor. Drive memory cannot be edited. The C64 side and the drive code may not
 use the same addresses for their own lines in one build: an address belongs
 to one line.
 

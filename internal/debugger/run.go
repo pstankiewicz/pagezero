@@ -15,6 +15,14 @@ import (
 // goes back to Stopped.
 func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx context.Context, c *binmon.Client) error) error {
 	s.mu.Lock()
+	parked := len(s.parked) > 0
+	s.mu.Unlock()
+	if parked {
+		uctx, ucancel := s.callCtx(ctx)
+		s.unparkDriveCPs(uctx)
+		ucancel()
+	}
+	s.mu.Lock()
 	if s.state != Stopped {
 		st := s.state
 		s.mu.Unlock()
@@ -140,12 +148,21 @@ func (s *Session) Pause(ctx context.Context) error {
 func (s *Session) StepInto(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+	return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+}
+
+// intoOp is the operation of a one-instruction step from the stop st.
+func intoOp(st *Stop) *operation {
+	op := &operation{kind: opInto}
+	if st != nil {
+		op.pc0, op.pcSet = st.Registers.PC, true
+	}
+	return op
 }
 
 // tempCheckpoint sets an internal checkpoint that the operation deletes when
@@ -209,7 +226,7 @@ func (s *Session) StepOver(ctx context.Context) error {
 	}
 	size := s.opt.Decoder.Len(code)
 	if code != 0x20 || size < 2 || size > 3 || int(regs.PC)+size > 0xFFFF {
-		return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+		return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
 	}
 	op := &operation{kind: opOver, sp0: regs.SP}
 	ret := regs.PC + uint16(size)
@@ -606,6 +623,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
 	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
 	s.driveCPs = map[uint32]bool{}
+	s.parked = map[uint32]bool{}
 	s.cache = memCache{pages: map[cacheKey][]byte{}}
 	s.exitErr = nil
 	s.staleTemps = nil

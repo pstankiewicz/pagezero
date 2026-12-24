@@ -540,13 +540,7 @@ func (s *Session) runBackTo(ctx context.Context, spec searchSpec) error {
 				return err
 			}
 		case !spec.hasSP:
-			s.mu.Lock()
-			for _, pt := range s.points {
-				if pt.Enabled && pt.installed && pt.Log == "" && (pt.Kind == PointBreak || pt.Kind == PointWatch || pt.Kind == PointBasicLine) {
-					m.cps = append(m.cps, pt.nums...)
-				}
-			}
-			s.mu.Unlock()
+			m.cps = append(m.cps, s.userCheckpointNums()...)
 		}
 		if len(m.cps) == 0 {
 			return ErrRewindNotFound
@@ -557,6 +551,21 @@ func (s *Session) runBackTo(ctx context.Context, spec searchSpec) error {
 		cancel()
 		return err
 	})
+}
+
+// userCheckpointNums are the checkpoints of the computer's stopping points:
+// what the checkpoint replay of Run Back stops at. A drive's points are not
+// among them (the timeline is the computer's).
+func (s *Session) userCheckpointNums() []uint32 {
+	var nums []uint32
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, pt := range s.points {
+		if pt.Enabled && pt.installed && !IsDrive(pt.Space) && pt.Log == "" && (pt.Kind == PointBreak || pt.Kind == PointWatch || pt.Kind == PointBasicLine) {
+			nums = append(nums, pt.nums...)
+		}
+	}
+	return nums
 }
 
 // scanRanges returns the address ranges a Run Back search can find in the
@@ -577,7 +586,8 @@ func (s *Session) scanRanges(spec searchSpec) ([][2]uint16, bool) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		for _, pt := range s.points {
-			if !pt.Enabled || !pt.installed || pt.Log != "" {
+			// The timeline is the computer's: a drive's points are not on it.
+			if !pt.Enabled || !pt.installed || pt.Log != "" || IsDrive(pt.Space) {
 				continue
 			}
 			switch {

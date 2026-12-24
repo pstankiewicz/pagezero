@@ -23,15 +23,21 @@ package debugger
 //     monitor while stopped there (edit a breakpoint, read the computer's
 //     memory) lets the drive catch up, and [Session.RefreshStop] shows
 //     where it went;
-//   - stepping a drive runs the whole machine until the drive has executed
-//     an instruction: the computer runs on as long as it takes the drive to
-//     get its next batch (a few cycles while the computer uses the serial
-//     bus, up to a frame when it does not). Continue lets both run.
+//     A checkpoint on a loop of a few cycles (JMP *) would never let that
+//     catch-up finish (VICE 3.10 does not answer the command), so the
+//     session parks the drive's checkpoints at a stop shown for a drive
+//     ("disable n" through the text monitor) and enables them again before
+//     the program resumes (see parkDriveCPs);
+//   - stepping a drive through the text monitor runs the drive for one
+//     instruction only: the computer does not run meanwhile (measured: its PC
+//     stayed where it was over 30 drive steps while it waited in BASIC).
+//     Continue lets both run.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 
 	"pagezero/internal/vice/binmon"
 )
@@ -242,6 +248,69 @@ func (s *Session) addDrive(ctx context.Context, _ *binding, st *Stop) {
 	r := regs
 	s.prevDrive = &r
 	s.mu.Unlock()
+	s.parkDriveCPs(ctx)
+}
+
+// parkDriveCPs disables the drive's checkpoints (through the text monitor,
+// which does not let the drive run) while the program is stopped for a drive,
+// so that a loop of a few cycles with a breakpoint cannot wedge the binary
+// monitor's catch-up. unparkDriveCPs undoes it before the program resumes.
+func (s *Session) parkDriveCPs(ctx context.Context) {
+	if s.opt.Drive == nil {
+		return
+	}
+	s.mu.Lock()
+	var todo []uint32
+	for n := range s.driveCPs {
+		if s.parked[n] {
+			continue
+		}
+		o, ok := s.cps[n]
+		if !ok {
+			continue
+		}
+		if o.tag == tagUser {
+			if p := s.points[o.point]; p == nil || !p.Enabled {
+				continue
+			}
+		}
+		todo = append(todo, n)
+	}
+	s.mu.Unlock()
+	sort.Slice(todo, func(i, j int) bool { return todo[i] < todo[j] })
+	for _, n := range todo {
+		if err := s.opt.Drive.SetCheckpointEnabled(ctx, n, false); err != nil {
+			s.report(fmt.Errorf("parking drive checkpoint: %w", err))
+			return
+		}
+		s.mu.Lock()
+		s.parked[n] = true
+		s.mu.Unlock()
+	}
+}
+
+// unparkDriveCPs enables the checkpoints parkDriveCPs disabled, except those
+// deleted or disabled by the user meanwhile.
+func (s *Session) unparkDriveCPs(ctx context.Context) {
+	s.mu.Lock()
+	var todo []uint32
+	for n := range s.parked {
+		o, ok := s.cps[n]
+		if ok && s.driveCPs[n] && (o.tag != tagUser || s.points[o.point] != nil && s.points[o.point].Enabled) {
+			todo = append(todo, n)
+		}
+	}
+	s.parked = map[uint32]bool{}
+	s.mu.Unlock()
+	if s.opt.Drive == nil {
+		return
+	}
+	sort.Slice(todo, func(i, j int) bool { return todo[i] < todo[j] })
+	for _, n := range todo {
+		if err := s.opt.Drive.SetCheckpointEnabled(ctx, n, true); err != nil {
+			s.report(fmt.Errorf("enabling drive checkpoint: %w", err))
+		}
+	}
 }
 
 func (s *Session) driveLines() Lines { return s.dset.Load().drive }
@@ -348,7 +417,13 @@ func (s *Session) DriveStep(ctx context.Context, mode StepMode) error {
 	if cmd == "" {
 		return fmt.Errorf("debugger: unknown step mode %v", mode)
 	}
-	return s.driveRun(ctx, &operation{kind: opDrive}, cmd, 0, false)
+	op := &operation{kind: opDrive, cmd: cmd}
+	s.mu.Lock()
+	if last := s.last; last != nil && last.HasDrive && mode != StepOut {
+		op.pc0, op.pcSet, op.space = last.Drive.PC, true, last.Space
+	}
+	s.mu.Unlock()
+	return s.driveRun(ctx, op, cmd, 0, false)
 }
 
 // DriveContinue lets the program run from a stop while the target is a
