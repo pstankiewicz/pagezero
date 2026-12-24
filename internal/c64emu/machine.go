@@ -159,6 +159,11 @@ type Machine struct {
 	auto    *autostart  // pending autostart
 	romInfo [3]ROMInfo
 
+	entered     Interrupt // the interrupt sequence run just before the instruction OnExec is asked about
+	enteredFrom uint16    // where the interrupted code resumes
+	intrNext    Interrupt // the sequence the last Step ran, for the next OnExec call
+	intrFrom    uint16
+
 	// OnExec is called before each instruction (not before an interrupt
 	// sequence) with its address; returning true stops the run before it.
 	// The next run executes that instruction without asking again.
@@ -215,6 +220,7 @@ func (m *Machine) Reset() {
 	m.keys, m.joy = [8]byte{}, [2]byte{}
 	m.typeBuf = m.typeArr[:0]
 	m.stopReq, m.skipSet = false, false
+	m.entered, m.intrNext = IntNone, IntNone
 	m.auto = nil
 	m.talking, m.talkBuf = talkNone, nil
 	m.base = m.cpu.Cycles
@@ -433,12 +439,22 @@ func (m *Machine) run(end uint64) StopReason {
 				continue
 			}
 			if m.OnExec != nil {
+				m.entered, m.enteredFrom = m.intrNext, m.intrFrom
+				m.intrNext = IntNone
 				if m.skipSet && pc == m.skipPC {
 					m.skipSet = false
 				} else if m.OnExec(pc) {
 					m.skipSet, m.skipPC = true, pc
+					m.intrNext, m.intrFrom = m.entered, m.enteredFrom // asked again on the next run
+					m.entered = IntNone
 					return StopExec
 				}
+				m.entered = IntNone
+			}
+		} else if m.OnExec != nil {
+			m.intrNext, m.intrFrom = IntIRQ, c.PC
+			if c.NMIPending() {
+				m.intrNext = IntNMI
 			}
 		}
 		c.Step()
