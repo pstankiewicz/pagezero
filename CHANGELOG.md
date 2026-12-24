@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Git panel: Rename for a local branch (the current one too), New Branch from Here for a branch or a tag (Enter switches to it, a button only creates it) and Check Out for a tag (detached HEAD, asked first). In the right-click menus and as buttons.
 - Built-in emulator: a symbolic keyboard mapping (Settings, Keyboard mapping; `[emulator] keyboard = "symbolic"`). The character a key types is the character the C64 gets, so Polish and German layouts work: `"` is SHIFT+2, characters with no C64 key are ignored. Fast typing is queued, nothing is lost. Return, cursor keys, F-keys and Esc stay positional. Positional is still the default.
 - Git panel: right-click menus (and Shift+F10) on the rows of the Branches, Tags and Stash tabs: switch, merge, rebase, history, delete and copy name for a branch; show commit, delete and copy name for a tag; show patch, apply, pop and drop for a stash. They run the same actions as the buttons, ask the same questions before deleting, and a greyed item says why when clicked.
 - Debug in Built-in Emulator (`Build > Built-in Emulator`, palette `debug.builtin`): the same dock and debug bar as VICE, driving the built-in C64 directly. Breakpoints with VICE-style conditions, ignore counts and logpoints, load/store/exec watchpoints, all steps, Run to Cursor and to a raster line, registers, memory banks, call stack and cycle counts.

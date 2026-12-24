@@ -1395,6 +1395,8 @@ func (s *state) gitFootItems() []gitFootBtn {
 		return []gitFootBtn{
 			{s.tr.T("git_btn_switch"), other, func() { s.gitActivate() }},
 			{s.tr.T("git_btn_new_branch"), true, s.gitNewBranch},
+			{s.tr.T("git_btn_branch_from_short"), has, func() { s.gitBranchFromSelected() }},
+			{s.tr.T("git_btn_rename_branch"), has && !gp.branches[gp.bsel].Remote, func() { s.gitRenameSelected() }},
 			{s.tr.T("git_btn_merge"), other, s.gitMergeSelected},
 			{s.tr.T("git_btn_rebase"), other, s.gitRebaseSelected},
 			{s.tr.T("git_btn_history_of"), has, s.gitHistoryOf},
@@ -1407,6 +1409,8 @@ func (s *state) gitFootItems() []gitFootBtn {
 	case gitTabTags:
 		return []gitFootBtn{
 			{s.tr.T("git_btn_new_tag"), true, s.gitNewTag},
+			{s.tr.T("git_btn_checkout_tag"), gp.tsel < len(gp.tags), s.gitCheckoutSelectedTag},
+			{s.tr.T("git_btn_branch_from_short"), gp.tsel < len(gp.tags), s.gitBranchFromSelectedTag},
 			{s.tr.T("git_btn_delete_tag"), len(gp.tags) > 0, s.gitDeleteTag},
 			{s.tr.T("git_btn_push_tags"), true, s.gitPushTags},
 		}

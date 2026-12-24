@@ -4258,9 +4258,15 @@ its button or Enter.
 A right click on a row of Changes, Branches, Tags or Stash selects it and opens
 a menu of what the row can do, with the same actions as the buttons and keys of
 the tab; Shift+F10 (Cmd+Shift+F10 on a Mac) opens it under the selected row of
-the focused list. Branches: Switch, Merge, Rebase, History, Delete and Copy
-Name. Tags: Show Commit, Delete Tag and Copy Name. Stash: Show Patch, Apply,
-Pop and Drop. Delete and Drop ask first, as the buttons do. An item that cannot
+the focused list. Branches: Switch, New Branch from Here, Rename, Merge, Rebase,
+History, Delete and Copy Name. Tags: Show Commit, Check Out, New Branch from
+Here, Delete Tag and Copy Name. Stash: Show Patch, Apply,
+Pop and Drop. Delete and Drop ask first, as the buttons do. Rename works on
+a local branch, the current one too. New Branch from Here starts a branch at the
+selected branch or tag: Enter creates it and switches to it, the Create only
+button leaves you where you are. Check Out on a tag asks first: it leaves no
+branch checked out (a detached HEAD), so new commits belong to no branch; to
+get back, Switch to a branch. Git refuses when local changes would be lost. An item that cannot
 run now is greyed, and a click on it says why in the status line (for example,
 you cannot switch to the branch you are on). Escape closes the menu and the
 keyboard returns to the list.
