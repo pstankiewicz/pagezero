@@ -1016,7 +1016,7 @@ Linux (the left or the right one), because Ctrl is the IDE's shortcut key
 there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. So on
 Windows and Linux every Alt chord goes to the C64 while its screen has the
 keyboard, Alt+Shift+- (Build and Run in Built-in Emulator) included. To use that
-shortcut, press F12 first to leave the screen, or use the Build menu. The
+shortcut, press F12 first to leave the screen, or use the Build menu. AltGr (the right Alt of the Polish and German layouts; Windows reports it as Ctrl+Alt) is never C=, so the characters typed with it are typed as they are in the symbolic mapping; for the same reason Ctrl+Alt chords never reach the C64. The
 keys are mapped by position, as on a US keyboard, unless Settings, Built-in
 emulator, Keyboard mapping (`[emulator] keyboard = "symbolic"`) is Symbolic:
 then the character a key types is the character the C64 gets (so the Polish and

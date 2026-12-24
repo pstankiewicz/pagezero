@@ -178,6 +178,7 @@ Stage 1 item 3 is in place.
   keys (Return, Backspace, Home, cursor keys, F1 to F8, Esc, Tab, Space,
   Page Up) stay positional, and a host Shift adds SHIFT to them (Shift+Home
   is CLR). C= with a character key is positional too (C=+1 swaps the colour).
+  C= is Ctrl on macOS and Alt on Windows and Linux (`emuCommodoreFor`); CTRL is Tab everywhere. A Ctrl+Alt event on Windows and Linux is AltGr, not C=: `emuAltGr` drops it so the typed character is not blocked by a held C= (and Ctrl+Alt chords never reach the C64).
 
 Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
 the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about

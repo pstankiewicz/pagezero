@@ -81,7 +81,7 @@ func TestEmuKeyMapping(t *testing.T) {
 	if u.count != [8][8]int8{} {
 		t.Fatalf("keys left down: %v", u.count)
 	}
-	for _, n := range []key.Name{key.NameEscape, key.NameTab, key.NameCtrl, key.NameReturn, key.NameDeleteBackward, key.NameF8, "1", "-", "=", key.NameHome} {
+	for _, n := range []key.Name{key.NameEscape, key.NameTab, emuCommodore, key.NameReturn, key.NameDeleteBackward, key.NameF8, "1", "-", "=", key.NameHome} {
 		if _, ok := emuKeyMap[n]; !ok {
 			t.Errorf("%q is not mapped", n)
 		}
@@ -578,14 +578,14 @@ func TestEmuSymbolicKeys(t *testing.T) {
 	h.s.emuReleaseAll()
 	// C= with a key is positional: C=+1 swaps the colour.
 	cm := emuKeyMods &^ key.ModShift
-	ev(key.NameCtrl, key.Press, cm)
+	ev(emuCommodore, key.Press, cm)
 	ev("1", key.Press, cm)
 	if u.count[7][0] != 1 || u.count[7][5] != 1 {
 		t.Fatalf("C=+1: %v", u.count)
 	}
 	h.s.emuText("1") // the text of that chord is not typed again (no session: nothing to check, but no panic)
 	ev("1", key.Release, cm)
-	ev(key.NameCtrl, key.Release, 0)
+	ev(emuCommodore, key.Release, 0)
 	if u.count != [8][8]int8{} {
 		t.Fatalf("keys left down: %v", u.count)
 	}
@@ -609,4 +609,97 @@ func TestEmuPositionalKeepsTextKeys(t *testing.T) {
 		t.Fatalf("positional shift+2: %v", u.count)
 	}
 	h.s.emuReleaseAll()
+}
+
+// useEmuOS builds the key mapping of another OS for a test.
+func useEmuOS(t *testing.T, goos string) {
+	t.Helper()
+	g, c, m, k := emuGOOS, emuCommodore, emuKeyMods, emuKeyMap
+	emuGOOS, emuCommodore, emuKeyMods, emuKeyMap = goos, emuCommodoreFor(goos), emuKeyModsFor(goos), buildEmuKeyMap(goos)
+	t.Cleanup(func() { emuGOOS, emuCommodore, emuKeyMods, emuKeyMap = g, c, m, k })
+}
+
+// TestEmuCommodorePerOS: C= is Ctrl on a Mac and Alt on Windows and Linux,
+// CTRL is Tab everywhere, and the host key that is not C= is not the C64's.
+func TestEmuCommodorePerOS(t *testing.T) {
+	for _, c := range []struct {
+		goos      string
+		cbm, free key.Name
+	}{
+		{"darwin", key.NameCtrl, key.NameAlt},
+		{"windows", key.NameAlt, key.NameCtrl},
+		{"linux", key.NameAlt, key.NameCtrl},
+	} {
+		useEmuOS(t, c.goos)
+		if ps := emuKeyMap[c.cbm]; len(ps) != 1 || ps[0] != (emuPos{7, 5}) {
+			t.Errorf("%s: %q is %v, want C=", c.goos, c.cbm, ps)
+		}
+		if _, ok := emuKeyMap[c.free]; ok {
+			t.Errorf("%s: %q is mapped", c.goos, c.free)
+		}
+		if ps := emuKeyMap[key.NameTab]; len(ps) != 1 || ps[0] != (emuPos{7, 2}) {
+			t.Errorf("%s: Tab is %v, want CTRL", c.goos, ps)
+		}
+	}
+	useEmuOS(t, "windows")
+	if emuTakes(key.Filter{Name: "S", Required: key.ModCtrl}) {
+		t.Error("windows: Ctrl+S is the C64's")
+	}
+	if !emuTakes(key.Filter{Name: "1", Required: key.ModAlt}) {
+		t.Error("windows: Alt+1 is not the C64's")
+	}
+}
+
+// TestEmuColourChordPerOS: C=+1 holds C= and 1 in both mappings, on every OS.
+func TestEmuColourChordPerOS(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		for _, sym := range []bool{false, true} {
+			useEmuOS(t, goos)
+			h := newHarness(t, "", nil)
+			u := &h.s.emu
+			u.symTest = sym
+			cm := emuKeyMods &^ key.ModShift
+			h.s.emuKey(key.Event{Name: emuCommodore, State: key.Press, Modifiers: cm})
+			h.s.emuKey(key.Event{Name: "1", State: key.Press, Modifiers: cm})
+			if u.count[7][5] != 1 || u.count[7][0] != 1 {
+				t.Errorf("%s symbolic=%v: C=+1: %v", goos, sym, u.count)
+			}
+			h.s.emuReleaseAll()
+		}
+	}
+}
+
+// TestEmuAltGrIsText: on Windows AltGr is Ctrl+Alt; it is no C= chord, so the
+// character it types (a Polish letter, a German @) is not held as C=.
+func TestEmuAltGrIsText(t *testing.T) {
+	useEmuOS(t, "windows")
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	u.symTest = true
+	ag := key.ModCtrl | key.ModAlt
+	ev := func(n key.Name, st key.State, m key.Modifiers) {
+		h.s.emuKey(key.Event{Name: n, State: st, Modifiers: m})
+	}
+	ev(key.NameAlt, key.Press, ag)
+	ev("Q", key.Press, ag) // AltGr+Q is @ on a German layout
+	if u.count != [8][8]int8{} || len(u.held) != 0 {
+		t.Fatalf("AltGr reached the matrix: %v", u.count)
+	}
+	h.s.emuText("@") // the typed text is not blocked (no session: no panic)
+	ev("Q", key.Release, ag)
+	ev(key.NameAlt, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// A plain Alt is still C=.
+	ev(key.NameAlt, key.Press, key.ModAlt)
+	if u.count[7][5] != 1 {
+		t.Fatalf("Alt is not C=: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+	// On a Mac Ctrl+Alt is not AltGr.
+	useEmuOS(t, "darwin")
+	if emuAltGr(ag) {
+		t.Error("darwin: Ctrl+Alt is AltGr")
+	}
 }

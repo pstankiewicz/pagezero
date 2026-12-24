@@ -117,33 +117,54 @@ var (
 	emuRestore = key.NamePageUp
 )
 
-// emuCommodore is the host key that is the C64's C= key: Ctrl on a Mac (the
-// IDE's keys use Cmd there), Alt on Windows and Linux (Ctrl is the IDE's
+// emuGOOS is the OS the key mapping is built for; tests swap it.
+var emuGOOS = runtime.GOOS
+
+// emuCommodoreFor is the host key that is the C64's C= key: Ctrl on a Mac
+// (the IDE's keys use Cmd there), Alt on Windows and Linux (Ctrl is the IDE's
 // shortcut key there: Ctrl+S, Ctrl+F). Gio does not tell the left Alt from
-// the right one.
-var emuCommodore = func() key.Name {
-	if runtime.GOOS == "darwin" {
+// the right one. The C64's CTRL is Tab on every OS.
+func emuCommodoreFor(goos string) key.Name {
+	if goos == "darwin" {
 		return key.NameCtrl
 	}
 	return key.NameAlt
-}()
+}
 
-// emuKeyMods are the modifiers a C64 key may come with: Shift and the C=
-// key (see emuCommodore). Cmd never goes to the C64, and on Windows and Linux
-// neither does Ctrl, so the IDE keeps them.
-var emuKeyMods = func() key.Modifiers {
-	if runtime.GOOS == "darwin" {
+// emuKeyModsFor are the modifiers a C64 key may come with: Shift and the C=
+// key (see emuCommodoreFor). Cmd never goes to the C64, and on Windows and
+// Linux neither does Ctrl, so the IDE keeps them.
+func emuKeyModsFor(goos string) key.Modifiers {
+	if goos == "darwin" {
 		return key.ModShift | key.ModCtrl
 	}
 	return key.ModShift | key.ModAlt
-}()
+}
+
+var (
+	emuCommodore = emuCommodoreFor(emuGOOS)
+	emuKeyMods   = emuKeyModsFor(emuGOOS)
+)
+
+// emuAltGr says a key event is AltGr, which Windows reports as Ctrl+Alt (the
+// right Alt key of the Polish and German layouts types characters with it).
+// On Windows and Linux Alt is C=, so the mapping must not take AltGr for C=:
+// the event is dropped and the character it types comes as text (symbolic
+// mode). A Mac has Ctrl as C= and Option types characters with no Alt/Ctrl
+// pair, so nothing there is AltGr. The price: a Ctrl+Alt chord never reaches
+// the C64 on Windows and Linux.
+func emuAltGr(m key.Modifiers) bool {
+	return emuGOOS != "darwin" && m.Contain(key.ModCtrl|key.ModAlt)
+}
 
 // emuKeyMap is the positional mapping of the host keys to the C64's: the
 // keys are where they are on a US keyboard. Tab is CTRL, C= is emuCommodore, Esc is
 // RUN/STOP, Home is CLR/HOME, End is £, Delete is the up arrow, Page Up is
 // RESTORE (not in the matrix), ` is the left arrow. Left and Up are SHIFT
 // with the cursor keys, F2, F4, F6 and F8 SHIFT with F1, F3, F5 and F7.
-var emuKeyMap = func() map[key.Name][]emuPos {
+var emuKeyMap = buildEmuKeyMap(emuGOOS)
+
+func buildEmuKeyMap(goos string) map[key.Name][]emuPos {
 	m := map[key.Name][]emuPos{}
 	put := func(n key.Name, ps ...emuPos) { m[n] = ps }
 	rows := [8]string{
@@ -189,13 +210,13 @@ var emuKeyMap = func() map[key.Name][]emuPos {
 	put(key.NameF8, emuShift, emuPos{0, 3})
 	put(key.NameShift, emuShift)
 	put(key.NameTab, emuPos{7, 2})           // CTRL
-	put(key.NameCtrl, emuPos{7, 5})          // C=
+	put(emuCommodoreFor(goos), emuPos{7, 5}) // C=
 	put(key.NameEscape, emuPos{7, 7})        // RUN/STOP
 	put(key.NameHome, emuPos{6, 3})          // CLR/HOME
 	put(key.NameEnd, emuPos{6, 0})           // £
 	put(key.NameDeleteForward, emuPos{6, 6}) // up arrow
 	return m
-}()
+}
 
 // emuJoyKeys are the joystick directions on the cursor keys, fire on Space.
 var emuJoyKeys = map[key.Name]byte{
@@ -936,6 +957,9 @@ func (s *state) emuKey(e key.Event) bool {
 	ps, ok := emuKeyMap[e.Name]
 	if !ok {
 		return false
+	}
+	if emuAltGr(e.Modifiers) {
+		return true // AltGr is no C= (see emuAltGr); its text is typed
 	}
 	if s.emuSymbolic() {
 		if emuTextKey(e.Name) {
