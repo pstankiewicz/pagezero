@@ -89,12 +89,12 @@ func (s *Session) stoppedClient() (*binmon.Client, *Stop, error) {
 func (s *Session) Continue(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	return s.resumeWith(ctx, &operation{kind: opRun}, func(ctx context.Context, c *binmon.Client) error { return c.Resume(ctx) })
+	return s.resumeWith(ctx, resumeOp(opRun, st), func(ctx context.Context, c *binmon.Client) error { return c.Resume(ctx) })
 }
 
 // Pause stops a running program; it returns when the program is stopped. A
@@ -165,6 +165,18 @@ func intoOp(st *Stop) *operation {
 	return op
 }
 
+// resumeOp is an operation that lets the CPU run from the stop st. Like a
+// step (see operation.pc0) it may stop again at once at an exec checkpoint
+// at that PC, unless that checkpoint stopped the CPU there already (VICE does
+// not report it twice then).
+func resumeOp(kind opKind, st *Stop) *operation {
+	op := &operation{kind: kind}
+	if st != nil && !(st.Reason == ReasonBreakpoint && !st.HasDrive && st.PC == st.Registers.PC) {
+		op.pc0, op.pcSet = st.Registers.PC, true
+	}
+	return op
+}
+
 // tempCheckpoint sets an internal checkpoint that the operation deletes when
 // it ends.
 func (s *Session) tempCheckpoint(ctx context.Context, c *binmon.Client, op *operation, start, end uint16, cond string, t tag) error {
@@ -228,7 +240,8 @@ func (s *Session) StepOver(ctx context.Context) error {
 	if code != 0x20 || size < 2 || size > 3 || int(regs.PC)+size > 0xFFFF {
 		return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
 	}
-	op := &operation{kind: opOver, sp0: regs.SP}
+	op := resumeOp(opOver, st)
+	op.sp0 = regs.SP
 	ret := regs.PC + uint16(size)
 	return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 		return s.tempCheckpoint(ctx, c, op, ret, ret, fmt.Sprintf("SP == $%02x", regs.SP), tagTemp)
@@ -274,14 +287,16 @@ func (s *Session) StepOut(ctx context.Context) error {
 		}
 		cancel()
 		if err == nil && jsr == 0x20 {
-			op := &operation{kind: opOut, sp0: regs.SP}
+			op := resumeOp(opOut, st)
+			op.sp0 = regs.SP
 			ret := w + 1
 			return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 				return s.tempCheckpoint(ctx, c, op, ret, ret, fmt.Sprintf("SP == $%02x", regs.SP+2), tagTemp)
 			})
 		}
 	}
-	op := &operation{kind: opOutNative, sp0: regs.SP}
+	op := resumeOp(opOutNative, st)
+	op.sp0 = regs.SP
 	return s.resumeWith(ctx, op, func(ctx context.Context, c *binmon.Client) error { return c.ExecuteUntilReturn(ctx) })
 }
 
@@ -299,12 +314,12 @@ func (s *Session) cachedSpan(ctx context.Context, c *binmon.Client, addr uint16,
 func (s *Session) RunTo(ctx context.Context, addr uint16) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	op := &operation{kind: opRunTo}
+	op := resumeOp(opRunTo, st)
 	return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 		return s.tempCheckpoint(ctx, c, op, addr, addr, "", tagTemp)
 	})

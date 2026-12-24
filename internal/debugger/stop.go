@@ -34,9 +34,10 @@ type operation struct {
 	line  int
 	ls    *lineStepper // opLine
 
-	// A one-instruction step (opInto, opDrive "z" and "n") remembers where it
-	// started: VICE reports an exec checkpoint at that PC before any
-	// instruction ran when the previous stop only arrived there. space is the
+	// A one-instruction step (opInto, opDrive "z" and "n") and a run from a
+	// stop (opRun, opOver, opOut, opOutNative, opRunTo; see resumeOp)
+	// remember where they started: VICE reports an exec checkpoint at that PC
+	// before any instruction ran when the previous stop only arrived there. space is the
 	// CPU, cmd the text monitor command of a drive step, restepped that the
 	// step was issued again once.
 	pc0       uint16
@@ -321,6 +322,10 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		switch {
 		case op.kind == opDrive && s.opt.Drive != nil:
 			err = s.opt.Drive.DriveGo(rctx, op.cmd)
+		case op.kind == opOutNative:
+			err = c.ExecuteUntilReturn(rctx)
+		case op.kind == opRun || op.kind == opOver || op.kind == opOut || op.kind == opRunTo:
+			err = c.Resume(rctx) // a temporary checkpoint of the operation stays
 		default:
 			err = c.Advance(rctx, op.over, 1)
 		}
@@ -334,10 +339,12 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 }
 
-// stepStalled reports whether a one-instruction step stopped at the PC it
-// started at. A drive's PC comes through the text monitor.
+// stepStalled reports whether a one-instruction step, or a run from a stop,
+// stopped at the PC it started at. A drive's PC comes through the text
+// monitor.
 func (s *Session) stepStalled(op *operation, pc uint16) bool {
-	if op.kind == opInto {
+	switch op.kind {
+	case opInto, opRun, opOver, opOut, opOutNative, opRunTo:
 		return pc == op.pc0
 	}
 	if op.kind == opLine {
