@@ -101,6 +101,8 @@ var sameInPolish = map[string]bool{
 	"memdoc_layer_ram":            true,
 	"assist_help_word":            true,
 	"menu_sid":                    true,
+	"menu_lang_en":                true,
+	"menu_lang_pl":                true,
 	"sid_tab_hvsc":                true,
 	"sid_info_format":             true,
 	"sid_one_sid":                 true,
