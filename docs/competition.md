@@ -56,6 +56,13 @@ dates are those of the notes and will age.
   export, sending to a C64 Ultimate and an MCP connection for AI agents. It
   bundles VICE for testing and describes no debugger (all reported).
 
+- **Stand-alone MCP servers** such as C64 Bridge (Ultimate 64 over its REST
+  API) and vice-mcp (VICE's monitor) let an AI agent drive a C64 or VICE, but
+  they are not IDEs: no project, build or editor (reported). Of the IDEs
+  compared here only C64 Dev Machine has an MCP connection, for editing its
+  node projects (reported); PageZero's `pagezero mcp` covers files, builds,
+  unit and game tests, the debugger and the screen (manual 3.5).
+
 - **Relaunch64.** A Java editor whose last release was in 2016 (reported).
 
 - **PageZero.** A native IDE written in Go with the Gio toolkit for macOS,

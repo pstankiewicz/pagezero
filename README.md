@@ -11,6 +11,12 @@ C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
 music, and step through your code in VICE. Written in Go with the
 [Gio](https://gioui.org) GUI toolkit. No Electron, no telemetry, no accounts.
 
+**Built for AI agents too.** `pagezero mcp` is a built-in MCP server: an agent
+such as Claude Code edits, builds, tests, runs and debugs your project in VICE,
+reads the C64 screen, types keys into the running program and replays game
+tests, all on your machine with no network listener
+([manual 3.5](docs/manual.md#35-ai-agents-mcp)).
+
 ![PageZero stopped at a breakpoint in an interrupt handler, with registers and the I/O chips](docs/images/debugger.png)
 
 *PageZero debugging a small demo project through VICE. All screenshots show
@@ -31,6 +37,7 @@ synthetic data.*
 | Native on macOS, Windows and Linux (also arm64) | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Built-in C64 emulator in the editor window (no VICE needed to run) | ✅ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
 | Free and open source | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ❌ |
+| MCP server for AI agents: build, test, run, debug, read the screen | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
 | Six assemblers, three C compilers, Prog8 and BASIC dialects in one IDE | ✅ | ◐ | ◐ | ◐ | ❌ | ❌ | ❌ |
 | Source-level debugger in VICE | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ | ❌ |
 | Step back (reverse debugging) | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
@@ -72,6 +79,7 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
 | **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes, `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
 | **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer, TSCrunch, dali), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
+| **AI agents (MCP)** | `pagezero mcp`: an agent reads and writes the project, builds, runs unit and game tests, runs and debugs in VICE, reads the screen and types keys; standard input and output only, no network listener |
 | **Assistants and tutorials** | A BASIC assistant, a machine code assistant, built-in help pages and step-by-step tutorials |
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
