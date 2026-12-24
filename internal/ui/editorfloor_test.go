@@ -518,3 +518,38 @@ func TestIdleDockReleasedOnClose(t *testing.T) {
 		t.Fatal("no fresh idle dock after close")
 	}
 }
+
+// Every focusable part of the idle dock keeps it open when it has the
+// keyboard: the splitter (U58-P1) and the Memory panel's fields (R64B-B6).
+// Tab from the dock's list gives the keyboard to the editor by design, so the
+// parts are focused directly.
+func TestIdleDockPartsKeepItOpen(t *testing.T) {
+	for _, tab := range []dockTab{tabWatch, tabMemory} {
+		h := idleDockOpen(t)
+		s := h.s
+		s.selectTab(tab)
+		h.frame()
+		h.frame()
+		d := s.dbg
+		parts := []struct {
+			name string
+			tag  any
+		}{{"list", &d.tag}, {"splitter", &d.bar.tag}, {"address", &d.addr.ed}, {"memory", &d.me.tag}, {"prompt", &d.prompt.ed}}
+		for _, p := range parts {
+			name, tag := p.name, p.tag
+			h.router.Source().Execute(key.FocusCmd{Tag: tag})
+			for range 4 {
+				h.frame()
+			}
+			if !h.focused(tag) {
+				if name == "splitter" || name == "list" {
+					t.Fatalf("tab %v: the %s did not take the keyboard", tab, name)
+				}
+				continue // not drawn in this tab
+			}
+			if s.dbg != d {
+				t.Fatalf("tab %v: the idle dock closed with the keyboard in its %s", tab, name)
+			}
+		}
+	}
+}
