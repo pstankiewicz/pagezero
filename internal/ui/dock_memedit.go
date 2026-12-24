@@ -295,7 +295,7 @@ func (s *state) memUndo(redo bool) {
 	// Registers do not always read back what they hold, so the bytes written
 	// back in the I/O area may not restore the register: a template of its
 	// own says so.
-	io := st.addr <= 0xDFFF && int(st.addr)+len(data) > 0xD000
+	io := s.memTouchesIO(st.addr, len(data))
 	var msg string
 	switch {
 	case redo && io:
@@ -312,6 +312,21 @@ func (s *state) memUndo(redo bool) {
 	if e.on {
 		s.memMove(int(st.addr))
 	}
+}
+
+// memTouchesIO reports whether the n bytes at addr reach a register of an I/O
+// chip of the project's machine (the processor port excluded, it is RAM-like).
+func (s *state) memTouchesIO(addr uint16, n int) bool {
+	end := int(addr) + n - 1
+	for _, c := range s.machineProfile().IO {
+		if c.Base == 0 && c.Last == 1 {
+			continue
+		}
+		if int(addr) <= int(c.Last) && end >= int(c.Base) {
+			return true
+		}
+	}
+	return false
 }
 
 // memEditBlock returns why the memory cannot be edited now, or "" when it

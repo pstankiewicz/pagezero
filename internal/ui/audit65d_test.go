@@ -82,3 +82,23 @@ func TestMemUndoMessageInTheIOAreaIsOneTemplate(t *testing.T) {
 		t.Fatalf("RAM undo mentions I/O: %q", e.msg)
 	}
 }
+
+// R65D-R1: the I/O note follows the machine's I/O chips, not the C64 map.
+func TestMemUndoIONoteFollowsTheMachine(t *testing.T) {
+	r := memRig(t)
+	for _, c := range []struct {
+		machine string
+		addr    uint16
+		io      bool
+	}{
+		{"vic20", 0x9000, true}, {"vic20", 0xD000, false},
+		{"plus4", 0xFF19, true}, {"plus4", 0xD020, false},
+		{"c64", 0xD020, true}, {"c64", 0x0802, false},
+	} {
+		r.s.ws.Project.Machine = c.machine
+		if got := r.s.memTouchesIO(c.addr, 1); got != c.io {
+			t.Errorf("%s $%04X: I/O %v, want %v", c.machine, c.addr, got, c.io)
+		}
+	}
+	r.s.ws.Project.Machine = "c64"
+}
