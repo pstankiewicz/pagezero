@@ -26,7 +26,7 @@ func Open(name string) (Port, error) {
 	t, err := unix.IoctlGetTermios(fd, ioctlGet)
 	if err != nil {
 		_ = unix.Close(fd)
-		return nil, fmt.Errorf("teensyrom: %s is not a serial port: %w", name, err)
+		return nil, fmt.Errorf("teensyrom: %s is not a serial port: %w: %w", name, ErrBadPort, err)
 	}
 	makeRaw(t)
 	if err := unix.IoctlSetTermios(fd, ioctlSet, t); err != nil {
