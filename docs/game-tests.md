@@ -6,7 +6,13 @@ checks memory, the screen and the registers at given frames. It is a text file
 (Ctrl+Shift+T, Cmd+U on a Mac) replays every such file after the 6502 unit
 tests and lists one row per test in the Problems panel: a pass is an info row;
 a failure is one error row per failed assertion with the frame, the value
-found and the value expected. There is no command line runner.
+found and the value expected. There is no `pagezero` command line subcommand
+for them, but the MCP tool `game_test` (manual section 3.5) runs the same
+files with the same replay code, caps and results: it builds the target,
+replays every `tests/*.gametest.toml` (or those whose name contains
+`pattern`) and returns per file the frames, the assertions and each failure
+(frame, what, got, want). A program must not be running (call `stop`
+first), and an agent can write a test file with `write_file`.
 
 ## Recording
 
@@ -33,7 +39,9 @@ found and the value expected. There is no command line runner.
 
 ```toml
 name = "walk"          # optional
-entry = "$080d"        # optional; default: the address after SYS in the BASIC line
+entry = "$080d"        # optional; default: the address after SYS in the BASIC line;
+                       # "basic": load as LOAD does and type RUN (default for a
+                       # BASIC program without a SYS line)
 snapshot = ""          # optional VICE snapshot inside the project, instead of a boot
 video = "pal"          # optional
 frames = 60            # optional; default: the last event or assertion
@@ -75,6 +83,40 @@ At frame N: the assertions of N look at the state at the boundary, then the
 inputs of N are applied and take effect during frame N. Frame 0 is the program's
 entry point; a frame boundary is the first instruction on raster line 0.
 
+## Pure BASIC programs
+
+A program that loads at $0801 and has no `SYS` line (a BASIC program, or a
+structured BASIC one) is started the way a user starts it, with `entry =
+"basic"` or just no `entry`:
+
+1. VICE is reset and runs to the BASIC prompt (as for every test).
+2. The program is put in RAM at its load address, and the BASIC pointers
+   are set as LOAD leaves them: the start of BASIC ($2B/$2C) to $0801, and
+   the end of the program to VARTAB ($2D/$2E), ARYTAB ($2F/$30), STREND
+   ($31/$32) and the loader's end address ($AE/$AF).
+3. `RUN` and return are put in the keyboard buffer. That stop, with `RUN`
+   waiting in the buffer, is frame 0: assertions of frame 0 see the screen
+   with the BASIC prompt, and the program starts to run during frame 1
+   (BASIC reads the buffer from the KERNAL's IRQ, so statements start
+   executing after the first frame or two; allow for that, and prefer
+   assertions at a frame well after it). For a program with a `SYS` line
+   (or any `entry` address) frame 0 stays the program's entry point.
+
+A test that needs a joystick or typed input at a given frame works as for any
+other program (`type` goes through the keyboard buffer, which BASIC `GET` and
+`INPUT` read; a BASIC program cannot read joystick ports except by `PEEK`).
+The C64 only; a program that loads elsewhere than $0801 still needs an
+`entry` address.
+
+`entry = "$a480"` (the BASIC main loop) is not a way to start BASIC: measured
+in VICE 3.10, the typed `run` is not echoed, the screen shows a second `READY.`
+and nothing runs. The player stops at a frame boundary while the KERNAL's
+screen editor is waiting for a line at the prompt, with its input state and
+its stack; a jump to $A480 lands a second BASIC main loop on top of that
+wait, a state no real machine is in (the cause is inferred from that
+behaviour, not traced). The BASIC mode instead puts RUN in the keyboard buffer
+and lets the machine take it from the prompt.
+
 ## How it works (measured with VICE 3.10)
 
 - The binary monitor has no joystick command (0x74 is refused) and the text
@@ -114,8 +156,9 @@ entry point; a frame boundary is the first instruction on raster line 0.
 
 ## Limits
 
-- C64 only; programs must lie in RAM below $D000; the program must start with a
-  BASIC SYS line or the test must give `entry`.
+- C64 only; programs must lie in RAM below $D000; a program that loads at
+  $0801 starts with its BASIC SYS line or with RUN (see above); any other
+  must give `entry`.
 - A read of $DC00/$DC01 between the keyboard scan and $EA81 inside the KERNAL
   IRQ sees the scan's value (a window of a few cycles per jiffy).
 - Programs that change DDRA/DDRB or read both keyboard and joystick port 1

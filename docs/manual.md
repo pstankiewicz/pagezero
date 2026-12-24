@@ -537,7 +537,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message.
+  file, line, column, severity and message. A build deletes the previous
+  output file first, so a build with errors leaves no output (no PRG in
+  `build/`) for other tools to pick up.
 - Limits: a result over 512 KiB is cut as a whole (the structured copy is left
   out and the text says so), and `set_breakpoint` refuses more than 1024
   breakpoints.
@@ -561,21 +563,48 @@ never trusts a folder by itself, and the agent has no tool for it.
   program runs, so a command typed at READY never stops there. The stop is
   per run: `stop`, or a `run` without `stop_at_ready`, removes it. A
   breakpoint of your own at $A84B is never changed (the call is refused). Arm it with `run` when the program may end quickly: one that
-  ended before `until_ready` was called is not seen. It needs the debugger
+  ended before `until_ready` was called is not seen as a stop, but `wait_stop`
+  with `until_ready` checks whether BASIC is at READY already (program loaded,
+  RUN taken, direct mode) and then returns at once with `already_ready`
+  true and nothing armed. When it times out it removes the stop at READY
+  (`ready_stop_disarmed` true), so the END of a later RUN does not stop
+  early; call it again to arm it. It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
   for a moment, or reads a stopped one). On the C64 it is 40x25 from the
   screen the VIC shows now (the VIC bank in $DD00 and the screen base in
   $D018), not always $0400; on the VIC-20 the size and place come from the
   VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
-  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
-  cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
+  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), and `reverse` marks reverse
+  cells with `#`. A PETSCII graphics character shows as a Unicode
+  look-alike (`graphics: "unicode"`, the default): the lines and corners as
+  `─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` (rounded corners `╭ ╮ ╰ ╯`, heavy ones `┏ ┓ ┗ ┛`),
+  the suits `♠ ♥ ♣ ♦`, `● ○ π ╱ ╲ ╳ ◤ ◥`, the blocks `▌ ▐ ▀ ▄ █ ▖ ▗ ▘ ▝ ▚`
+  and the eighth blocks `▁ ▂ ▃ ▎ ▍ ▔ ▕` (`✓` at $7A in the lower case set).
+  The look is the glyph in the character ROM, so a shifted line (one that
+  sits above or below the middle) is shown as the plain line. Only the three
+  dither patterns, and the lower case set's three at $5E, $5F and $69, stay
+  `▒`. `graphics: "shade"` gives `▒` for every graphics character, as
+  before (and `codes` always gives the exact codes). `colours` adds the colour RAM, `codes` the screen codes,
   and `png` writes a picture of the display to a `.png` file in the build
   folder (`build/...`; any other place is refused; C64 only, the VIC-20's
-  colours have no table yet).
+  colours have no table yet). The picture of a running program is the last
+  frame VICE drew; the picture of a stopped program (a breakpoint, `pause`,
+  the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
+  colour RAM, the registers and the character set, from RAM or from the
+  character ROM of your VICE; raster effects that change things mid-frame do
+  not show), so it always matches the text.
 - `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
-  the screen about five times a second.
+  the screen about five times a second. The text is matched against the
+  same text `screen` returns (so `graphics` applies: a frame is `─│`, or
+  `▒▒` with `"shade"`). Right after `run` it matches only once the
+  program has started, so the boot screen (uninitialised memory, then the
+  BASIC banner with its own `READY.`) is never taken for the program's
+  output: for a C64 program that loads at $0801 (a BASIC program or a SYS
+  stub) the start is the autostart having loaded the program and typed RUN;
+  the answer has `started: false` and a message when that had not happened
+  when the wait ended. Other programs are matched at once.
 - `type`: types keys into the running program through the KERNAL keyboard
   buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
   of either case are the plain letter keys (capitals on the default
@@ -595,6 +624,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  A BASIC program with no SYS line (`entry = "basic"` in the test, or
+  nothing given) is loaded as `LOAD` does and started with `RUN`; see
+  [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
 - `listing`: builds a BASIC or structured BASIC target and returns the
   numbered BASIC listing read back from the built PRG (PageZero's own
   detokeniser, petcat's text: lower case keywords, `{control codes}`), with
@@ -605,6 +637,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
   sources changed after the build.
+
+**After an upgrade, restart the MCP client.** A client may keep the tool
+schemas it read from the old `pagezero` (some, Claude Code among them, still
+show them after a reconnect, so new arguments such as `stop_at_ready` or
+`graphics` are missing); a restart of the client reads them again. The
+server itself always answers with the new tools.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
@@ -5290,7 +5328,7 @@ toolbar is hidden) and an `Add assertion` button, the same as the two Build menu
 commands. `Stop Recording` writes `tests/play.gametest.toml` (the status bar
 says where) and opens it. Add assertions (`Build > Add Screen Assertion to
 Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
-run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+run them with Ctrl+Shift+T together with the 6502 unit tests (a pure BASIC program is loaded as LOAD does and started with RUN; see game-tests.md): each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
 [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).

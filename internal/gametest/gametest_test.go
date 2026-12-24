@@ -341,3 +341,34 @@ func TestRecordPaced(t *testing.T) {
 		t.Errorf("frame times %v %v", PALFrame, NTSCFrame)
 	}
 }
+
+func TestStartOf(t *testing.T) {
+	sys := []byte{0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, '2', '0', '6', '1', 0, 0, 0}
+	pure := []byte{0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, '"', 'A', '"', 0, 0, 0}
+	mc := []byte{0x00, 0xC0, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}
+	cases := []struct {
+		name    string
+		prg     []byte
+		entry   string
+		basic   bool
+		addr    uint16
+		wantErr bool
+	}{
+		{"sys line", sys, "", false, 2061, false},
+		{"pure basic", pure, "", true, 0, false},
+		{"explicit basic", sys, "basic", true, 0, false},
+		{"explicit basic upper", mc, "BASIC", true, 0, false},
+		{"explicit address", pure, "$a480", false, 0xA480, false},
+		{"machine code no sys", mc, "", false, 0, true},
+		{"bad entry", sys, "zzz", false, 0, true},
+	}
+	for _, c := range cases {
+		basic, addr, err := startOf(c.prg, c.entry)
+		if (err != nil) != c.wantErr || basic != c.basic || addr != c.addr {
+			t.Errorf("%s: basic %v addr %#x err %v", c.name, basic, addr, err)
+		}
+	}
+	if _, err := Parse([]byte("entry = \"basic\"\n[[assert]]\nframe = 1\nscreen = \"x\"\n")); err != nil {
+		t.Fatalf("entry basic: %v", err)
+	}
+}

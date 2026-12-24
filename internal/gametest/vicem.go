@@ -122,50 +122,93 @@ const maxBootFrames = 600
 // the recording. Counting frames from the power cycle and injecting the
 // program makes every start identical.
 func (d *Driver) Boot(ctx context.Context, prg []byte, entry uint16) error {
-	if len(prg) < 3 {
-		return errors.New("gametest: the program file is empty")
+	load, end, err := d.bootToPrompt(ctx, prg)
+	if err != nil {
+		return err
 	}
-	load := int(prg[0]) | int(prg[1])<<8
-	end := load + len(prg) - 2
+	if err := d.loadPRG(ctx, prg, load, end); err != nil {
+		return err
+	}
+	_, err = d.c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: d.ids["PC"], Value: entry}})
+	return err
+}
+
+// BootBasic is Boot for a program that has no machine code entry (a pure
+// BASIC program): the program is put in memory as LOAD does (the BASIC
+// pointers $2B-$32 and $AE point at it) and RUN and return are typed into the
+// keyboard buffer. Frame 0 is the stop on which RUN is waiting in the
+// buffer: the program starts during the frames after it. The machine is at
+// the BASIC prompt, as after a real LOAD.
+func (d *Driver) BootBasic(ctx context.Context, prg []byte) error {
+	if len(prg) < 3 || prg[0] != 0x01 || prg[1] != 0x08 {
+		return errors.New("gametest: a BASIC program has to load at $0801")
+	}
+	load, end, err := d.bootToPrompt(ctx, prg)
+	if err != nil {
+		return err
+	}
+	if err := d.loadPRG(ctx, prg, load, end); err != nil {
+		return err
+	}
+	return d.Type(ctx, "RUN\r")
+}
+
+// bootToPrompt power cycles the machine and runs it to the BASIC prompt. It
+// returns the load address and the end address (after the last byte) of prg.
+func (d *Driver) bootToPrompt(ctx context.Context, prg []byte) (load, end int, err error) {
+	if len(prg) < 3 {
+		return 0, 0, errors.New("gametest: the program file is empty")
+	}
+	load = int(prg[0]) | int(prg[1])<<8
+	end = load + len(prg) - 2
 	if end > 0xD000 {
-		return errors.New("gametest: the program reaches $D000; only programs in RAM below the I/O area can be tested")
+		return 0, 0, errors.New("gametest: the program reaches $D000; only programs in RAM below the I/O area can be tested")
 	}
 	if err := d.c.Reset(ctx, binmon.ResetHard); err != nil {
-		return err
+		return 0, 0, err
 	}
 	d.drainEvents()
 	d.atZero = false
 	if err := d.ensureFrameCP(ctx); err != nil {
-		return err
+		return 0, 0, err
 	}
 	for i := 0; ; i++ {
 		if i > maxBootFrames {
-			return errors.New("gametest: the BASIC prompt did not come up after the reset")
+			return 0, 0, errors.New("gametest: the BASIC prompt did not come up after the reset")
 		}
 		if err := d.NextFrame(ctx); err != nil {
-			return err
+			return 0, 0, err
 		}
 		scr, err := d.Read(ctx, 0x0400, 1000)
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 		if strings.Contains(ScreenText(scr), "ready.") {
 			break
 		}
 	}
+	return load, end, nil
+}
+
+// loadPRG puts the program into memory and sets the end of the program for
+// BASIC (start of variables, arrays and free memory) and for the loader. The
+// start of BASIC ($2B) is the C64's $0801.
+func (d *Driver) loadPRG(ctx context.Context, prg []byte, load, end int) error {
 	if err := d.c.MemorySet(ctx, binmon.MemMain, 0, uint16(load), prg[2:], false); err != nil {
 		return err
 	}
-	// The end of the program for BASIC (start of variables, arrays and free
-	// memory) and for the loader.
+	if load == 0x0801 {
+		if err := d.c.MemorySet(ctx, binmon.MemMain, 0, 0x2B, []byte{0x01, 0x08}, false); err != nil {
+			return err
+		}
+	}
 	e := []byte{byte(end), byte(end >> 8)}
 	for _, a := range []uint16{0x2D, 0x2F, 0x31, 0xAE} {
 		if err := d.c.MemorySet(ctx, binmon.MemMain, 0, a, e, false); err != nil {
 			return err
 		}
 	}
-	_, err := d.c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: d.ids["PC"], Value: entry}})
-	return err
+	return nil
 }
 
 // BootSnapshot restores a VICE snapshot; the state it holds is frame 0.

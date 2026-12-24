@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"pagezero/internal/vice"
@@ -88,19 +89,37 @@ func start(ctx context.Context, d *Driver, prg []byte, t *Test) error {
 	if t.Snapshot != "" {
 		return d.BootSnapshot(ctx, t.Snapshot)
 	}
-	entry, err := entryOf(prg, t.Entry)
+	basic, entry, err := startOf(prg, t.Entry)
 	if err != nil {
 		return err
+	}
+	if basic {
+		return d.BootBasic(ctx, prg)
 	}
 	return d.Boot(ctx, prg, entry)
 }
 
-func entryOf(prg []byte, written string) (uint16, error) {
+// EntryBasic is the value of the entry key that starts a pure BASIC program
+// with RUN (see [Driver.BootBasic]).
+const EntryBasic = "basic"
+
+// startOf says how a test starts the program: basic is true for a BASIC
+// program started with RUN (entry = "basic", or no entry given and the
+// program is BASIC at $0801 without a SYS line), else entry is the address
+// to jump to.
+func startOf(prg []byte, written string) (basic bool, entry uint16, err error) {
+	if strings.EqualFold(written, EntryBasic) {
+		return true, 0, nil
+	}
 	if written != "" {
 		v, err := ParseNumber(written, 0xFFFF)
-		return uint16(v), err
+		return false, uint16(v), err
 	}
-	return Entry(prg)
+	entry, err = Entry(prg)
+	if err != nil && len(prg) >= 3 && prg[0] == 0x01 && prg[1] == 0x08 {
+		return true, 0, nil
+	}
+	return false, entry, err
 }
 
 // Run replays t on the program prg (the bytes of its PRG file) in a fresh
@@ -109,7 +128,7 @@ func entryOf(prg []byte, written string) (uint16, error) {
 // it did not finish.
 func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, error) {
 	if t.Snapshot == "" {
-		if _, err := entryOf(prg, t.Entry); err != nil {
+		if _, _, err := startOf(prg, t.Entry); err != nil {
 			return Result{}, err
 		}
 	}
@@ -133,7 +152,7 @@ func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, 
 // of the new test.
 func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrames int, stop, capture <-chan struct{}, progress func(int)) (*Test, error) {
 	if base.Snapshot == "" {
-		if _, err := entryOf(prg, base.Entry); err != nil {
+		if _, _, err := startOf(prg, base.Entry); err != nil {
 			return nil, err
 		}
 	}

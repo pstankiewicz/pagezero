@@ -10,6 +10,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
+- MCP `screen` and `wait_for_screen` show PETSCII graphics as Unicode look-alikes (box drawing, suits, blocks, `╱╲╳`, `π`, `●○`) in both character sets; `graphics: "shade"` gives the old `▒`. Table-driven; manual 3.5.
+
+### Fixed
+
+- MCP `screen` `png` of a stopped program is drawn from current memory (screen, colour RAM, registers, character set), so it matches the text; a running program still gets VICE's last frame.
+- MCP `wait_for_screen` right after `run` no longer matches the boot screen (uninitialised RAM, the BASIC banner): it matches once the program has loaded and RUN has run (C64, loads at $0801), and says `started: false` otherwise.
+- MCP `wait_stop` `until_ready` returns at once when BASIC is already at READY (the program ended before the stop was armed; `already_ready`), and on timeout removes the stop at READY (`ready_stop_disarmed`), so it no longer fires on the END of a later RUN.
+
+### Documentation
+
+- `docs/game-tests.md` describes the MCP `game_test` tool and the BASIC mode; manual 3.5 says to restart the MCP client after an upgrade (some clients keep the old tool schemas) and that a build deletes the previous output first.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added
