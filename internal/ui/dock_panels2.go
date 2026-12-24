@@ -160,7 +160,7 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 
 // drawBasicVarRow draws a BASIC variable (name, kind, value) in a row.
 func (s *state) drawBasicVarRow(pp *dockPainter, i int, v *basicvars.Var) {
-	pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), tok().Symbol)
+	s.dockCell(pp, i, 0, 12, v.Label(), tok().Symbol)
 	pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), tok().TextSecondary)
 	txt := v.Text(false)
 	c := tok().Text
