@@ -1,0 +1,145 @@
+diff --git a/app/internal/xkb/shortcut.go b/app/internal/xkb/shortcut.go
+new file mode 100644
+index 00000000..5c523bae
+--- /dev/null
++++ b/app/internal/xkb/shortcut.go
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package xkb
++
++import "gioui.org/io/key"
++
++// PageZero patch (see PAGEZERO.md): xkb_state_key_get_one_sym returns the
++// symbol of the level the held Shift key selects, so Ctrl+Shift+] arrived as
++// "}", Alt+Shift+1 as "!" and Alt+Shift+, as "<", and no shortcut bound to
++// the unshifted name matched (letters were fine: convertKeysym upper-cases
++// them). shortcutSym names such a key of a shortcut by the symbol of the
++// key's level 1 (the unshifted one) in the active layout instead.
++//
++// It applies only while Ctrl, Alt or Super is held, so typed text never
++// changes (the text path uses the state's own string, not this name). The
++// level 1 symbol is the layout's own, so a layout that has another printable
++// ASCII character on that key keeps its own name. A level 1 symbol that is
++// not printable ASCII (a dead key, a letter, a non-Latin character) and a
++// current symbol that is not printable ASCII leave the name as it is. On a
++// layout whose digits sit on the Shift level (French AZERTY) a digit stays a
++// digit: Alt+Shift+1 is "1" there, not "&".
++
++// shortcutSym returns the keysym that names a key of a shortcut: level0 (the
++// unshifted symbol of the key) when it replaces cur, else cur.
++func shortcutSym(cur, level0 uint32, mods key.Modifiers) uint32 {
++	if mods&(key.ModCtrl|key.ModAlt|key.ModSuper) == 0 {
++		return cur
++	}
++	if cur == level0 || !shortcutPunct(cur) || !shortcutPunct(level0) {
++		return cur
++	}
++	if isDigit(cur) && !isDigit(level0) {
++		return cur
++	}
++	return level0
++}
++
++// shortcutPunct reports whether s is a printable ASCII digit or punctuation
++// character (not a letter, not a space).
++func shortcutPunct(s uint32) bool {
++	if s <= ' ' || s > '~' {
++		return false
++	}
++	return !('a' <= s && s <= 'z' || 'A' <= s && s <= 'Z')
++}
++
++func isDigit(s uint32) bool { return '0' <= s && s <= '9' }
+diff --git a/app/internal/xkb/shortcut_test.go b/app/internal/xkb/shortcut_test.go
+new file mode 100644
+index 00000000..ce471967
+--- /dev/null
++++ b/app/internal/xkb/shortcut_test.go
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package xkb
++
++import (
++	"testing"
++
++	"gioui.org/io/key"
++)
++
++func TestShortcutSym(t *testing.T) {
++	const (
++		ctrl  = key.ModCtrl
++		alt   = key.ModAlt
++		super = key.ModSuper
++		shift = key.ModShift
++	)
++	tests := []struct {
++		name      string
++		cur, lvl0 rune
++		mods      key.Modifiers
++		want      rune
++	}{
++		{"ctrl shift ]", '}', ']', ctrl | shift, ']'},
++		{"ctrl shift [", '{', '[', ctrl | shift, '['},
++		{"ctrl shift backslash", '|', '\\', ctrl | shift, '\\'},
++		{"alt shift 1", '!', '1', alt | shift, '1'},
++		{"alt shift 0", ')', '0', alt | shift, '0'},
++		{"alt shift comma", '<', ',', alt | shift, ','},
++		{"alt shift semicolon", ':', ';', alt | shift, ';'},
++		{"alt shift minus", '_', '-', alt | shift, '-'},
++		{"super shift ]", '}', ']', super | shift, ']'},
++		{"typing: no modifier", '}', ']', shift, '}'},
++		{"typing: shift only", '!', '1', shift, '!'},
++		{"unshifted unchanged", ']', ']', ctrl, ']'},
++		{"letter stays", 'A', 'a', ctrl | shift, 'A'},
++		{"level 0 letter stays", '!', 'a', ctrl | shift, '!'},
++		{"dead key level 0 stays", '"', 0xfe51, ctrl | shift, '"'},
++		{"non-ascii level 0 stays", '"', 0x6c4, ctrl | shift, '"'},
++		{"non-ascii current stays", 0xfe51, '[', ctrl | alt, 0xfe51},
++		{"no symbol on level 0", '}', 0, ctrl | shift, '}'},
++		{"azerty digit stays", '1', '&', alt | shift, '1'},
++		{"azerty digit ctrl stays", '5', '(', ctrl | shift, '5'},
++		{"other layout own key", '}', '+', ctrl | shift, '+'},
++	}
++	for _, tc := range tests {
++		got := shortcutSym(uint32(tc.cur), uint32(tc.lvl0), tc.mods)
++		if got != uint32(tc.want) {
++			t.Errorf("%s: shortcutSym(%q, %q, %v) = %q, want %q", tc.name, tc.cur, tc.lvl0, tc.mods, rune(got), tc.want)
++		}
++	}
++}
+diff --git a/app/internal/xkb/xkb_unix.go b/app/internal/xkb/xkb_unix.go
+index dc8c18c5..272ac640 100644
+--- a/app/internal/xkb/xkb_unix.go
++++ b/app/internal/xkb/xkb_unix.go
+@@ -164,7 +164,10 @@ func (x *Context) DispatchKey(keyCode uint32, state key.State) (symbol uint32, e
+ 	}
+ 	sym := C.xkb_state_key_get_one_sym(x.state, kc)
+ 	symbol = uint32(sym)
+-	if name, ok := convertKeysym(sym); ok {
++	// PageZero: while Ctrl, Alt or Super is held, a shortcut key is named by
++	// its unshifted symbol (shortcut.go). The text path below keeps sym.
++	nameSym := C.xkb_keysym_t(shortcutSym(uint32(sym), x.level0Sym(kc), x.Modifiers()))
++	if name, ok := convertKeysym(nameSym); ok {
+ 		cmd := key.Event{
+ 			Name:      name,
+ 			Modifiers: x.Modifiers(),
+@@ -213,6 +216,17 @@ func (x *Context) DispatchKey(keyCode uint32, state key.State) (symbol uint32, e
+ 	return
+ }
+ 
++// level0Sym returns the symbol of the key's first level in the active layout,
++// or 0 when the key has none.
++func (x *Context) level0Sym(kc C.xkb_keycode_t) uint32 {
++	layout := C.xkb_state_key_get_layout(x.state, kc)
++	var syms *C.xkb_keysym_t
++	if C.xkb_keymap_key_get_syms_by_level(x.keyMap, kc, layout, 0, &syms) < 1 || syms == nil {
++		return 0
++	}
++	return uint32(*syms)
++}
++
+ func (x *Context) charsForKeycode(keyCode C.xkb_keycode_t) []byte {
+ 	size := C.xkb_state_key_get_utf8(x.state, keyCode, (*C.char)(unsafe.Pointer(unsafe.SliceData(x.utf8Buf))), C.size_t(len(x.utf8Buf)))
+ 	if int(size) >= len(x.utf8Buf) {
