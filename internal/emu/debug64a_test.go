@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/c64emu"
 	"pagezero/internal/debugger"
 	"pagezero/internal/vice/binmon"
 )
@@ -50,4 +51,33 @@ func TestBuiltinLoadWatchSkipsDummyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitStop(t, d, debugger.ReasonPause)
+}
+
+// R64A-B1: a Reset of the session (the panel's Reset, Build and Run) while
+// the debugger holds the machine is seen by the debugger: a new stop at the
+// reset vector, with the registers of the reset machine.
+func TestBuiltinSessionResetRepublishesTheStop(t *testing.T) {
+	s, d := debugSetup(t, DebugOptions{})
+	ctx := ctxT(t)
+	if d.LastStop().PC != 0x1000 {
+		t.Fatalf("setup stop at $%04x", d.LastStop().PC)
+	}
+	s.Reset()
+	st := waitStop(t, d, debugger.ReasonOther)
+	var pc uint16
+	if err := d.call(ctx, func(m *c64emu.Machine) { pc = m.Registers().PC }); err != nil {
+		t.Fatal(err)
+	}
+	if st.PC != pc || st.PC == 0x1000 || d.LastStop().PC != pc {
+		t.Fatalf("stop at $%04x, machine at $%04x", st.PC, pc)
+	}
+	if d.State() != debugger.Stopped || !s.Held() {
+		t.Fatalf("state %v, held %v", d.State(), s.Held())
+	}
+	if regs, _, err := d.Registers(); err != nil || regs.PC != pc {
+		t.Fatalf("registers %+v %v", regs, err)
+	}
+	if st.Cycles > 100 {
+		t.Errorf("the stopwatch was not zeroed: %d cycles", st.Cycles)
+	}
 }

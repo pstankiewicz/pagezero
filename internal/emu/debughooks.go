@@ -420,6 +420,20 @@ func (h *hooks) halted(r c64emu.StopReason) {
 	h.publish(reason)
 }
 
+// reset is the session's onReset: the machine was reset under the debugger.
+// The stopwatch starts again and the wait for the program's start is over;
+// a held machine publishes its stop at the reset vector.
+func (h *hooks) reset() {
+	h.base = h.m.Cycles()
+	h.havePrev = false
+	h.startWait = false
+	if h.d.s.held.Load() {
+		h.publish(debugger.ReasonOther)
+		return
+	}
+	h.refresh()
+}
+
 // release lets the held machine run with a goal.
 func (h *hooks) release(g goal) {
 	h.d.setRunning()

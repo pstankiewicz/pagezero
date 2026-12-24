@@ -130,6 +130,7 @@ func Attach(ctx context.Context, s *Session, opt DebugOptions) (*Debugger, error
 		d.h.accessFn = d.h.access
 		d.h.base = m.Cycles()
 		s.onHalt = d.h.halted
+		s.onReset = d.h.reset
 		d.h.refresh()
 		if opt.Hold {
 			s.held.Store(true)
@@ -248,6 +249,7 @@ func (d *Debugger) Close() {
 		m.OnExec, m.OnAccess = nil, nil
 		if d.s.onHalt != nil && d.h.m == m {
 			d.s.onHalt = nil
+			d.s.onReset = nil
 		}
 		d.s.held.Store(false)
 	})
@@ -534,15 +536,7 @@ func (d *Debugger) Reset(ctx context.Context, _ bool) error {
 	if d.State() == debugger.Exited {
 		return debugger.ErrExited
 	}
-	return d.call(ctx, func(m *c64emu.Machine) {
-		m.Reset()
-		d.s.jammed.Store(false)
-		d.h.base = m.Cycles()
-		d.h.startWait = false
-		if d.s.held.Load() {
-			d.h.publish(debugger.ReasonOther)
-		}
-	})
+	return d.call(ctx, func(*c64emu.Machine) { d.s.resetMachine() })
 }
 
 // StopOnBasicError is not offered: there is no BASIC debugging here.

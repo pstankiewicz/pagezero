@@ -117,6 +117,9 @@ type Session struct {
 	// the CPU jammed; it is set and cleared on the goroutine only.
 	held   atomic.Bool
 	onHalt func(r c64emu.StopReason)
+	// onReset is called on the goroutine after a Reset while a debugger is
+	// attached, so it sees the reset (set and cleared on the goroutine).
+	onReset func()
 }
 
 // Errors of writing a SAVE back to a mounted disk image file (see
@@ -336,6 +339,11 @@ func (s *Session) SetPaused(p bool) {
 // Paused reports whether the machine is paused (by the user or by a JAM).
 func (s *Session) Paused() bool { return s.paused.Load() }
 
+// Held reports whether an attached debugger holds the machine (it stopped at
+// a breakpoint, a step or a pause of the debugger). The debugger's Continue
+// lets it go; SetPaused does not.
+func (s *Session) Held() bool { return s.held.Load() }
+
 // SetWarp runs the machine as fast as it goes (no pacing, no sound).
 //
 // Warp runs without sleeping, so it only does so while the picture is being
@@ -378,15 +386,23 @@ func (s *Session) Jammed() bool { return s.jammed.Load() }
 // Frames is the number of frames run.
 func (s *Session) Frames() uint64 { return s.frames.Load() }
 
-// Reset is a hard reset; a jammed machine runs again.
+// Reset is a hard reset; a jammed machine runs again. An attached debugger
+// sees the reset: a held machine stays held and its stop is at the reset
+// vector.
 func (s *Session) Reset() {
-	s.Do(func(m *c64emu.Machine) {
-		m.Reset()
-		s.resetDone = true
-		if s.jammed.Swap(false) {
-			s.paused.Store(false) // the JAM paused it, not the user
-		}
-	})
+	s.Do(func(*c64emu.Machine) { s.resetMachine() })
+}
+
+// resetMachine is Reset on the goroutine.
+func (s *Session) resetMachine() {
+	s.m.Reset()
+	s.resetDone = true
+	if s.jammed.Swap(false) {
+		s.paused.Store(false) // the JAM paused it, not the user
+	}
+	if s.onReset != nil {
+		s.onReset()
+	}
 }
 
 // Key presses or releases a key of the matrix (see c64emu.Machine.SetKey).
