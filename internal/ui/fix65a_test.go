@@ -1,11 +1,16 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"gioui.org/io/key"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/localhist"
+	"pagezero/internal/search"
 )
 
 // marksBetweenRig opens main.asm with a bookmark and a conditional
@@ -86,4 +91,50 @@ func TestRenameInTwoPlacesKeepsTheMarksBetween(t *testing.T) {
 		t.Fatalf("buffer %q, status %q", got, h.s.status)
 	}
 	checkMarksOnLine(t, h, 4)
+}
+
+// Find and Replace in Files see the unsaved text of an open file: a name typed
+// and not saved is found where it is in the buffer and replaced there, and a
+// name already edited away on screen is not counted.
+func TestFindInFilesSearchesUnsavedText(t *testing.T) {
+	h := findHarness(t, map[string]string{"main.asm": "\tnop\n\tjmp start\n", "lib/u.asm": "\tjsr start\n"})
+	root := h.s.exp.rootPath()
+	b := h.s.doc.Buf
+	b.Edit(0, b.Len(), []byte("\tnop\n\tnop\n\tjmp begin\nstart\trts\n"), 0) // not saved
+	h.s.openFind(true, true)
+	h.frame()
+	h.frame()
+	fb := &h.s.fb
+	fb.find.SetText("start")
+	fb.rep.SetText("go")
+	h.press(key.NameReturn, 0)
+	h.waitFor("the search", func() bool { return fb.ff.run != nil && fb.ff.st.Done })
+	var main *search.FileResult
+	for i := range fb.ff.files {
+		if fb.ff.files[i].Rel == "main.asm" {
+			main = &fb.ff.files[i]
+		}
+	}
+	if main == nil || len(main.Hits) != 1 || main.Hits[0].Line != 4 || main.Hits[0].Col != 1 {
+		t.Fatalf("main.asm hits %+v", main)
+	}
+	if got := h.s.filesSummary(); got != "2 matches in 2 files" {
+		t.Fatalf("summary %q", got)
+	}
+	h.s.askReplaceInFiles()
+	if h.s.modal == nil {
+		t.Fatal("no confirmation")
+	}
+	h.s.answerModal(0)
+	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
+	if got := string(b.Bytes()); got != "\tnop\n\tnop\n\tjmp begin\ngo\trts\n" {
+		t.Fatalf("buffer %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "main.asm")); string(got) != "\tnop\n\tjmp start\n" {
+		t.Fatalf("the open file was written: %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "lib/u.asm")); string(got) != "\tjsr go\n" {
+		t.Fatalf("lib/u.asm %q", got)
+	}
+	h.s.stopFiles()
 }

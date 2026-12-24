@@ -65,6 +65,10 @@ type FileResult struct {
 	// Capped says there are more matches than Total counts.
 	Capped bool
 	EOL    EOL
+	// Doc is 1 + the index in FilesOptions.Open of the open document of the
+	// file, 0 for none. With an open document that has unsaved text, the
+	// hits are in that text.
+	Doc int
 }
 
 // Stats says what a search looked at.
@@ -90,6 +94,75 @@ type FilesOptions struct {
 	Template *Template
 	// Globs limits which files are searched (see ParseGlobs); nil for all.
 	Globs *Globs
+	// Open lists the documents open in the editor. A file of one of them is
+	// reported with its Doc, and searched in its Text when that is set.
+	Open []OpenDoc
+}
+
+// OpenDoc is a document open in the editor, for FilesOptions.Open.
+type OpenDoc struct {
+	Path string // absolute
+	// Text is the unsaved text of the document (LF line breaks), searched
+	// instead of its file; nil when the document holds what the file does.
+	Text []byte
+}
+
+// docIndex finds the open document of a file of the walk: by path, and for
+// a document whose path is not below the root as written (a linked
+// folder), by file identity. It is built and used by the search goroutine.
+type docIndex struct {
+	keys     map[string]int
+	unplaced []int // documents found by identity only
+	infos    []os.FileInfo
+}
+
+// pathKey is the key of a path: cleaned, and folded to lower case where the
+// file system ignores case (the same rule as ide.PathKey).
+func pathKey(p string) string {
+	p = filepath.Clean(p)
+	if project.FoldCase() {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+func newDocIndex(root string, open []OpenDoc) *docIndex {
+	x := &docIndex{keys: make(map[string]int, len(open))}
+	rk := pathKey(root) + string(filepath.Separator)
+	for i, d := range open {
+		if d.Path == "" {
+			continue
+		}
+		k := pathKey(d.Path)
+		x.keys[k] = i
+		if !strings.HasPrefix(k, rk) {
+			if st, err := os.Stat(d.Path); err == nil {
+				x.unplaced = append(x.unplaced, i)
+				x.infos = append(x.infos, st)
+			}
+		}
+	}
+	return x
+}
+
+// find returns the index of the open document of file p (entry de), or -1.
+func (x *docIndex) find(p string, de fs.DirEntry) int {
+	if i, ok := x.keys[pathKey(p)]; ok {
+		return i
+	}
+	if len(x.unplaced) == 0 {
+		return -1
+	}
+	st, err := de.Info()
+	if err != nil {
+		return -1
+	}
+	for j, i := range x.unplaced {
+		if os.SameFile(st, x.infos[j]) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Run is a search in progress. It runs in its own goroutine and can be read
@@ -150,6 +223,7 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 	}
 	queue := []item{{root, 0}}
 	seen := 0
+	docs := newDocIndex(root, opts.Open)
 	for dirs := 0; len(queue) > 0; dirs++ {
 		if ctx.Err() != nil {
 			return
@@ -200,7 +274,7 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 					r.mu.Unlock()
 					return
 				}
-				if !r.file(ctx, m, opts, root, p) {
+				if !r.file(ctx, m, opts, root, p, docs.find(p, de)) {
 					return
 				}
 				if wake != nil && seen%64 == 0 {
@@ -211,9 +285,19 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 	}
 }
 
-// file searches one file; false stops the search (a limit was reached).
-func (r *Run) file(ctx context.Context, m *Matcher, opts FilesOptions, root, p string) bool {
-	data, status := readText(p)
+// file searches one file, through open document doc (-1 for none); false
+// stops the search (a limit was reached).
+func (r *Run) file(ctx context.Context, m *Matcher, opts FilesOptions, root, p string, doc int) bool {
+	var data []byte
+	status := readOK
+	switch {
+	case doc >= 0 && opts.Open[doc].Text != nil:
+		if data = opts.Open[doc].Text; len(data) > MaxFileSize {
+			status = readLarge
+		}
+	default:
+		data, status = readText(p)
+	}
 	r.mu.Lock()
 	switch status {
 	case readBinary:
@@ -238,7 +322,7 @@ func (r *Run) file(ctx context.Context, m *Matcher, opts FilesOptions, root, p s
 	if err != nil {
 		return true
 	}
-	fr := FileResult{Rel: filepath.ToSlash(rel), Path: p, Total: len(spans), Capped: more, EOL: eol}
+	fr := FileResult{Rel: filepath.ToSlash(rel), Path: p, Total: len(spans), Capped: more, EOL: eol, Doc: doc + 1}
 	line, lineAt := 1, 0 // the line of lineAt: newlines before it
 	for i, sp := range spans {
 		if i >= MaxFileMatches {

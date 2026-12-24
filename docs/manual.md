@@ -3908,7 +3908,9 @@ and other version-control folders, `node_modules`, the build output folder,
 symbolic links (so nothing outside the project is read), binary files, files
 over 2 MB, and the hidden `.name.pagezero-*` files that a save leaves after a
 crash (the explorer and the file tools of the other panels skip them too); it
-reads CRLF files as lines. With the replace row
+reads CRLF files as lines. A file open in the editor with unsaved changes is
+searched as it is on screen, not as it was saved: its matches, their lines and
+the counts are those of the editor. With the replace row
 (`Edit > Replace in Files`, Mod+Shift+F then Mod+H, or Mod+Shift+R in the
 JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo

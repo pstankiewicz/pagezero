@@ -23,7 +23,8 @@ import (
 // Enter on a match opens the file at it. With a replacement the list shows each
 // line as it will be, and "Replace All" asks first: files open in the editor
 // are changed in the editor (one undo step each, not saved), the others are
-// rewritten on disk.
+// rewritten on disk. A file open with unsaved edits is searched in its buffer,
+// so the hits, the counts and the replacements are those of the editor.
 
 const (
 	findFileRows  = 8
@@ -60,6 +61,11 @@ type filesState struct {
 	want *ffPos
 	// The buttons of the selected row and of a file row.
 	rowRepl, rowSkip, fileRepl btnState
+
+	// open is the open documents the running search was given, with their
+	// paths then (search.FileResult.Doc points here).
+	open     []*openDoc
+	openPath []string
 }
 
 // ffPos is a place in a file of the results.
@@ -134,7 +140,22 @@ func (s *state) startFiles() {
 	}
 	f.root, f.m, f.rtext = root, b.m, b.rtext
 	f.files, f.st, f.rows, f.sel, f.top, f.seq = nil, search.Stats{}, nil, 0, 0, -1
-	f.run = search.Start(b.m, search.FilesOptions{Root: root, Skip: s.exp.dimDirs, Template: tpl, Globs: globs}, s.wake)
+	// The open documents go with the search: those with unsaved edits are
+	// searched in their text, and each result names its document.
+	f.open, f.openPath = f.open[:0], f.openPath[:0]
+	var open []search.OpenDoc
+	for _, od := range s.docs {
+		if od.doc.Path == "" {
+			continue
+		}
+		d := search.OpenDoc{Path: od.doc.Path}
+		if od.doc.Buf.Modified() && od.doc.NotText == "" {
+			d.Text = od.doc.Buf.Bytes()
+		}
+		open = append(open, d)
+		f.open, f.openPath = append(f.open, od), append(f.openPath, od.doc.Path)
+	}
+	f.run = search.Start(b.m, search.FilesOptions{Root: root, Skip: s.exp.dimDirs, Template: tpl, Globs: globs, Open: open}, s.wake)
 }
 
 func (s *state) stopFiles() {
@@ -148,6 +169,8 @@ func (s *state) stopFiles() {
 		f.cancel = nil
 	}
 	f.files, f.rows, f.st = nil, nil, search.Stats{}
+	clear(f.open) // no closed document stays referenced
+	f.open, f.openPath = f.open[:0], f.openPath[:0]
 }
 
 // filesFrame takes in new results and finished replacements.

@@ -46,6 +46,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
 - Editor: deleting whole lines (Vim `dd`, a selected full line and Delete) moved their bookmark, breakpoint and fold onto the next line and dropped that line's own (a breakpoint's condition and log too). The marks of the deleted lines now go with them and the next line keeps its own. Undo brings the text back, not the marks.
 - Editor: Rename Symbol, a reload after an outside change (git checkout, a formatter) and a local history restore replaced everything from the first to the last change as one edit, dropping the bookmarks, breakpoints and folds on the unchanged lines between. Each changed run of lines is now its own edit in one undo step.
+- Find and Replace in Files read only the saved files: unsaved text in an open tab was not found or replaced, the counts were the disk's, and a click on a hit in an edited tab landed on the wrong line. Open files with unsaved changes are now searched and replaced in the editor's text.
 
 ## [1.8.0] - 2026-12-24
 
