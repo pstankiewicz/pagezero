@@ -50,12 +50,9 @@ func SetPath(path, key, value string) error {
 		return fmt.Errorf("settings: %s: %w", key, err)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		out := setTableKey(text, table, name, tomlString(value))
-		// Never write a file that the settings reader would refuse.
-		if _, _, err := Parse([]byte(out)); err != nil {
-			return "", err
-		}
-		return out, nil
+		// editSettingsText never writes a file that the settings reader
+		// would refuse.
+		return setTableKey(text, table, name, tomlString(value))
 	})
 }
 

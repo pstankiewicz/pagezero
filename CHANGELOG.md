@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Settings: a toggle or a path set in the window can no longer make `settings.toml` unreadable. Edits find tables and keys with a UTF-8 BOM, spaces or quotes, edit dotted and one-line inline tables in place, keep CRLF, and an edit whose result would not load is refused with a message naming the line.
 - Editor: Undo puts back the bookmarks (with names), breakpoints (condition, counts, log, enabled state) and folds of the lines an edit deleted, also after a multi-place edit, a reload from disk and Vim `dd`; Redo takes them away again.
 - Vim `:m` moves the lines as one undo step and their bookmarks, breakpoints and folds go with them; Undo moves them back.
 - Built-in emulator: the virtual drive never follows a symbolic link to a file in the project folder. Links are not listed, LOAD answers FILE NOT FOUND, SAVE (also `@0:`) never writes through one, and a file swapped for a link after the listing is not read.

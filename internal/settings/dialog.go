@@ -144,7 +144,7 @@ func SetTool(path, id, value string) error {
 		table, key = "vice", m
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, table, key, tomlString(value)), nil
+		return setTableKey(text, table, key, tomlString(value))
 	})
 }
 
@@ -154,21 +154,21 @@ func SetEmulatorVideo(path, video string) error {
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", video)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "video", tomlString(video)), nil
+		return setTableKey(text, "emulator", "video", tomlString(video))
 	})
 }
 
 // SetEmulatorWarp writes "warp_until_start" in [emulator].
 func SetEmulatorWarp(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "warp_until_start", fmt.Sprint(on)), nil
+		return setTableKey(text, "emulator", "warp_until_start", fmt.Sprint(on))
 	})
 }
 
 // SetEmulatorFastGuestBoot writes "fast_guest_boot" in [emulator].
 func SetEmulatorFastGuestBoot(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "fast_guest_boot", fmt.Sprint(on)), nil
+		return setTableKey(text, "emulator", "fast_guest_boot", fmt.Sprint(on))
 	})
 }
 
@@ -176,7 +176,7 @@ func SetEmulatorFastGuestBoot(path string, on bool) error {
 // its sound on.
 func SetEmulatorSound(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "sound", fmt.Sprint(on)), nil
+		return setTableKey(text, "emulator", "sound", fmt.Sprint(on))
 	})
 }
 
@@ -184,7 +184,7 @@ func SetEmulatorSound(path string, on bool) error {
 // that line.
 func SetDebugErrorHelp(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "debug", "error_help", fmt.Sprint(on)), nil
+		return setTableKey(text, "debug", "error_help", fmt.Sprint(on))
 	})
 }
 
@@ -192,7 +192,7 @@ func SetDebugErrorHelp(path string, on bool) error {
 // only that line.
 func SetDebugRaiseOnStop(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "debug", "raise_on_stop", fmt.Sprint(on)), nil
+		return setTableKey(text, "debug", "raise_on_stop", fmt.Sprint(on))
 	})
 }
 
@@ -200,7 +200,7 @@ func SetDebugRaiseOnStop(path string, on bool) error {
 // only that line.
 func SetDebugInlineValues(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "debug", "inline_values", fmt.Sprint(on)), nil
+		return setTableKey(text, "debug", "inline_values", fmt.Sprint(on))
 	})
 }
 
@@ -208,7 +208,7 @@ func SetDebugInlineValues(path string, on bool) error {
 // line.
 func SetDebugRewind(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "debug", "rewind", fmt.Sprint(on)), nil
+		return setTableKey(text, "debug", "rewind", fmt.Sprint(on))
 	})
 }
 
@@ -234,7 +234,7 @@ func SetEmulatorRunTarget(path, target string) error {
 		return fmt.Errorf("settings: emulator.run_target %q must be \"vice\" or \"builtin\"", target)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "run_target", tomlString(target)), nil
+		return setTableKey(text, "emulator", "run_target", tomlString(target))
 	})
 }
 
@@ -244,7 +244,7 @@ func SetEmulatorSIDModel(path, model string) error {
 		return fmt.Errorf("settings: emulator.sid_model %q must be \"6581\" or \"8580\"", model)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "sid_model", tomlString(model)), nil
+		return setTableKey(text, "emulator", "sid_model", tomlString(model))
 	})
 }
 
@@ -255,7 +255,7 @@ func SetEmulatorKeyboard(path, mode string) error {
 		return fmt.Errorf("settings: emulator.keyboard %q must be \"positional\" or \"symbolic\"", mode)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", "keyboard", tomlString(mode)), nil
+		return setTableKey(text, "emulator", "keyboard", tomlString(mode))
 	})
 }
 
@@ -271,13 +271,13 @@ func SetEmulatorROM(path, key, file string) error {
 		return fmt.Errorf("settings: emulator.%s: %w", key, err)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", key, tomlString(file)), nil
+		return setTableKey(text, "emulator", key, tomlString(file))
 	})
 }
 
 func setEmulatorBool(path, key string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "emulator", key, fmt.Sprint(on)), nil
+		return setTableKey(text, "emulator", key, fmt.Sprint(on))
 	})
 }
 
@@ -285,7 +285,7 @@ func setEmulatorBool(path, key string, on bool) error {
 // only that line.
 func SetDebugLivePreview(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "debug", "live_preview", fmt.Sprint(on)), nil
+		return setTableKey(text, "debug", "live_preview", fmt.Sprint(on))
 	})
 }
 
@@ -293,7 +293,7 @@ func SetDebugLivePreview(path string, on bool) error {
 // touching only that line.
 func SetRunHotReloadOnSave(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "run", "hot_reload_on_save", fmt.Sprint(on)), nil
+		return setTableKey(text, "run", "hot_reload_on_save", fmt.Sprint(on))
 	})
 }
 
@@ -301,6 +301,6 @@ func SetRunHotReloadOnSave(path string, on bool) error {
 // that line.
 func SetHistoryEnabled(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "history", "enabled", fmt.Sprint(on)), nil
+		return setTableKey(text, "history", "enabled", fmt.Sprint(on))
 	})
 }
