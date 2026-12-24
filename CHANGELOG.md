@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Encyclopedia: closing it, or running the next step, no longer deletes the temporary folder of a step that is still building or starting VICE; the folder is removed once that run has ended, and at exit.
 - After a crash, the next start says that PageZero closed unexpectedly, with Open crash.log. Each running copy has its own crash file, merged into `crash.log` at the next start, so a clean exit of one copy no longer deletes the crash output of another.
 - An internal error in a background task (settings, local history, tests, music tools and others) no longer says "The project package job failed.": the message names the task, its stack goes to `crash.log` with an Open crash.log action, and the Settings dialog no longer stays "loading".
 - Settings, Settings file: the file is checked off the UI thread, and an empty file is created only when there is none, never when the check fails for another reason.

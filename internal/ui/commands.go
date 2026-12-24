@@ -86,6 +86,7 @@ func (s *state) poll() {
 	}
 	s.pollDebug()
 	s.pollApply()
+	s.sweepEncRunDirs()
 	if err := s.ctl.MemoryError(); err != nil {
 		if errors.Is(err, ide.ErrNoSession) {
 			s.status = s.tr.T("gfx_live_no_session")
