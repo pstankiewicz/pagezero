@@ -21,12 +21,19 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.8.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.9.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` 2026-12-24,
+  `v1.8.0` and `v1.9.0` 2026-12-24,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.9.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.9.0` and `CHANGELOG.md` has the
+  `[1.9.0] - 2026-12-24` section. Headline: MCP tools `screen`, `type`,
+  `listing`, `wait_for_screen` and `game_test`, the `#pack` directive, Move
+  Line Up/Down and Duplicate Line, markers that follow moved lines and undo,
+  the window remembering its size and position, new Git panel operations,
+  the built-in debugger (next bullet) and debugger fixes.
 - **1.8.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.8.0` and `CHANGELOG.md` has the
   `[1.8.0] - 2026-12-24` section. Headline: visual UX audits 60A/B/C, 61 and 62
@@ -41,7 +48,7 @@ first. User-facing facts are in the [manual](manual.md) and the
   larger visual items 60B R2/R4-R7 and 60C P15-P18 were checked after 1.8.0:
   all are fixed on `f28-int` (f152-visrest). The 1.7.0 open items below
   still apply where not marked done.
-- **After 1.8.0, on `f28-int`: the built-in debugger.** The debug dock,
+- **Built-in debugger (released in 1.9.0).** The debug dock,
   breakpoints, stepping, registers and memory work on the built-in machine
   (`internal/emu/debug.go`, `internal/ide/builtinrun.go`, command
   `debug.builtin`; see `docs/emulator.md`). What works: breakpoints and
