@@ -4,6 +4,7 @@ import (
 	"context"
 	"image/png"
 	"os"
+	"pagezero/internal/project"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -215,4 +216,24 @@ func liveRigWith(t *testing.T, runArgs map[string]any) *rig {
 		t.Fatalf("run %v", run)
 	}
 	return r
+}
+
+func TestScreenPNGAndCharsetRemarks(t *testing.T) {
+	if pngMachineRefusal("vic20") == "" || pngMachineRefusal("c64") != "" {
+		t.Error("png machine refusal")
+	}
+	ts := vic20Layout(0x96, 0x2E, 0xF1)
+	if ts.charset != "rom upper (reversed)" || ts.lower {
+		t.Errorf("nibble 1 %+v", ts)
+	}
+	ts = vic20Layout(0x96, 0x2E, 0xF3)
+	if ts.charset != "rom lower (reversed)" || !ts.lower {
+		t.Errorf("nibble 3 %+v", ts)
+	}
+	if !hasBuildPrefix("build/a.png") || hasBuildPrefix("build/") || hasBuildPrefix("src/a.png") {
+		t.Error("build prefix")
+	}
+	if project.FoldCase() != hasBuildPrefix("BUILD/a.png") {
+		t.Error("BUILD/ follows the file system's case rule")
+	}
 }
