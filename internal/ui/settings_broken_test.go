@@ -67,3 +67,32 @@ func TestSettingsDialogOnAnUnreadableFile(t *testing.T) {
 		t.Fatalf("the broken file was written: %q", data)
 	}
 }
+
+// R67A-P1: word wrap does not change in the app while the dialog says "Not
+// saved" (forward and backward), and does once the file is written.
+func TestSettingsWordWrapAppliesOnlyWhenSaved(t *testing.T) {
+	h, path := brokenSettingsRig(t, brokenSettings)
+	h.s.openSettings()
+	h.settleSettings()
+	h.s.setd.sel = settingsRowIndex(h.s, setWrap)
+	before := h.s.look.wordWrap
+	h.s.settingsToggle(h.s.setd.sel)
+	h.s.settingsStep(-1)
+	h.settleSettings()
+	if h.s.look.wordWrap != before {
+		t.Fatalf("word wrap changed to %q although nothing was saved", h.s.look.wordWrap)
+	}
+	if data, _ := os.ReadFile(path); string(data) != brokenSettings {
+		t.Fatalf("the broken file was written: %q", data)
+	}
+
+	h2, _ := brokenSettingsRig(t, "[editor]\nminimap = true\n")
+	h2.s.openSettings()
+	h2.settleSettings()
+	h2.s.setd.sel = settingsRowIndex(h2.s, setWrap)
+	h2.s.settingsToggle(h2.s.setd.sel)
+	h2.settleSettings()
+	if h2.s.look.wordWrap == "" {
+		t.Error("word wrap did not change after a saved toggle")
+	}
+}
