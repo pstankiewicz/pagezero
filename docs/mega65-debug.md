@@ -20,7 +20,7 @@ in `internal/xmega65` (`monitor.go`, `parse.go`, `transport.go`,
   (INADDR_ANY). PageZero's own rule is that monitors listen on 127.0.0.1
   only, so this is an **owner-approved exception (2026-12-10)**, limited to
   Windows and to debugging:
-  - every Debug start shows a warning ("the MEGA65 debugger port is
+  - the first Debug start in each run of the IDE shows a warning ("the MEGA65 debugger port is
     reachable from your local network while debugging; Windows Firewall
     may ask") with Continue and Cancel (Cancel is the default); without
     Continue the run is refused;
