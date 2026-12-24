@@ -66,3 +66,22 @@ func TestDriveLoadRefusesSwappedFolder(t *testing.T) {
 		t.Fatal("the directory lists the folder behind the link")
 	}
 }
+
+// R64A-R6: a file too large for memory answers FILE TOO LARGE, not a disk
+// error.
+func TestDriveLoadTooLarge(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "big.prg"), make([]byte, maxFileSize+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := &Drive{Device: 8}
+	if err := d.MountFolder(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.load([]byte("BIG")); ok {
+		t.Fatal("loaded an oversized file")
+	}
+	if st := d.Status(); st != "52,FILE TOO LARGE,00,00" {
+		t.Errorf("status %s", st)
+	}
+}

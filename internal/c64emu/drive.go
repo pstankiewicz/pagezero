@@ -349,7 +349,15 @@ func (d *Drive) load(raw []byte) ([]byte, bool) {
 			continue
 		}
 		b, err := d.read(f)
-		if err != nil {
+		switch {
+		case err == nil:
+		case errors.Is(err, fsutil.ErrTooBig):
+			d.setStatus(52, "FILE TOO LARGE")
+			return nil, false
+		case d.img == nil:
+			d.setStatus(74, "DRIVE NOT READY")
+			return nil, false
+		default:
 			d.setStatus(66, "ILLEGAL TRACK OR SECTOR")
 			return nil, false
 		}
