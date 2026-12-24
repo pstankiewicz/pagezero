@@ -4640,6 +4640,17 @@ without a word. A damaged index is rebuilt the same way, the damaged one is
 kept next to it as `index.json.bad`, and a toast says so once. The operating system may empty a cache folder; the
 history then starts again.
 
+**Panels under the editor.** Scratchpad, Git and the result tabs (Find in
+Files, References, Bookmarks, Local history) can be open together. The editor
+always keeps about eight lines. When the window is too short for all of them,
+the lower panel collapses to a strip with its name, a chevron and a close
+button; nothing is closed for you. Click the strip (tooltip "Expand"), or
+reach it with Tab and press Enter or Space, to expand it: the other panel
+collapses if there is not room for both. Opening a panel, or one of the result
+tabs, from its menu command or key expands it the same way. Only when a window
+is so short that not even the strips fit does PageZero close the oldest panel,
+and it says so in the status bar.
+
 ### 9.5 Keyboard macros
 
 Outside the Vim mode (which keeps its own `q` registers) PageZero records a

@@ -3,10 +3,10 @@ package ui
 import (
 	"fmt"
 	"image/color"
-	"strings"
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 
 	"image"
 	"pagezero/internal/localhist"
@@ -50,7 +50,7 @@ func stackedPanels(t *testing.T) *harness {
 	for i := 1; i <= 30; i++ {
 		h.bm().Set("main.asm", i, "")
 	}
-	h.size = image.Pt(600, 601)
+	h.size = image.Pt(600, 440)
 	h.s.runCommand(ide.CmdViewScratchpad)
 	h.s.runCommand(ide.CmdViewBookmarks)
 	h.s.runCommand(ide.CmdFileLocalHistory)
@@ -75,8 +75,10 @@ func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 	if lh.vis < 1 || lh.vis >= lhRows {
 		t.Fatalf("rows fit: history %d (of %d): expected a shrunk panel", lh.vis, lhRows)
 	}
-	if pad.rects.input.Empty() || pad.rects.input.Max.Y > pad.rects.out.Max.Y {
-		t.Fatalf("scratchpad input %v outside the panel (%v)", pad.rects.input, pad.rects.out)
+	// The scratchpad, opened first, collapsed to a strip for the result area;
+	// expanded again it collapses the result area and its input fits.
+	if !h.s.capst.collapsed["pad"] {
+		t.Fatalf("scratchpad not collapsed: %v", h.s.capst.collapsed)
 	}
 	seen := map[int]bool{}
 	check := func(name string, sel, top, vis int) {
@@ -124,9 +126,20 @@ func TestCappedPanelsScrollAtSmallSize(t *testing.T) {
 	h.size = image.Pt(600, 900)
 	h.frame()
 	check("history after growing", lh.sel, lh.top, lh.vis)
-	h.size = image.Pt(600, 600)
+	h.size = image.Pt(600, 440)
 	h.frame()
 	check("history after shrinking", lh.sel, lh.top, lh.vis)
+	// Expanding the scratchpad: its input stays inside the panel.
+	h.s.capst.raise("pad")
+	for range 4 {
+		h.frame()
+	}
+	if pad.rects.input.Empty() || pad.rects.input.Max.Y > pad.rects.out.Max.Y {
+		t.Fatalf("scratchpad input %v outside the panel (%v)", pad.rects.input, pad.rects.out)
+	}
+	if h.s.capst.collapsed["pad"] {
+		t.Fatalf("collapsed %v", h.s.capst.collapsed)
+	}
 }
 
 // TestScratchpadInputStaysInShortPanel checks that a short panel drops the
@@ -145,28 +158,28 @@ func TestScratchpadInputStaysInShortPanel(t *testing.T) {
 	}
 }
 
-// With three panels in a short 600x300 window the result area (Bookmarks
-// and Local history as tabs, V60B-P8) has no room: it is never drawn at zero
-// height or given the keyboard. The first strip closes, the status line names
-// both, and every open panel then has room.
-func TestStarvedPanelNeverTakesFocusAndOneClosesWithAStatus(t *testing.T) {
+// With three panels in a short 600x300 window nothing closes silently: the
+// older strip collapses to its header so the result area (Bookmarks and
+// Local history as tabs, V60B-P8) has room, and it is never drawn at zero
+// height or given the keyboard.
+func TestStarvedPanelCollapsesInsteadOfClosing(t *testing.T) {
 	h := bmProject(t, "en")
 	h.size = image.Pt(600, 300)
 	h.s.runCommand(ide.CmdViewScratchpad)
 	h.s.runCommand(ide.CmdViewBookmarks)
 	h.s.runCommand(ide.CmdFileLocalHistory)
-	for range 4 {
+	for range 6 {
 		h.frame()
 	}
 	s := h.s
-	if s.pad.visible {
-		t.Error("the oldest strip (scratchpad) stayed open")
+	if !s.pad.visible || !s.bm.visible || !s.lh.p.visible {
+		t.Fatalf("pad %v bookmarks %v history %v: a panel closed", s.pad.visible, s.bm.visible, s.lh.p.visible)
 	}
-	if !s.bm.visible || !s.lh.p.visible {
-		t.Fatalf("bookmarks %v history %v", s.bm.visible, s.lh.p.visible)
+	if s.status != "" {
+		t.Errorf("status %q: nothing should have been closed", s.status)
 	}
-	if want := "closed Scratchpad"; !strings.Contains(s.status, want) || !strings.Contains(s.status, "Local History") {
-		t.Errorf("status %q", s.status)
+	if !s.capst.collapsed["pad"] {
+		t.Errorf("the scratchpad is not collapsed: %v", s.capst.collapsed)
 	}
 	if s.lh.p.chrome.sel == (color.NRGBA{}) {
 		t.Error("the shown result panel was never drawn")
@@ -174,6 +187,98 @@ func TestStarvedPanelNeverTakesFocusAndOneClosesWithAStatus(t *testing.T) {
 	// In a short window the floor is half the column.
 	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 100 {
 		t.Errorf("editors %d px", got)
+	}
+}
+
+// The collapsed scratchpad expands with a key from the Tab ring; raising the
+// result area, which needs room, collapses the scratchpad again.
+func TestCollapsedStripExpandsFromKeyboardAndCollapsesTheOther(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	s := h.s
+	if !s.capst.collapsed["pad"] || s.capst.collapsed["results"] {
+		t.Fatalf("collapsed %v", s.capst.collapsed)
+	}
+	st := s.capst.strip("pad")
+	h.router.Source().Execute(key.FocusCmd{Tag: &st.tag})
+	h.frame()
+	if !h.focused(&st.tag) {
+		t.Fatal("the collapsed strip is not in the focus ring")
+	}
+	h.press(key.NameReturn, 0)
+	for range 4 {
+		h.frame()
+	}
+	if s.capst.collapsed["pad"] {
+		t.Error("Enter did not expand the strip")
+	}
+	if !s.pad.visible || !s.bm.visible || s.status != "" {
+		t.Errorf("a panel closed: pad %v bm %v status %q", s.pad.visible, s.bm.visible, s.status)
+	}
+	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 150 {
+		t.Errorf("editors %d px", got)
+	}
+	// Opening a result tab by its command expands the area again.
+	s.showResult(resBookmarks)
+	s.capst.raise("results")
+	for range 4 {
+		h.frame()
+	}
+	if s.capst.collapsed["results"] || !s.capst.collapsed["pad"] {
+		t.Errorf("collapsed %v", s.capst.collapsed)
+	}
+	// Space expands too.
+	st = s.capst.strip("pad")
+	h.router.Source().Execute(key.FocusCmd{Tag: &st.tag})
+	h.frame()
+	h.press(key.NameSpace, 0)
+	for range 4 {
+		h.frame()
+	}
+	if s.capst.collapsed["pad"] {
+		t.Error("Space did not expand the strip")
+	}
+}
+
+// A click on the collapsed strip expands it.
+func TestCollapsedStripExpandsOnClick(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	s := h.s
+	if !s.capst.collapsed["pad"] {
+		t.Fatalf("collapsed %v", s.capst.collapsed)
+	}
+	h.clickSem(semantic.Button, "Expand Scratchpad")
+	for range 4 {
+		h.frame()
+	}
+	if s.capst.collapsed["pad"] {
+		t.Error("a click did not expand the strip")
+	}
+}
+
+// A tall window collapses nothing, and the result tabs of the open panels
+// stay as they were.
+func TestNoCollapseWhenThereIsRoom(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(1440, 900)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	if len(h.s.capst.collapsed) != 0 {
+		t.Errorf("collapsed %v in a tall window", h.s.capst.collapsed)
 	}
 }
 
@@ -194,5 +299,72 @@ func TestResultTabsLeaveRoomForScratchpad(t *testing.T) {
 	}
 	if got := s.toasts.gridBottom - s.mainOrg.Y; got < 150 {
 		t.Errorf("editors %d px", got)
+	}
+}
+
+// The strip's screen-reader name carries the panel's name, in both languages.
+func TestCollapsedStripNamesItsPanel(t *testing.T) {
+	for lang, want := range map[string]string{"en": "Expand Scratchpad", "pl": "Rozwiń Scratchpad"} {
+		h := bmProject(t, lang)
+		h.size = image.Pt(900, 440)
+		h.s.runCommand(ide.CmdViewScratchpad)
+		h.s.runCommand(ide.CmdViewBookmarks)
+		for range 6 {
+			h.frame()
+		}
+		want = h.s.tr.TF("btn_expand_panel", map[string]any{"Name": h.s.tr.T("panel_name_scratchpad")})
+		if _, ok := h.find(semantic.Button, want); !ok {
+			t.Errorf("%s: no button %q", lang, want)
+		}
+	}
+}
+
+// Expanding a strip gives the keyboard to the panel.
+func TestCollapsedStripExpandMovesFocusIntoPanel(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	st := h.s.capst.strip("pad")
+	h.router.Source().Execute(key.FocusCmd{Tag: &st.tag})
+	h.frame()
+	h.press(key.NameReturn, 0)
+	for range 4 {
+		h.frame()
+	}
+	if !h.focused(&h.s.pad.ed) {
+		t.Error("the scratchpad input does not have the keyboard after expanding")
+	}
+}
+
+// A panel the app collapsed because the window was short opens again when
+// the window grows enough.
+func TestCollapsedPanelReopensWhenWindowGrows(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 440)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	if !h.s.capst.collapsed["pad"] {
+		t.Fatalf("collapsed %v", h.s.capst.collapsed)
+	}
+	h.size = image.Pt(900, 470)
+	for range 4 {
+		h.frame()
+	}
+	if !h.s.capst.collapsed["pad"] {
+		t.Error("reopened after a small growth")
+	}
+	h.size = image.Pt(900, 1000)
+	for range 6 {
+		h.frame()
+	}
+	if len(h.s.capst.collapsed) != 0 {
+		t.Errorf("still collapsed in a tall window: %v", h.s.capst.collapsed)
 	}
 }
