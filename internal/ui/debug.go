@@ -278,6 +278,12 @@ func (s *state) pollDebug() {
 		}
 	}
 	d := s.dbg
+	if ds.Restarts != d.restarts {
+		// A restarted program is not the one the memory edits were made in:
+		// Undo would write the old run's bytes into it.
+		d.restarts = ds.Restarts
+		d.me.stale()
+	}
 	s.updateChangeWatch(ds)
 	if snap := d.take(); snap != nil {
 		d.busy = false

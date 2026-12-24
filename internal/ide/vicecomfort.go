@@ -277,6 +277,9 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 	if err != nil {
 		return fmt.Errorf("restarting the program: %w", err)
 	}
+	d.mu.Lock()
+	d.restarts++
+	d.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Debug = d.Status()
 		st.SysWaiting = false

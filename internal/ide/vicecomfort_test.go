@@ -282,8 +282,8 @@ func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
 	if fake.Count("Autostart") != 2 {
 		t.Fatalf("the program was not started again: %q", fake.Calls())
 	}
-	if st := r.ctl.Status(); !st.Debug.Active {
-		t.Fatalf("the debug session ended: %+v", st.Debug)
+	if st := r.ctl.Status(); !st.Debug.Active || st.Debug.Restarts != 1 {
+		t.Fatalf("the debug session ended or the restart was not counted: %+v", st.Debug)
 	}
 	// The rebuild may move a line: the point is put again, once.
 	if fake.Count("AddBreakpoint a.bas:2") != 2 || fake.Count("RemovePoint") != 1 {

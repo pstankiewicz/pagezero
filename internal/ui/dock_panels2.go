@@ -138,29 +138,41 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
 		return
 	}
+	fresh := snap.Stop != nil && snap.Stop.Seq != d.selSeq[tabVars]
 	d.freshStop(tabVars, snap)
-	d.clampSel(tabVars, len(snap.Syms))
-	for i, sym := range snap.Syms {
-		if i >= d.rows() {
-			break
+	if fresh {
+		// A new stop shows the symbol PC is in, also in a short dock.
+		for i, sym := range snap.Syms {
+			if sym.Current && i >= d.rows() {
+				d.top[tabVars] = i - d.rows()/2
+			}
 		}
+	}
+	top := min(max(d.top[tabVars], 0), max(len(snap.Syms)-d.rows(), 0))
+	d.top[tabVars] = top
+	d.clampSel(tabVars, len(snap.Syms))
+	for i := 0; i < d.rows() && top+i < len(snap.Syms); i++ {
+		sym := snap.Syms[top+i]
 		addr := sym.Addr
-		pp.listRow(i, min(len(snap.Syms), d.rows()), image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
+		row := image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH)
+		pp.listRow(top+i, len(snap.Syms), row, func() { s.gotoDisasm(addr) })
 		c := tok().Text
 		off := ""
-		if sym.Offset > 0 {
+		if sym.Current {
 			c = tok().Changed
+		}
+		if sym.Offset > 0 {
 			off = fmt.Sprintf(" +%d", sym.Offset)
 		}
 		pp.cols(0, i, 0, fmt.Sprintf("$%04X", sym.Addr), tok().TextSecondary)
 		pp.cols(0, i, 7, sym.Name+off, c)
-		pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
+		pp.zone(row, func() { s.gotoDisasm(addr) })
 	}
 }
 
 // drawBasicVarRow draws a BASIC variable (name, kind, value) in a row.
 func (s *state) drawBasicVarRow(pp *dockPainter, i int, v *basicvars.Var) {
-	pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), tok().Symbol)
+	s.dockCell(pp, i, 0, 12, v.Label(), tok().Symbol)
 	pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), tok().TextSecondary)
 	txt := v.Text(false)
 	c := tok().Text

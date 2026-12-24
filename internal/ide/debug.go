@@ -112,8 +112,11 @@ type DebugStatus struct {
 	Stop   *debugger.Stop // the last stop; nil before the first
 	// Gen grows when what the panels show must be read again: at every stop
 	// and after the user changed a register or memory.
-	Gen   uint64
-	Basic bool // a BASIC program: stepping goes by BASIC line
+	Gen uint64
+	// Restarts counts the restarts of the program inside this session: what
+	// the user did to the old run (memory edits) does not carry over.
+	Restarts uint64
+	Basic    bool // a BASIC program: stepping goes by BASIC line
 	// Builtin: the session debugs the built-in emulator's machine, which
 	// lacks the VICE-only tools (rewind, snapshots, the profiler...).
 	Builtin bool
@@ -167,6 +170,7 @@ type Debug struct {
 	state      debugger.State
 	stop       *debugger.Stop
 	gen        uint64
+	restarts   uint64 // the program was started again inside this session (restartDebug)
 	err        string
 	errKey     string
 	errCause   error
@@ -237,7 +241,7 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Builtin: d.builtin, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Restarts: d.restarts, Basic: d.basic, Builtin: d.builtin, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
 		RewindErr: d.rwErr,
