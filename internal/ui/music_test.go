@@ -686,3 +686,64 @@ func TestMusicFailureReasonsAreTranslated(t *testing.T) {
 		}
 	}
 }
+
+func hangingRelocRig(t *testing.T) *harness {
+	t.Helper()
+	prog := fakeScript(t, "exec sleep 30\n")
+	busy := strings.Replace(musicToml, "start = 0x1000\nsize = 0x200", "start = 0x0400\nsize = 0x1C00", 1)
+	h := musicRig(t, map[string]string{
+		"music/a.sid":   string(tunePSID(0x1000, 0x300)),
+		"pagezero.toml": busy + "\n[[music]]\nfile = \"music/a.sid\"\n",
+	})
+	writeSettings(t, h, "[tools]\nsidreloc = \""+prog+"\"\n")
+	h.s.toggleMusic(musicTabTunes)
+	h.frame()
+	h.press("R", 0)
+	if h.s.mus.job == nil {
+		t.Fatalf("no job: %q", h.s.mus.note)
+	}
+	return h
+}
+
+// R65C-P4: Escape in the panel and the Cancel button stop a running program.
+func TestMusicJobCanBeCancelled(t *testing.T) {
+	h := hangingRelocRig(t)
+	start := time.Now()
+	h.press(key.NameEscape, 0)
+	if h.s.mus.job == nil || !h.s.mus.visible {
+		t.Fatal("Escape closed the panel instead of cancelling the job")
+	}
+	h.waitFor("the cancel", func() bool { return h.s.mus.job == nil })
+	if time.Since(start) > 15*time.Second {
+		t.Error("the program was not stopped")
+	}
+	if h.s.modal != nil || !strings.Contains(strings.ToLower(h.s.mus.note), "cancel") {
+		t.Errorf("modal %v, note %q", h.s.modal != nil, h.s.mus.note)
+	}
+	// The Cancel button exists while the job runs.
+	h = hangingRelocRig(t)
+	h.frame()
+	found := false
+	for _, n := range h.semNodes() {
+		if n.Desc.Class == roleButton && n.Desc.Label == h.s.tr.T("btn_cancel") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no Cancel button while the job runs")
+	}
+	h.s.musicCancel()
+	h.waitFor("the cancel", func() bool { return h.s.mus.job == nil })
+}
+
+// R65C-P4: a job of a project that is no longer open is stopped.
+func TestMusicJobStopsWhenTheProjectChanges(t *testing.T) {
+	h := hangingRelocRig(t)
+	job := h.s.mus.job
+	job.proj = &project.Project{Root: t.TempDir()} // as if another project were open
+	h.frame()
+	if job.ctx.Err() == nil {
+		t.Fatal("the job was not cancelled")
+	}
+	h.waitFor("the end", func() bool { return h.s.mus.job == nil })
+}

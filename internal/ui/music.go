@@ -65,11 +65,13 @@ type tuneRow struct {
 
 // musicJob is an external program running in the background.
 type musicJob struct {
-	kind  string // "reloc" or "export"
-	name  string
-	done  chan musicResult
-	start time.Time
-	proj  *project.Project // the project the job was started in
+	kind   string // "reloc" or "export"
+	name   string
+	done   chan musicResult
+	start  time.Time
+	proj   *project.Project   // the project the job was started in
+	ctx    context.Context    // the program runs under it
+	cancel context.CancelFunc // stops the program
 }
 
 type musicResult struct {
@@ -560,7 +562,7 @@ func (s *state) musicReloc() {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	job := &musicJob{kind: "reloc", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now(), proj: s.ws.Project}
+	job := s.newMusicJob("reloc", t.m.Name)
 	m.job = job
 	m.note = s.tr.TF("music_reloc_running", map[string]any{"Addr": fmt.Sprintf("%02X00", page)})
 	wake, old := s.wake, t.m.File
@@ -571,7 +573,7 @@ func (s *state) musicReloc() {
 			}
 			wake()
 		}()
-		res, err := music.Relocate(context.Background(), exe, in, out, page)
+		res, err := music.Relocate(job.ctx, exe, in, out, page)
 		r := musicResult{err: err, old: old, rel: rel}
 		if res != nil {
 			r.out, r.output, r.info = res.Out, res.Output, res.Info
@@ -743,7 +745,7 @@ func (s *state) musicExport() {
 		return
 	}
 	set := s.userSettings()
-	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now(), proj: s.ws.Project}
+	job := s.newMusicJob("export", t.m.Name)
 	m.job = job
 	m.note = s.tr.TF("music_exporting", map[string]any{"Name": trackerName(t.m.Tracker)})
 	wake, id, rel := s.wake, t.m.Tracker, t.m.File
@@ -755,7 +757,7 @@ func (s *state) musicExport() {
 			wake()
 		}()
 		// Export looks the exporter up itself, here and not on the UI thread.
-		out, err := music.Export(context.Background(), set, id, song, tune)
+		out, err := music.Export(job.ctx, set, id, song, tune)
 		job.done <- musicResult{output: out, err: err, rel: rel}
 	}()
 }
@@ -817,6 +819,9 @@ func (s *state) musicFrame() {
 		s.musicOnFocus()
 		m.sess = nil
 	}
+	if j := m.job; j != nil && j.proj != s.ws.Project {
+		j.cancel() // the project closed or changed: its program has no use
+	}
 	if m.job != nil {
 		select {
 		case r := <-m.job.done:
@@ -829,12 +834,35 @@ func (s *state) musicFrame() {
 	s.sfxFrame()
 }
 
+// newMusicJob makes the job of a program that runs in the background; it can
+// be cancelled and belongs to the open project.
+func (s *state) newMusicJob(kind, name string) *musicJob {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &musicJob{kind: kind, name: name, done: make(chan musicResult, 1), start: time.Now(), proj: s.ws.Project, ctx: ctx, cancel: cancel}
+}
+
+// musicCancel stops the program of the running job; the end shows through
+// musicFrame as for any other end.
+func (s *state) musicCancel() {
+	if j := s.mus.job; j != nil {
+		j.cancel()
+		s.mus.note = s.tr.TF("music_job_cancelling", map[string]any{"Name": j.name})
+	}
+}
+
 func (s *state) musicJobDone(job *musicJob, r musicResult) {
 	m := &s.mus
+	if job.cancel != nil {
+		job.cancel() // frees the context; the program has ended
+	}
 	if job.proj != s.ws.Project {
 		// The project changed while the program ran: its result belongs to
 		// the other project, so nothing here is edited, reloaded or built.
 		m.note = s.tr.TF("music_job_other_project", map[string]any{"Name": job.name})
+		return
+	}
+	if errors.Is(r.err, context.Canceled) {
+		m.note = s.tr.TF("music_job_cancelled", map[string]any{"Name": job.name})
 		return
 	}
 	detail := ""
@@ -1056,6 +1084,23 @@ func (s *state) musicTabBtn(gtx layout.Context, x, y int, label string, on bool,
 	return x + w + gtx.Dp(2)
 }
 
+// musicButton is a plain button in the header row; it returns the x after it.
+func (s *state) musicButton(gtx layout.Context, x, y int, label string, act func()) int {
+	m := &s.mus
+	pad := gtx.Dp(10)
+	w := s.textW(gtx, label, dockChromeSp) + 2*pad
+	r := image.Rect(x, y, x+w, y+m.rowH)
+	t := tok()
+	fg := t.Text
+	if m.hoverAt(r, image.Point{}) {
+		kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusButton-2), t.Hover)
+	}
+	s.drawText(gtx, image.Pt(x+pad, y+s.vcenter(gtx, dockChromeSp, m.rowH)), label, dockChromeSp, fg, w-pad)
+	m.semRect(gtx, r, sem{role: roleButton, label: label})
+	m.zones = append(m.zones, zone{r: r, act: act})
+	return x + w + gtx.Dp(2)
+}
+
 // musicHeight is the height of the panel.
 func (m *musicUI) height() int { return m.rowH * (musicRows + 3) }
 
@@ -1077,6 +1122,7 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 	x = s.musicTabBtn(gtx, x, 1, s.tr.T("music_tab_tunes"), m.tab == musicTabTunes, func() { s.musicTab(musicTabTunes) })
 	x = s.musicTabBtn(gtx, x, 1, s.tr.T("music_tab_sfx"), m.tab == musicTabSFX, func() { s.musicTab(musicTabSFX) })
 	if m.job != nil {
+		x = s.musicButton(gtx, x+m.cw, 1, s.tr.T("btn_cancel"), s.musicCancel)
 		m.text(gtx, s.th, x+m.cw, 1, W-x-pad, s.tr.T("music_working"), tok().Accent)
 	}
 
@@ -1433,6 +1479,10 @@ func (s *state) musicEvents(gtx layout.Context) {
 				continue
 			}
 			if ev.Name == key.NameEscape {
+				if m.job != nil {
+					s.musicCancel() // the first Escape stops the program
+					continue
+				}
 				s.closeMusic()
 				return
 			}
