@@ -275,6 +275,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_elseif_syntax", data), true
 	case "sb_else_alone":
 		return s.tr.TF("sb_else_alone", data), true
+	case "sb_const_expr":
+		return s.tr.TF("sb_const_expr", data), true
+	case "sb_label_dropped":
+		return s.tr.TF("sb_label_dropped", data), true
+	case "sb_def_dropped":
+		return s.tr.TF("sb_def_dropped", data), true
 	case "sb_pack_arg":
 		return s.tr.TF("sb_pack_arg", data), true
 	case "sb_without_loop":

@@ -149,7 +149,31 @@ func (c *compiler) basicName(name string) string {
 
 // checkAssigned warns about variables read before any assignment, in the
 // order of the text.
+//
+// A global read inside a SUB, PROC or FUNCTION body is not reported when the
+// program assigns it somewhere: the check follows the text, not the calls,
+// and a routine placed early is called after the variables are set.
 func (c *compiler) checkAssigned() {
+	ever := map[string]bool{}
+	locals := map[string]bool{}
+	for _, d := range c.subs {
+		if d.kind == dSub {
+			continue
+		}
+		for v := range d.vars {
+			locals[mangle(d, v)] = true
+		}
+		locals[resultName(d)] = true
+	}
+	for _, it := range c.items {
+		start := 0
+		for k := 0; k <= len(it.toks); k++ {
+			if k == len(it.toks) || it.toks[k].kind == kColon || isKw(it.toks[k], "then") {
+				c.assignStatement(it.toks[start:k], ever, nil, nil, nil)
+				start = k + 1
+			}
+		}
+	}
 	assigned := map[string]bool{}
 	warned := map[string]bool{}
 	for _, d := range c.subs {
@@ -168,14 +192,21 @@ func (c *compiler) checkAssigned() {
 		start := 0
 		for k := 0; k <= len(it.toks); k++ {
 			if k == len(it.toks) || it.toks[k].kind == kColon || isKw(it.toks[k], "then") {
-				c.assignStatement(it.toks[start:k], assigned, warned)
+				var skip map[string]bool
+				if it.inSub {
+					skip = ever
+				}
+				c.assignStatement(it.toks[start:k], assigned, warned, skip, locals)
 				start = k + 1
 			}
 		}
 	}
 }
 
-func (c *compiler) assignStatement(stmt []tok, assigned, warned map[string]bool) {
+// assignStatement records the variables stmt assigns in assigned and warns
+// about those it reads first. With warned nil it only records (the first
+// pass). Names in skip, except locals, are not reported.
+func (c *compiler) assignStatement(stmt []tok, assigned, warned, skip, locals map[string]bool) {
 	if len(stmt) == 0 {
 		return
 	}
@@ -208,6 +239,8 @@ func (c *compiler) assignStatement(stmt []tok, assigned, warned map[string]bool)
 		switch {
 		case targets[k]:
 			assigned[t.text] = true
+		case warned == nil:
+		case skip[t.text] && !locals[t.text]:
 		case !assigned[t.text] && !warned[t.text] && !systemNames[stem(t.text)] && !strings.Contains(t.text, "#"):
 			if k > 0 && isKw(stmt[k-1], "fn") {
 				continue

@@ -10,6 +10,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Structured BASIC: an `if` whose condition folds to a constant (`const debug = 0`; numbers, strings, consts, arithmetic, comparisons, and/or/not) emits no test. False drops the block and keeps the `else`, true keeps the block. Also the one-line `if const then stmt`. Debug code costs nothing in a release listing. Manual 7.4.
+
+### Changed
+
+- Structured BASIC: shorter code. `if c then exit do` and other jumps compile to `if c then 120` (no `goto`), and a loop condition that is one comparison gets the opposite comparison (`if ke$="" then 70`, not `if(ke$<>"")=0 then 70`). AND, OR and NOT keep the `(c)=0` form.
+
+### Fixed
+
+- Structured BASIC: no false "used before it gets a value" warning for a global that a `sub`, `proc` or `function` body reads when the program assigns it somewhere. The check follows the text, not the calls. Locals, parameters and globals never assigned still warn.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added

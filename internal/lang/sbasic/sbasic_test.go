@@ -103,7 +103,7 @@ func TestProblemTable(t *testing.T) {
 		{"for unclosed", "for i = 1 to 3\nprint i\n", "1: FOR without its end"},
 		{"sub unclosed", "sub f()\nprint 1\n", "1: SUB without its end (END SUB)"},
 		{"nested sub", "sub f()\nsub g()\nend sub\nend sub\n", "2: a SUB cannot be inside"},
-		{"const", "const x = y\n", "1: const NAME = a number or a string"},
+		{"const", "const x = y\n", "1: const x is not a constant expression"},
 		{"const twice", "const x = 1\nconst x = 2\n", "2: const x again"},
 		{"hex too big", "poke 1, $10000\n", "1: $10000 is over 65535"},
 		{"stray byte", "print 1 \x01\n", "1: '\x01' cannot be used here"},
@@ -279,9 +279,9 @@ func TestTooManyLines(t *testing.T) {
 func TestBlockIfElse(t *testing.T) {
 	text := "if a > 1 then\n  print 1\nelseif a = 1 then\n  print 2\nelse\n  print 3\nend if\nprint 4\n"
 	eqLines(t, listing(t, text), []string{
-		"10 if(a>1)=0 then 30",
+		"10 if a<=1 then 30",
 		"20 print 1:goto 60",
-		"30 if(a=1)=0 then 50",
+		"30 if a<>1 then 50",
 		"40 print 2:goto 60",
 		"50 print 3",
 		"60 print 4",
@@ -290,26 +290,26 @@ func TestBlockIfElse(t *testing.T) {
 
 func TestNoJumpAfterABranchThatLeaves(t *testing.T) {
 	eqLines(t, listing(t, "if a then\n  goto top\nelse\n  print 1\nend if\ntop:\nend\n"),
-		[]string{"10 if(a)=0 then 30", "20 goto 40", "30 print 1", "40 end"})
+		[]string{"10 if a=0 then 30", "20 goto 40", "30 print 1", "40 end"})
 	l := listing(t, "if a then\n  if b then goto top\nelse\n  print 1\nend if\ntop:\nend\n")
-	if l[1] != "20 if b then goto 50" || l[2] != "30 goto 50" {
+	if l[1] != "20 if b then 50" || l[2] != "30 goto 50" {
 		t.Error(l)
 	}
 }
 
 func TestBlockIfWithoutElse(t *testing.T) {
 	eqLines(t, listing(t, "if x then\n  print 1\nendif\nprint 2\n"),
-		[]string{"10 if(x)=0 then 30", "20 print 1", "30 print 2"})
+		[]string{"10 if x=0 then 30", "20 print 1", "30 print 2"})
 }
 
 func TestLoops(t *testing.T) {
 	eqLines(t, listing(t, "i = 0\ndo while i < 3\n  i = i + 1\nloop\nprint i\n"),
-		[]string{"10 i=0", "20 if(i<3)=0 then 40", "30 i=i+1:goto 20", "40 print i"})
-	eqLines(t, listing(t, "do\n  n = n + 1\nloop until n >= 6\n"), []string{"10 n=n+1:if(n>=6)=0 then 10"})
+		[]string{"10 i=0", "20 if i>=3 then 40", "30 i=i+1:goto 20", "40 print i"})
+	eqLines(t, listing(t, "do\n  n = n + 1\nloop until n >= 6\n"), []string{"10 n=n+1:if n<6 then 10"})
 	eqLines(t, listing(t, "do until k$ <> \"\"\n  get k$\nloop\n"),
 		[]string{`10 if k$<>""then 30`, "20 get k$:goto 10", "30 end"})
 	eqLines(t, listing(t, "while n > 0\n  n = n - 1\n  if n = 2 then exit while\nwend\n"),
-		[]string{"10 if(n>0)=0 then 40", "20 n=n-1:if n=2 then goto 40", "30 goto 10", "40 end"})
+		[]string{"10 if n<=0 then 40", "20 n=n-1:if n=2 then 40", "30 goto 10", "40 end"})
 	eqLines(t, listing(t, "do\n  exit do\nloop while 1\nprint\n"),
 		[]string{"10 goto 30", "20 if 1 then 10", "30 print"})
 }
@@ -318,7 +318,7 @@ func TestForBlock(t *testing.T) {
 	eqLines(t, listing(t, "for i = 1 to 3\n  print i\nend for\nprint 9\n"),
 		[]string{"10 for i=1 to 3:print i:next i:print 9"})
 	eqLines(t, listing(t, "for i = 1 to 9\n  if i = 3 then exit for\n  print i\nnext i\nprint 9\n"),
-		[]string{"10 for i=1 to 9:if i=3 then goto 30", "20 print i:next i", "30 print 9"})
+		[]string{"10 for i=1 to 9:if i=3 then 30", "20 print i:next i", "30 print 9"})
 }
 
 func TestSourceMap(t *testing.T) {
@@ -328,7 +328,7 @@ func TestSourceMap(t *testing.T) {
 		t.Fatal(ds)
 	}
 	eqLines(t, strings.Split(strings.TrimSpace(res.Text), "\n"),
-		[]string{"10 a=1:b=2:if(a)=0 then 30", "20 print a", "30 goto 10"})
+		[]string{"10 a=1:b=2:if a=0 then 30", "20 print a", "30 goto 10"})
 	if p, ok := res.SourceOf(20); !ok || p.Line != 7 {
 		t.Errorf("SourceOf(20) = %v %v", p, ok)
 	}

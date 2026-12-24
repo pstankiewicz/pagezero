@@ -126,10 +126,56 @@ func (c *compiler) render(toks []tok, numbers, addrs map[string]int) string {
 	return sb.String()
 }
 
+// settleLabels finishes what the aliases of jumpOver started. A label that
+// stands for another one makes it a jump target (landing). A GOTO whose whole
+// job is to jump to the end of the program becomes END: the program ends
+// there anyway, and when nothing else jumps to that end the line it needed
+// is not made.
+func (c *compiler) settleLabels() {
+	for a := range c.alias {
+		if c.used[a] {
+			c.used[c.resolve(a)] = true
+		}
+	}
+	ends := map[string]bool{}
+	for _, l := range c.pending {
+		if l[0] == 0 {
+			ends[l] = true
+		}
+	}
+	if len(ends) == 0 {
+		return
+	}
+	for k := range c.items {
+		it := &c.items[k]
+		if len(it.toks) == 2 && isKw(it.toks[0], "goto") && it.toks[1].kind == kRef && ends[c.resolve(it.toks[1].label)] {
+			it.toks = []tok{mk(kKw, "end", it.toks[0])}
+		}
+	}
+	for l := range ends {
+		c.used[l] = false
+	}
+	for a := range c.alias {
+		if ends[c.resolve(a)] {
+			c.used[a] = false
+		}
+	}
+	for _, it := range c.items {
+		for _, t := range it.toks {
+			if t.kind == kRef || t.kind == kAddr {
+				if r := c.resolve(t.label); ends[r] {
+					c.used[r] = true
+				}
+			}
+		}
+	}
+}
+
 // number groups the items into numbered lines, settles the line numbers
 // and addresses, and builds the result.
 func (c *compiler) number() {
 	start, step := c.opts.Start, c.opts.Step
+	c.settleLabels()
 	var groups []group
 	size := 0
 	for k, it := range c.items {
@@ -173,6 +219,11 @@ func (c *compiler) number() {
 			for _, l := range c.items[k].labels {
 				labelGroup[l] = gi
 			}
+		}
+	}
+	for a := range c.alias {
+		if gi, ok := labelGroup[c.resolve(a)]; ok {
+			labelGroup[a] = gi
 		}
 	}
 	numbers := make(map[string]int, len(labelGroup))
@@ -320,6 +371,7 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		dirs:     map[int]basic.Directive{},
 		used:     map[string]bool{},
 		labelTok: map[string]tok{},
+		dropped:  map[string]bool{},
 		consts:   map[string]string{},
 		subs:     map[string]*subDef{},
 	}
