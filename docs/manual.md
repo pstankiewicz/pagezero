@@ -590,6 +590,16 @@ never trusts a folder by itself, and the agent has no tool for it.
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+- `listing`: builds a BASIC or structured BASIC target and returns the
+  numbered BASIC listing read back from the built PRG (PageZero's own
+  detokeniser, petcat's text: lower case keywords, `{control codes}`), with
+  each line's LIST length (the number, a space and the text, a control code
+  counting as one) and `over_screen_line` past the 80 characters of the C64's
+  screen editor. For structured BASIC it adds `source_lines` (every `.sbas`
+  line with the BASIC line it went into) and `variables` (every long name
+  with its two-letter BASIC name; PROC and FUNCTION locals as
+  `proc.name`), from the same compiler run as the build; `stale` says the
+  sources changed after the build.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
