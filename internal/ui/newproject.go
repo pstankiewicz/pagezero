@@ -560,7 +560,10 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			np.reveal, np.top = true, 0
 			s.npKeepSel()
 		case widget.SubmitEvent:
-			np.stage, np.focus = npName, true // Enter hands the keyboard to the name
+			s.npFilterEnter()
+			if !np.open {
+				return
+			}
 		}
 	}
 	for {
@@ -1022,6 +1025,21 @@ func (s *state) npClearFilter() {
 	np.reveal, np.top = true, 0
 	np.err = ""
 	s.npKeepSel()
+}
+
+// npFilterEnter is Enter in the filter: with no name yet it hands the keyboard
+// to the name; with a name it creates the project from the selected template,
+// exactly as Create does. With no template matching it does nothing.
+func (s *state) npFilterEnter() {
+	np := &s.np
+	if len(s.npShownList()) == 0 {
+		return
+	}
+	if np.ed.Text() == "" {
+		np.stage, np.focus = npName, true
+		return
+	}
+	s.createProject()
 }
 
 // npFilterKeys handles the keys of the filter: Up, Down and the page keys move
