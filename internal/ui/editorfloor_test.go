@@ -6,11 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
+	"gioui.org/layout"
 
 	"image"
 	"pagezero/internal/localhist"
+	"pagezero/internal/profiler"
 	"testing"
 
 	"pagezero/internal/ide"
@@ -428,5 +432,89 @@ func TestIdleDockFooterHasNoRetainedText(t *testing.T) {
 		if got == s.tr.T("dbg_retained") || got == "" || strings.Contains(got, "{key:") {
 			t.Errorf("%s: footer %q", lang, got)
 		}
+	}
+}
+
+// idleDockOpen opens the idle dock with a panel command and waits until the
+// keyboard is in it.
+func idleDockOpen(t *testing.T) *harness {
+	t.Helper()
+	h := bmProject(t, "en")
+	h.s.runCommand(ide.CmdPanelWatch)
+	if h.s.dbg == nil || !h.s.dbg.idle {
+		t.Fatal("no idle dock")
+	}
+	h.waitFor("keyboard in the idle dock", func() bool {
+		return h.s.dbg != nil && h.router.Source().Focused(&h.s.dbg.tag)
+	})
+	h.frame()
+	h.frame()
+	return h
+}
+
+// The idle dock stays while it is used: its tabs switch, the pointer moves
+// over it and frames pass.
+func TestIdleDockStaysWhileUsed(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	s.selectTab(tabStack)
+	for range 5 {
+		h.frame()
+	}
+	s.selectTab(tabPoints)
+	d := s.dbg
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Position: f32.Pt(40, float32(h.size.Y-20)), Source: pointer.Mouse})
+	for range 5 {
+		h.frame()
+	}
+	if s.dbg != d || !d.idle {
+		t.Fatal("the idle dock closed while in use")
+	}
+}
+
+// Focus moving into the editor closes the idle dock and the editor has it.
+func TestIdleDockClosesWhenFocusLeaves(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	s.focus = true // what a click into the editor ends in
+	h.waitFor("the idle dock closing", func() bool { return s.dbg == nil })
+}
+
+func TestIdleDockClosesOnEscape(t *testing.T) {
+	h := idleDockOpen(t)
+	h.press(key.NameEscape, 0)
+	h.waitFor("the idle dock closing", func() bool { return h.s.dbg == nil })
+}
+
+// A dock of a session or of kept results is not closed by the focus leaving.
+func TestIdleDockCloseSparesOtherDocks(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	d := s.dbg
+	d.idle = false // a session dock has no idle flag
+	d.closeReq = true
+	gtx := layout.Context{Ops: &h.ops, Source: h.router.Source()}
+	s.idleDockFrame(gtx)
+	if s.dbg != d {
+		t.Fatal("a dock that is not idle was closed")
+	}
+	// Kept results keep a dock that has the idle flag too.
+	d.idle = true
+	s.keep.tl = &profiler.Timeline{}
+	s.idleDockFrame(gtx)
+	if s.dbg != d {
+		t.Fatal("a dock with kept results was closed")
+	}
+}
+
+// Closing the idle dock releases it and opening a panel again makes a new one.
+func TestIdleDockReleasedOnClose(t *testing.T) {
+	h := idleDockOpen(t)
+	first := h.s.dbg
+	h.press(key.NameEscape, 0)
+	h.waitFor("close", func() bool { return h.s.dbg == nil })
+	h.s.runCommand(ide.CmdPanelWatch)
+	if h.s.dbg == nil || h.s.dbg == first || !h.s.dbg.idle {
+		t.Fatal("no fresh idle dock after close")
 	}
 }

@@ -266,6 +266,40 @@ func (s *state) ensureIdleDock() {
 	s.dbg = d
 }
 
+// inDock reports whether the keyboard is in the dock: its own tag or one of
+// its editors.
+func (d *debugUI) inDock(gtx layout.Context) bool {
+	return gtx.Focused(&d.tag) || gtx.Focused(&d.addr.ed) || gtx.Focused(&d.me.tag) || gtx.Focused(&d.prompt.ed)
+}
+
+// idleDockFrame closes the idle dock when the keyboard has left it or Escape
+// was pressed in it. A dock of a session, or one that keeps results, is
+// never closed here. The dock stays while a menu is open, while it is hidden
+// and while a command is still asking for the keyboard.
+func (s *state) idleDockFrame(gtx layout.Context) {
+	d := s.dbg
+	if d == nil || !d.idle {
+		return
+	}
+	if s.keep.any() || s.dbgStatus.Active {
+		d.hadFocus, d.closeReq = false, false
+		return
+	}
+	switch {
+	case d.closeReq:
+	case d.focusReq || d.hidden || s.menu.active():
+		return
+	case d.inDock(gtx):
+		d.hadFocus = true
+		return
+	case !d.hadFocus:
+		return
+	}
+	s.captureView()
+	s.dbg = nil
+	s.focus = true // the keyboard goes back to the editor
+}
+
 // showPanel is a panel command: it shows the dock and the panel.
 func (s *state) showPanel(t dockTab) {
 	s.ensureIdleDock()

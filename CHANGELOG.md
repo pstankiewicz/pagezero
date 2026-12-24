@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Debug > Panels without a debug session: the empty dock it opens now closes by itself when the keyboard leaves it or on Escape, and the keyboard goes back to the editor; a session dock and kept profiler results are not closed.
+
 ## [1.8.0] - 2026-12-24
 
 ### Changed
