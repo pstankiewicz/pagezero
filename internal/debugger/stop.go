@@ -41,6 +41,7 @@ type decision struct {
 	reason    Reason
 	points    []int
 	access    *Access
+	resume    bool // with again: a plain resume, not the operation's own command
 	basicLine int
 	basicErr  int
 	basicText string
@@ -192,7 +193,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 			}
 		}
 	default:
-		d = s.classifyTags(ctx, c, b, op, tags, irqCfg, regs, stopAtStart)
+		d = s.classifyTags(ctx, c, b, op, tags, irqCfg, regs, stopAtStart, len(hits) == 0)
 	}
 	if !d.publish && !d.again && !d.noCause {
 		// Ignored hits and logpoints are causes too; no hit at all, or one of
@@ -272,7 +273,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	// phase one of a raster run: the program goes on.
 	rctx, rcancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
 	defer rcancel()
-	if d.again && op != nil && op.kind == opOutNative {
+	if d.again && !d.resume && op != nil && op.kind == opOutNative {
 		if err := c.ExecuteUntilReturn(rctx); err != nil {
 			s.report(err)
 		}
@@ -307,7 +308,7 @@ func (s *Session) stopRegisters(ctx context.Context, b *binding, raw []binmon.Re
 }
 
 // classifyTags decides about a stop that no user point explains.
-func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [9]bool, irq interruptStops, regs Registers, stopAtStart bool) decision {
+func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [9]bool, irq interruptStops, regs Registers, stopAtStart, noHits bool) decision {
 	var d decision
 	switch {
 	case tags[tagBasicErr]:
@@ -327,7 +328,21 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 			d = decision{publish: true, reason: ReasonNMI, interrupt: ret}
 		default:
 			d.again = true
+			if op != nil && op.kind == opOutNative {
+				// Asking VICE again inside the handler would end the step at
+				// its RTI: wait at the interrupted instruction instead.
+				d.resume = s.outNativeWait(ctx, c, op, ret, regs.SP+3)
+			}
 		}
+	case tags[tagTemp] && op != nil && op.kind == opOutNative:
+		// Back from a skipped interrupt: the step goes on.
+		s.mu.Lock()
+		temps := op.temps
+		op.temps = nil
+		s.staleTemps = append(s.staleTemps, temps...)
+		s.mu.Unlock()
+		s.cleanupTemps(ctx, c, nil)
+		d.again = true
 	case tags[tagTemp] && !(op != nil && op.kind == opLine):
 		d = decision{publish: true, reason: ReasonStep}
 		if op != nil && op.kind == opRunTo {
@@ -370,13 +385,26 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 	case op != nil && (op.kind == opInto || op.kind == opDrive):
 		d = decision{publish: true, reason: ReasonStep}
 	case op != nil && op.kind == opOutNative:
-		if regs.SP > op.sp0 {
+		if noHits && regs.SP > op.sp0 {
 			d = decision{publish: true, reason: ReasonStep}
 		} else {
-			d.again = true // an ignored hit ended VICE's step: ask again
+			// An ignored hit or a logpoint ended VICE's step: ask again. SP
+			// alone does not tell, it is above sp0 after a PLA already.
+			d.again = true
 		}
 	}
 	return d
+}
+
+// outNativeWait sets a checkpoint at the instruction an interrupt cut off, for
+// the stack pointer it had; true when the program is to be resumed to it.
+func (s *Session) outNativeWait(ctx context.Context, c *binmon.Client, op *operation, pc uint16, sp uint8) bool {
+	err := s.tempCheckpoint(ctx, c, op, pc, pc, fmt.Sprintf("SP == $%02x", sp), tagTemp)
+	if err != nil {
+		s.report(err)
+		return false
+	}
+	return true
 }
 
 // cleanupTemps deletes the internal checkpoints of a finished operation.

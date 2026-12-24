@@ -1301,3 +1301,95 @@ func TestPauseRegisterFailureLetsTheCPUGo(t *testing.T) {
 		t.Fatalf("%v %+v", s.State(), st)
 	}
 }
+
+// A routine that pushed something (PHA ... PLA): VICE's until-return is used.
+// A stop that is not VICE's own end of it must not be taken for the end.
+func stepOutNativeSetup(t *testing.T, opts Options) (*Session, *fakeVICE, context.Context) {
+	t.Helper()
+	s, f, _ := attach(t, opts)
+	ctx := ctxT(t, 10*time.Second)
+	f.poke(0x01F9, 0x55, 0x66)
+	f.setReg(rSP, 0xF8)
+	f.stopPlain(0x0830)
+	if _, err := s.WaitStopped(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StepOut(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(binmon.CmdExecuteUntilReturn) != 1 {
+		t.Fatal("native step out not used")
+	}
+	return s, f, ctx
+}
+
+func TestStepOutNativeIgnoredHitAfterPull(t *testing.T) {
+	s, f, ctx := stepOutNativeSetup(t, Options{})
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0840, Ignore: 5}); err != nil {
+		t.Fatal(err)
+	}
+	// After the PLA SP is above sp0 already, the RTS is still ahead.
+	f.setReg(rSP, 0xF9)
+	f.hit(0x0840, f.cpAt(0x0840)[0])
+	waitFor(t, "second until-return", func() bool { return f.count(binmon.CmdExecuteUntilReturn) == 2 })
+	if s.State() != Running {
+		t.Fatalf("state %v", s.State())
+	}
+	f.setReg(rSP, 0xFA)
+	f.stopPlain(0x0812)
+	st, _ := s.WaitStopped(ctx)
+	if st.Reason != ReasonStep || st.PC != 0x0812 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestStepOutNativeLogpointAfterPull(t *testing.T) {
+	s, f, ctx := stepOutNativeSetup(t, Options{})
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x0840, Log: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	f.setReg(rSP, 0xF9)
+	f.hit(0x0840, f.cpAt(0x0840)[0])
+	waitFor(t, "second until-return", func() bool { return f.count(binmon.CmdExecuteUntilReturn) == 2 })
+	if s.State() != Running {
+		t.Fatalf("state %v", s.State())
+	}
+}
+
+func TestStepOutNativeSkippedIRQ(t *testing.T) {
+	s, f, ctx := stepOutNativeSetup(t, Options{})
+	if err := s.StopOnInterrupts(ctx, InterruptStops{BRK: true}); err != nil {
+		t.Fatal(err)
+	}
+	irq := f.cpAt(0xFF48)
+	if len(irq) != 1 {
+		t.Fatalf("%v", irq)
+	}
+	// An IRQ after the PLA: the handler runs with SP $F5, P pushed without B,
+	// return address $0816.
+	f.poke(0x01F6, 0x20, 0x16, 0x08)
+	f.setReg(rSP, 0xF5)
+	f.hit(0xFF48, irq...)
+	waitFor(t, "checkpoint at the interrupted pc", func() bool { return len(f.cpAt(0x0816)) == 1 })
+	if c := f.count(binmon.CmdExecuteUntilReturn); c != 1 {
+		t.Fatalf("until-return asked inside the handler: %d", c)
+	}
+	tmp := f.cpAt(0x0816)[0]
+	if cond := f.cpCond(tmp); cond != "SP == $f8" {
+		t.Fatalf("condition %q", cond)
+	}
+	// Back in the routine: the step is asked again.
+	f.setReg(rSP, 0xF8)
+	f.hit(0x0816, tmp)
+	waitFor(t, "second until-return", func() bool { return f.count(binmon.CmdExecuteUntilReturn) == 2 })
+	waitFor(t, "cleanup", func() bool { return len(f.cpAt(0x0816)) == 0 })
+	if s.State() != Running {
+		t.Fatalf("state %v", s.State())
+	}
+	f.setReg(rSP, 0xFA)
+	f.stopPlain(0x0812)
+	st, _ := s.WaitStopped(ctx)
+	if st.Reason != ReasonStep || st.PC != 0x0812 {
+		t.Fatalf("%+v", st)
+	}
+}
