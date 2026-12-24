@@ -429,6 +429,12 @@ func (s *state) helpAtCaret(quiet bool) bool {
 	}
 	if !quiet {
 		s.status = s.tr.T("help_none")
+		// A toast says it where the user looks, and offers the help panel.
+		s.notify(notice{kind: toastInfo, key: "help_none", text: s.status, acts: []toastAct{{label: s.tr.T("help_panel_title"), act: func() {
+			if !s.help.visible {
+				s.toggleHelp()
+			}
+		}}}})
 	}
 	return false
 }
