@@ -18,6 +18,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Editor tabs show the file's type icon like the Explorer; TOML and similar files have an "=" icon and Markdown an "M", apart from plain text.
 - Tools and Emulators: when the check is done the title line shows how many tools were found ("13 of 46 found").
 - New Project: the recommended template is the first row, and a template that needs another program says so on its row ("needs cc65", "wymaga: oscar64") instead of only in the text below.
+- New Project: a filter field above the template list keeps the templates whose name, machine or language holds the typed words. It is a Tab stop between the name and the list, Down moves into the list, Escape clears it before it closes the dialog, and an empty result says so with a "Clear filter" button.
 - Settings: a row of category buttons under the search field jumps to Appearance, Editor, Run, VICE and the rest (the current one is lit); PageUp and PageDown move between categories from the keyboard. The row hides while a search is typed.
 - Watch tab: the empty state explains what to type (a variable, an address, b($d020) for a byte, w(ptr) for a word). SID debug tab: the player's Measure action is a real button with a tooltip.
 - Import dialog: the two previews have the captions "Original" and "Result", and the path field is called "Image file:" ("Plik obrazu:").
