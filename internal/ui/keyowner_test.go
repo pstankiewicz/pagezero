@@ -281,6 +281,7 @@ func TestFocusedWidgetsOwnTheKeysTheyRead(t *testing.T) {
 		{name: "bookmarks", filters: (&bookmarksPanel{}).filters(), owner: &bookmarksPanel{}},
 		{name: "graphics editor", filters: gt.ed.KeyFilters(), owner: gfxKeyOwner{gt.ed}},
 		{name: "settings search", filters: settingsSearchFilters(&s.setd.search), owner: settingsSearchKeys{}},
+		{name: "new project filter", filters: settingsSearchFilters(&s.np.flt), owner: settingsSearchKeys{}},
 	}
 	for tab := dockTab(0); tab < numTabs; tab++ {
 		d := &debugUI{tab: tab, hjkl: true}
