@@ -34,6 +34,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Debugger: a step from a breakpoint moves on (computer and drive) and the repeated hit is not counted. Run Back skips drive breakpoints and refuses lines of drive code. A drive breakpoint on a tight loop no longer blocks the monitor. The target switch reaches drive 9 without drive 8.
 - Editor: Undo puts back the bookmarks (with names), breakpoints (condition, counts, log, enabled state) and folds of the lines an edit deleted, also after a multi-place edit, a reload from disk and Vim `dd`; Redo takes them away again.
 - Vim `:m` moves the lines as one undo step and their bookmarks, breakpoints and folds go with them; Undo moves them back.
 - Debugger: native Step Out (a routine that pushed something) no longer ends inside the routine after an ignored breakpoint, a logpoint or a skipped IRQ; after a skipped interrupt it waits at the interrupted instruction. Restart inside a debug session drops the memory Undo and Redo history.
