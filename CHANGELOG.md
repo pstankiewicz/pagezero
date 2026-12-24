@@ -28,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Built-in emulator: the virtual drive never follows a symbolic link to a file in the project folder. Links are not listed, LOAD answers FILE NOT FOUND, SAVE (also `@0:`) never writes through one, and a file swapped for a link after the listing is not read.
 - Built-in debugger: the emulator panel's Reset now moves the debugger's stop to the reset vector (registers and views follow), the panel's Run/Pause are the debugger's Continue/Pause, the toolbar says "Stopped in the debugger", and Build and Run in Built-in waits until debugging stops instead of hanging the start.
 - Built-in debugger: a breakpoint on a trapped KERNAL entry (LOAD at $F4A5, SAVE, serial bus) stops before the trap, Step Into over it stops at the return address, a load watchpoint on the byte after a multi-byte instruction stops, store watchpoints see LOAD's bytes, and Run to Raster Line no longer skips a frame.
 - Built-in emulator: C64 keys and joystick directions released while Cmd, Ctrl or Alt is held no longer stay down, and leaving the window releases them. Reset drops typed keys still queued. Program and disk files are read without stalling the window.
