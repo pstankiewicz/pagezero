@@ -304,6 +304,12 @@ func Clone(ctx context.Context, prog, url, parent, name string) (string, error) 
 	}
 	_, err := Runner{Prog: prog, Dir: os.TempDir()}.Run(ctx, RunOpts{Timeout: CloneTimeout}, "clone", "--", url, dest)
 	if err != nil {
+		// A cancelled or timed out clone is killed, and git does not clean
+		// up after a kill. dest did not exist before, so what is there now
+		// is the remains of this clone (never a link).
+		if st, serr := os.Lstat(dest); serr == nil && st.IsDir() {
+			_ = os.RemoveAll(dest)
+		}
 		return "", err
 	}
 	return dest, nil

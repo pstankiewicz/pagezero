@@ -20,6 +20,7 @@ func (s *state) gitRenameBranch(b gitrepo.Branch) {
 	s.ask(s.tr.TF("git_rename_prompt", map[string]any{"Name": b.Name}), b.Name, nil, func(name string) {
 		name = strings.TrimSpace(name)
 		if name == b.Name {
+			s.gitNote(s.tr.T("git_rename_same"), false)
 			return
 		}
 		if err := gitrepo.ValidRef(name); err != nil {

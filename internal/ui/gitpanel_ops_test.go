@@ -30,6 +30,14 @@ func TestGitRenameBranchMenu(t *testing.T) {
 	}
 	h.ctxClose()
 
+	// The same name says that nothing changed.
+	s.status = ""
+	s.gitRenameBranch(gp.branches[other])
+	s.gfx.ask.submit(" " + gp.branches[other].Name + " ")
+	if !strings.Contains(s.status, "did not change") {
+		t.Errorf("same name status %q", s.status)
+	}
+
 	// A name in use and a bad name are refused before git runs.
 	s.gitRenameBranch(gp.branches[other])
 	if s.gfx.ask == nil {

@@ -782,3 +782,32 @@ func TestReadOnlyCallsRunNoFilterDriver(t *testing.T) {
 		t.Error("stage did not use the filter: the configuration was stripped for user commands")
 	}
 }
+
+// A clone that fails or is cancelled leaves nothing behind; a folder that
+// was there before is never removed.
+func TestCloneRemovesItsHalfMadeFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stands in for git")
+	}
+	dir := realDir(t)
+	// a git that makes the target (the last argument) and is then killed
+	fake := filepath.Join(dir, "fakegit")
+	script := "#!/bin/sh\nfor a; do last=$a; done\nmkdir -p \"$last/.git\"\nexit 1\n"
+	must(t, os.WriteFile(fake, []byte(script), 0o755))
+	parent := filepath.Join(dir, "parent")
+	must(t, os.Mkdir(parent, 0o755))
+	if _, err := Clone(context.Background(), fake, "https://example.com/x.git", parent, "x"); err == nil {
+		t.Fatal("clone succeeded")
+	}
+	if _, err := os.Lstat(filepath.Join(parent, "x")); err == nil {
+		t.Error("the half-made folder is still there")
+	}
+	// the folder of an earlier clone is refused and kept
+	must(t, os.Mkdir(filepath.Join(parent, "old"), 0o755))
+	if _, err := Clone(context.Background(), fake, "https://example.com/x.git", parent, "old"); !IsKind(err, KindUsage) {
+		t.Fatalf("existing folder: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(parent, "old")); err != nil {
+		t.Error("an existing folder was removed")
+	}
+}

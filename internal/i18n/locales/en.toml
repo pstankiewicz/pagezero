@@ -3118,6 +3118,7 @@ git_branch_from_prompt = "Name of the new branch at {{.From}} (Enter creates it 
 git_rename_prompt = "New name of the branch {{.Name}}:"
 git_rename_what = "Only a local branch can be renamed."
 git_rename_exists = "A branch named {{.Name}} exists already."
+git_rename_same = "The name did not change."
 git_ok_rename = "Renamed the branch {{.Old}} to {{.New}}."
 git_ok_branch_created = "Made the branch {{.Name}} at {{.From}}."
 git_checkout_tag_title = "Check out tag"
