@@ -563,7 +563,7 @@ func (s *state) xtConfirmText(t extools.Tool, r extools.Recipe) string {
 	for _, c := range r.Commands() {
 		cmds = append(cmds, extools.Display(c))
 	}
-	data := map[string]any{"Name": s.toolName(t), "Licence": t.Licence, "Command": strings.Join(cmds, "\n"), "Key": string(t.Setting)}
+	data := map[string]any{"Name": s.toolName(t), "Licence": t.Licence, "Command": strings.Join(cmds, "\n")}
 	switch {
 	case r.Method == extools.Download:
 		dir, err := s.xt.toolsDir()
@@ -765,7 +765,7 @@ func (s *state) xtSetPathThen(t extools.Tool, p string, then func(ok bool)) bool
 		return false
 	}
 	path, key := s.cfg.SettingsPath(), string(t.Setting)
-	x.note = s.tr.TF("xt_saved", map[string]any{"Key": key, "Path": p})
+	x.note = s.tr.TF("xt_saved", map[string]any{"Name": s.toolName(t), "Path": p})
 	s.saveSetting(nil, func() error { return settings.SetPath(path, key, p) }, nil, func(err error) {
 		if err != nil {
 			x.note = s.tr.TF("xt_failed", map[string]any{"Err": s.osErrText(err)})
