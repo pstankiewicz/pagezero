@@ -192,3 +192,43 @@ func TestDriveCheckpointsAreParkedAtAStop(t *testing.T) {
 		t.Fatalf("commands %v", cmds)
 	}
 }
+
+// A line step that starts on a breakpoint moves on too: the repeated hit at
+// the start PC is not a hit.
+func TestStepLineFromABreakpointMovesOn(t *testing.T) {
+	s, f, _ := lineSession(t)
+	ctx := ctxT(t, 10e9)
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x200}); err != nil {
+		t.Fatal(err)
+	}
+	num := f.cpAt(0x200)[0]
+	f.setReg(rSP, 0xF0)
+	f.hit(0x200, num)
+	if _, err := s.WaitStopped(ctx); err != nil {
+		t.Fatal(err)
+	}
+	adv := 0
+	f.mu.Lock()
+	f.onAdv = func(*fakeVICE, bool) {
+		adv++
+		n := adv
+		go func() {
+			if n == 1 {
+				f.hit(0x200, num)
+			} else {
+				f.stopPlain(0x203)
+			}
+		}()
+	}
+	f.mu.Unlock()
+	if err := s.StepLine(ctx, StepOver); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the step", func() bool { st := s.LastStop(); return st != nil && st.PC == 0x203 && s.State() == Stopped })
+	if st := s.LastStop(); st.Reason != ReasonStep || len(st.Points) != 0 {
+		t.Fatalf("stop %+v", st)
+	}
+	if got := s.Points()[0].Hits; got != 1 || adv != 2 {
+		t.Fatalf("hits %d advances %d", got, adv)
+	}
+}

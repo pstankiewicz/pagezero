@@ -77,3 +77,25 @@ func TestRealDriveTightLoopBreakpoint(t *testing.T) {
 		}
 	}
 }
+
+// A step onto a breakpoint, then another step: the second one moves
+// (R66A-B1), with breakpoints on both the subroutine and its RTS.
+func TestRealStepFromABreakpointMoves(t *testing.T) {
+	e := startReal(t, Options{})
+	ctx := e.ctx()
+	_, err := e.dbg.AddBreakpoint(ctx, BreakpointSpec{Addr: addrSub})
+	e.must(err)
+	rts, err := e.dbg.AddBreakpoint(ctx, BreakpointSpec{Addr: addrReturn})
+	e.must(err)
+	e.must(e.dbg.Autostart(ctx, e.prg, AutostartOptions{StartAddr: addrStart, HasStartAddr: true}))
+	e.stop(addrSub, ReasonBreakpoint)
+	e.must(e.dbg.StepInto(ctx)) // INX onto the breakpoint at the RTS
+	e.stop(addrReturn, ReasonStep)
+	e.must(e.dbg.StepInto(ctx)) // RTS: must move, not stop again at $081B
+	e.stop(addrAfter, ReasonStep)
+	for _, p := range e.dbg.Points() {
+		if p.ID == rts.ID && p.Hits != 0 {
+			t.Fatalf("the RTS breakpoint was hit %d times by steps", p.Hits)
+		}
+	}
+}

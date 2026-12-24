@@ -43,6 +43,7 @@ type operation struct {
 	pcSet     bool
 	space     binmon.MemSpace
 	cmd       string
+	over      bool // opLine: the step runs a JSR as a whole
 	restepped bool
 }
 
@@ -309,7 +310,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		}
 		return
 	}
-	if d.again && op != nil && op.kind == opLine {
+	if d.again && op != nil && op.kind == opLine && !d.restep {
 		if err := s.lineContinue(rctx, c, b, op, regs); err != nil {
 			s.abandonLineStep(b, op, &regs, err)
 		}
@@ -317,10 +318,11 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 	if d.restep && op != nil {
 		var err error
-		if op.kind == opDrive && s.opt.Drive != nil {
+		switch {
+		case op.kind == opDrive && s.opt.Drive != nil:
 			err = s.opt.Drive.DriveGo(rctx, op.cmd)
-		} else {
-			err = c.Advance(rctx, false, 1)
+		default:
+			err = c.Advance(rctx, op.over, 1)
 		}
 		if err != nil {
 			s.report(err)
@@ -337,6 +339,9 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 func (s *Session) stepStalled(op *operation, pc uint16) bool {
 	if op.kind == opInto {
 		return pc == op.pc0
+	}
+	if op.kind == opLine {
+		return op.ls != nil && op.ls.n == 0 && pc == op.pc0 // the first single step only
 	}
 	if op.kind != opDrive || s.opt.Drive == nil {
 		return false
