@@ -1,10 +1,13 @@
 package ide
 
 import (
+	"context"
 	"errors"
 	"testing"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/ide/idetest"
+	"pagezero/internal/project"
 )
 
 // A session without the timeline (any other than VICE's debugger with
@@ -52,5 +55,36 @@ func TestRewindKeys(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// fakeRewinder is a session that can rewind and records the Run Back asked.
+type fakeRewinder struct {
+	*idetest.Session
+	runBacks int
+}
+
+func (f *fakeRewinder) RewindEnabled() bool                     { return true }
+func (f *fakeRewinder) Rewind() debugger.RewindInfo             { return debugger.RewindInfo{Enabled: true} }
+func (f *fakeRewinder) StepBack(context.Context, bool) error    { return nil }
+func (f *fakeRewinder) StepBackOver(context.Context) error      { return nil }
+func (f *fakeRewinder) RewindTo(context.Context, uint64) error  { return nil }
+func (f *fakeRewinder) RunBack(context.Context, []uint16) error { f.runBacks++; return nil }
+
+// Run Back on a line of drive code is refused with its own error: the
+// timeline is the computer's (R66A-B2).
+func TestRunBackRefusesDriveCodeLines(t *testing.T) {
+	bps := &Breakpoints{}
+	bps.SetProject(&project.Project{Debug: project.Debug{DriveCode: []string{"src/drive.asm"}}})
+	fr := &fakeRewinder{Session: idetest.New()}
+	d := newDebug(fr, bps, nil, false, nil)
+	if err := d.RunBack("src/drive.asm", 3); !errors.Is(err, ErrRewindDriveLine) {
+		t.Fatalf("drive line: %v", err)
+	}
+	if fr.runBacks != 0 {
+		t.Fatal("a search ran")
+	}
+	if err := d.RunBack("src/main.asm", 3); err != nil {
+		t.Fatalf("computer line: %v", err)
 	}
 }

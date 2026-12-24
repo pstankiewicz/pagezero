@@ -88,6 +88,8 @@ func (s *state) rewindSentence(err error) (string, bool) {
 		return s.tr.T("status_rewind_off"), true
 	case errors.Is(err, ide.ErrRewindDrive):
 		return s.tr.T("status_rewind_drive"), true
+	case errors.Is(err, ide.ErrRewindDriveLine):
+		return s.tr.T("status_rewind_drive_line"), true
 	case errors.Is(err, debugger.ErrRewindDiverged):
 		return s.tr.T("status_rewind_diverged"), true
 	case errors.Is(err, debugger.ErrRewindNoEarlier):
