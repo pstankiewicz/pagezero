@@ -396,24 +396,23 @@ func gitCodeColour(code byte) color.NRGBA {
 // letter, with a tooltip that names it ("Modified", "Untracked").
 func (s *state) gitCodeIcon(gtx layout.Context, key string, x, y, rowH int, code byte) {
 	gp := &s.gp
-	ic, name := icons.Pencil, "git_code_modified"
+	ic, tip := icons.Pencil, s.tr.T("git_code_modified")
 	switch code {
 	case 'A':
-		ic, name = icons.Plus, "git_code_added"
+		ic, tip = icons.Plus, s.tr.T("git_code_added")
 	case 'D':
-		ic, name = icons.Minus, "git_code_deleted"
+		ic, tip = icons.Minus, s.tr.T("git_code_deleted")
 	case '?':
-		ic, name = icons.CircleHelp, "git_code_untracked"
+		ic, tip = icons.CircleHelp, s.tr.T("git_code_untracked")
 	case 'U':
-		ic, name = icons.TriangleAlert, "git_code_conflict"
+		ic, tip = icons.TriangleAlert, s.tr.T("git_code_conflict")
 	case 'R':
-		ic, name = icons.ArrowRight, "git_code_renamed"
+		ic, tip = icons.ArrowRight, s.tr.T("git_code_renamed")
 	case 'C':
-		ic, name = icons.Copy, "git_code_copied"
+		ic, tip = icons.Copy, s.tr.T("git_code_copied")
 	}
 	is := gtx.Dp(14)
 	icons.Draw(gtx.Ops, ic, image.Rect(x, y+(rowH-is)/2, x+is, y+(rowH+is)/2), gitCodeColour(code))
-	tip := s.tr.T(name)
 	r := image.Rect(x, y, x+is+gtx.Dp(2), y+rowH)
 	semOnly(gtx, r, sem{label: tip})
 	if gp.tips == nil {
