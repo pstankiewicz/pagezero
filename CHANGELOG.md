@@ -30,6 +30,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Built-in emulator: on Windows and Linux the C64's C= key is Alt, as the manual says (Ctrl was C= on every OS, so Ctrl+S and the other IDE Ctrl shortcuts typed C=+key into the C64). Ctrl is the IDE's there; Tab is CTRL everywhere. AltGr (Ctrl+Alt on Windows) is never C=, so characters typed with it still reach the C64 in the symbolic mapping.
 - macOS: shortcuts with Shift on a punctuation key did nothing, because the key arrived as its Shift character (`}` instead of `]`). Cmd+Alt+Shift+] and [ (next and previous bookmark), Cmd+Alt+Shift+. (Restart Program), Cmd+Shift+[ and ] (Fold, Unfold) and Cmd+Shift+\ (Split Down) now work; such keys are named by the physical key while Cmd or Ctrl is held, and typing is unchanged.
+- Git panel: Switch, Merge, Rebase, Pull, Stash, tag checkout, Discard, Abort, Continue, cherry-pick and revert now reload the open tabs and the explorer when they end, also when they stop on conflicts (the markers show). A clean tab takes the new text; a tab with unsaved edits keeps them and asks, as for any outside change.
+- Git panel: a branch with the same name as a tag is listed as itself (not `heads/x`) and Switch, Rename, Delete, Merge, Rebase and History reach the branch, not the tag. The History tab no longer loses the files of a commit when the selection moves while the previous one is read.
+- Git panel: menu items act on the row they were opened for; Show, Apply, Pop and Drop check that the stash entry is still the one listed (else "The stash list changed"), and the questions name it by index and message. The selection stays on its branch, tag or stash after a refresh.
+- Git panel: with a detached HEAD, Merge and Rebase say that no branch is checked out; New branch and New tag trim the typed name; Delete branch is greyed while the panel is not ready.
 
 ## [1.8.0] - 2026-12-24
 
