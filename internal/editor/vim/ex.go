@@ -928,9 +928,26 @@ func (m *Machine) exMoveCopy(c *exCmd) bool {
 		if dest == c.l2 || dest == c.l1-1 {
 			return true
 		}
+		n := l2 - l1 + 1
+		if mv, ok := m.h.(LineMover); ok {
+			to := dest // the first moved line, 0-based
+			if dest > l2 {
+				to = dest - n
+			}
+			if !mv.MoveLines(l1, l2, to) {
+				return false
+			}
+			m.setMark('[', m.buf.LineStart(to))
+			m.setMark(']', m.buf.LineStart(to+n-1))
+			m.setCur(m.firstNB(to + n - 1))
+			m.noteChange(m.cur())
+			if n > 2 {
+				m.message(MsgLinesMoved, "", n)
+			}
+			return true
+		}
 		// Put the lines first, then delete the old ones.
 		s, e := m.lineSpan(l1, l2)
-		n := l2 - l1 + 1
 		if dest > l2 {
 			m.putLines(dest, lines)
 			m.h.Edit(s, e, nil)

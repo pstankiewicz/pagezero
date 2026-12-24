@@ -245,6 +245,9 @@ func (h vimHost) SetSels(sels []buffer.Sel, primary int) {
 
 func (h vimHost) Edit(start, end int, text []byte) { h.e.rawEdit(start, end, text) }
 
+// MoveLines is :m: the lines and their markers move as one step.
+func (h vimHost) MoveLines(first, last, to int) bool { return h.e.MoveLines(first, last, to) }
+
 func (h vimHost) Type(text string) {
 	h.e.typeText([]byte(text), buffer.Typing)
 	h.e.afterTyped(text)

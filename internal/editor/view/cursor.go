@@ -267,6 +267,32 @@ func (e *Editor) rawEdit(start, end int, text []byte) {
 	}
 }
 
+// MoveLines moves the lines first..last (0-based) so that they begin at line
+// to, as one undo step (see buffer.MoveLines): bookmarks, breakpoints and
+// folds go with the lines, and Undo moves them back. The carets of this view
+// stay; the caller places them. It reports whether the text changed.
+func (e *Editor) MoveLines(first, last, to int) bool {
+	if first == to || e.Buf.ReadOnly() {
+		return false
+	}
+	lo, hi := min(first, to), max(first, to)+last-first+1
+	end := e.Buf.Len()
+	if hi < e.Buf.Lines() {
+		end = e.Buf.LineStart(hi)
+	}
+	endLine, _ := e.Buf.LineOf(end)
+	e.own++
+	err := e.Buf.MoveLines(first, last, to)
+	e.own--
+	if err != nil {
+		return false
+	}
+	if e.HL != nil {
+		e.HL.Edited(lo, endLine-lo, endLine-lo)
+	}
+	return true
+}
+
 // eolText converts CR and CRLF in text to LF, which the buffer holds.
 func eolText(b []byte) []byte {
 	if bytes.IndexByte(b, '\r') < 0 {
