@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Git panel: the status of a file (Changes, Untracked, History files) is an icon in the letter's colour instead of a bare letter M or ?, and its tooltip names it ("Modified", "Untracked").
 - Game Routines: the help preview has space between paragraphs, bold headings, entry point names on a code chip and their In/Out/Changes lines indented under them.
 - Music panel: the Tunes and Effects tabs look like the result tabs, the effect steppers are framed with minus and plus buttons like in the graphics editors, labels use the UI font (data stays monospaced), and the song line is no longer cut before the Locate tracker button.
 - Problems panel: when it is empty it says how to fill it: "No problems. Build with Shift+Cmd+B to check the code." (the key follows your keymap).
