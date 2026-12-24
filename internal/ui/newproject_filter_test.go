@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"gioui.org/io/key"
@@ -102,5 +104,75 @@ func TestNewProjectFilterNoMatchAndNameKeepsKeys(t *testing.T) {
 	h.frame()
 	if len(s.npVisualRows()) == 0 || s.np.err != "" {
 		t.Fatal("clearing did not bring the list back")
+	}
+}
+
+// npToFilter puts the keyboard in the filter with the given text.
+func npToFilter(t *testing.T, h *harness, text string) {
+	t.Helper()
+	s := h.s
+	s.np.flt.SetText(text)
+	s.np.stage, s.np.fltFocus = npFilter, true
+	h.frame()
+	h.frame()
+}
+
+func TestNewProjectFilterEnterWithoutNameMovesToName(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.np.last = t.TempDir()
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	npToFilter(t, h, "irq")
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if !s.np.open || s.np.stage != npName || s.np.err != "" {
+		t.Fatalf("open %v stage %v err %q", s.np.open, s.np.stage, s.np.err)
+	}
+}
+
+func TestNewProjectFilterEnterWithNameCreates(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	parent := t.TempDir()
+	s.np.last = parent
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	s.np.ed.SetText("con")
+	npToFilter(t, h, "irq")
+	// A reserved name gives Create's own error and the dialog stays.
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if !s.np.open || s.np.err == "" {
+		t.Fatalf("reserved name: open %v err %q", s.np.open, s.np.err)
+	}
+	s.np.ed.SetText("fltdemo")
+	npToFilter(t, h, "irq")
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if s.np.open {
+		t.Fatalf("dialog still open: %q", s.np.err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "fltdemo", "pagezero.toml")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewProjectFilterEnterNoMatchDoesNothing(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	parent := t.TempDir()
+	s.np.last = parent
+	s.runCommand(ide.CmdFileNewProject)
+	h.frame()
+	s.np.ed.SetText("fltdemo")
+	npToFilter(t, h, "nothing like it")
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if !s.np.open || s.np.stage != npFilter {
+		t.Fatalf("open %v stage %v", s.np.open, s.np.stage)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "fltdemo")); err == nil {
+		t.Fatal("a project was made")
 	}
 }

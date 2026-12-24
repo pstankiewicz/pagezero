@@ -2472,6 +2472,12 @@ will make. Tab leaves the name for the RAM expansion drop-down (VIC-20 only)
 and then for Browse..., Shift+Tab goes back; Enter on Browse... opens the folder
 chooser (Tab no longer opens it by itself).
 
+The filter above the template list keeps the templates whose name, machine or
+language holds the typed words. Enter in the filter moves to the name when the
+name is empty; with a name already typed it creates the project from the
+selected template, as Create does (the same checks and messages). With no
+template matching, Enter does nothing.
+
 | Template | Needs besides PageZero |
 | --- | --- |
 | BASIC game | nothing |
