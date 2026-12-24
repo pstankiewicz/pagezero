@@ -23,9 +23,14 @@ var pluralFree = map[string]bool{
 	"bulk_undo_done_skipped": true, "git_abort_copies_some": true, "git_abort_replayed": true,
 	"git_stash_dirty_message": true, "git_stash_dirty_pop_message": true, "dbg_mem_rw_ask": true,
 	"status_bm_dropped": true, "status_bm_restored": true, "ptr_more_than_eight": true,
+	// Cycle counts of measured code (hundreds and up in practice); not yet
+	// given plural groups (R67A-R5 did the profiler totals).
+	"dbg_stopwatch_total": true, "dbg_stopwatch_cycles": true, "preview_sum": true,
+	"preview_cmp_cell": true, "preview_tip_cost": true, "t65_pass": true, "t65_fail": true,
+	"gfx_mux_line": true, "tl_hover": true,
 }
 
-var countNames = []string{"N", "Count", "Files", "Lines", "Done", "Total"}
+var countNames = []string{"N", "Count", "Files", "Lines", "Done", "Total", "Cycles"}
 
 // R65E-P3: a count followed by a word ("{{.N}} files") is inside a plural
 // group ([[N:file|files]]) or a message with _one/_few/_many forms, in

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"time"
 
 	"gioui.org/app"
 
@@ -113,4 +114,24 @@ func (s *state) windowRead(w *app.Window) {
 		return
 	}
 	s.windowPlaced(w.Placement())
+}
+
+// exitCleanup is the work every way of leaving does: the window position is
+// read (macOS has no move event, and its Quit never sends a ClosingEvent),
+// the settings and the history are written, the session is saved and the
+// run folders are removed. It runs once: the macOS quit path calls it, and
+// the DestroyEvent that may follow finds it done (R67A-P2).
+func (s *state) exitCleanup() {
+	if s.exitDone {
+		return
+	}
+	s.exitDone = true
+	if s.readPlacement != nil {
+		s.readPlacement()
+	}
+	s.settingsFlush(time.Second)
+	s.histFlush(time.Second)
+	s.saveSession()
+	s.cleanRunDir()
+	s.cleanEncRunDir()
 }

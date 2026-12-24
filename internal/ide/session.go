@@ -259,10 +259,10 @@ type SavedSession struct {
 	VimNoticeShown bool `json:"vim_notice,omitempty"`
 	// Find is what the find bar remembers: its options and its history.
 	Find *FindState `json:"find,omitempty"`
+	// Window is the size and the mode of the IDE window at the last close.
+	Window *WindowState `json:"window,omitempty"`
 	// PaletteMRU lists the entries the palette ran last, newest first: "c:"
 	// and a command ID, or "f:" and a project-relative file.
-	// Window is the size and the mode of the IDE window at the last close.
-	Window     *WindowState               `json:"window,omitempty"`
 	PaletteMRU []string                   `json:"palette_mru,omitempty"`
 	Workspaces map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }

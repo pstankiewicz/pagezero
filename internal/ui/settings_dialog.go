@@ -470,9 +470,10 @@ func (s *state) settingsStep(dir int) {
 				return
 			}
 			path := s.cfg.SettingsPath()
-			s.look.wordWrap = m
-			s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
-				func() error { return settings.SetEditorWordWrap(path, m) })
+			if s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
+				func() error { return settings.SetEditorWordWrap(path, m) }) {
+				s.look.wordWrap = m // new tabs follow it, only once it is saved (R67A-P1)
+			}
 			return
 		case setHWPort:
 			s.hwPortStep(-1)
@@ -568,6 +569,7 @@ func (s *state) settingsToggle(i int) {
 	path := s.cfg.SettingsPath()
 	var patch func(*settings.Settings)
 	var write func() error
+	var apply func() // a side effect, run only when settingsWrite accepted the change
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
 		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget, setSIDModel, setKeyboard:
@@ -607,7 +609,7 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.Video = v }
 		write = func() error { return settings.SetEmulatorVideo(path, v) }
-		s.emuSetVideo(v) // the built-in machine takes it at its next reset
+		apply = func() { s.emuSetVideo(v) } // the built-in machine takes it at its next reset
 	case setWarp:
 		v := !st.set.Emulator.WarpUntilStart
 		patch = func(x *settings.Settings) { x.Emulator.WarpUntilStart = v }
@@ -622,7 +624,7 @@ func (s *state) settingsToggle(i int) {
 		write = func() error { return settings.SetDebugErrorHelp(path, v) }
 	case setWrap:
 		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
-		s.look.wordWrap = mode // new tabs follow it at once
+		apply = func() { s.look.wordWrap = mode } // new tabs follow it at once
 		patch = func(x *settings.Settings) { x.Editor.WordWrap = mode }
 		write = func() error { return settings.SetEditorWordWrap(path, mode) }
 	case setRaise:
@@ -691,7 +693,7 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.SIDModel = v }
 		write = func() error { return settings.SetEmulatorSIDModel(path, v) }
-		s.emuSetSID(v) // the running machine switches chips at once
+		apply = func() { s.emuSetSID(v) } // the running machine switches chips at once
 	case setKeyboard:
 		v := settings.KeyboardSymbolic
 		if st.set.Emulator.SymbolicKeys() {
@@ -714,6 +716,9 @@ func (s *state) settingsToggle(i int) {
 		return
 	}
 	if s.settingsWrite(patch, write) {
+		if apply != nil {
+			apply()
+		}
 		st.note = s.settingsSavedNote(st.rows[i].kind)
 	}
 }

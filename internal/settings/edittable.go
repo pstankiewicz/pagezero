@@ -121,7 +121,7 @@ func setTableKey(text, table, key, value string) (string, error) {
 		if in {
 			if p, _, ok := keyPath(t); ok && len(p) == 1 && p[0] == key {
 				end := valueEnd(lines, i)
-				lines[i] = key + " = " + value + lineCR(lines[end])
+				lines[i] = key + " = " + value + trailingComment(lines[end]) + lineCR(lines[end])
 				lines = append(lines[:i+1], lines[end+1:]...)
 				return bom + strings.Join(lines, "\n"), nil
 			}
@@ -139,7 +139,7 @@ func setTableKey(text, table, key, value string) (string, error) {
 		case len(sub) == 1 && sub[0] == key:
 			end := valueEnd(lines, i)
 			head := l[:strings.Index(l, t)] + strings.TrimSpace(t[:len(t)-len(rest)-1])
-			lines[i] = head + " = " + value + lineCR(lines[end])
+			lines[i] = head + " = " + value + trailingComment(lines[end]) + lineCR(lines[end])
 			lines = append(lines[:i+1], lines[end+1:]...)
 			return bom + strings.Join(lines, "\n"), nil
 		case len(sub) == 0:
@@ -150,7 +150,7 @@ func setTableKey(text, table, key, value string) (string, error) {
 			lines[i] = nl
 			return bom + strings.Join(lines, "\n"), nil
 		default:
-			rootLast = i
+			rootLast = valueEnd(lines, i) // after the whole value, an array may go on over lines
 		}
 	}
 	add := func(at int, line string) string {
@@ -168,6 +168,34 @@ func setTableKey(text, table, key, value string) (string, error) {
 		out += eol + eol
 	}
 	return bom + out + "[" + table + "]" + eol + key + " = " + value + eol, nil
+}
+
+// trailingComment returns the comment that ends the last line of a value
+// (the spaces before the "#" included, no line break), or "" when there is
+// none. A "#" inside a string is not a comment; a line it cannot tell is read
+// as having none.
+func trailingComment(l string) string {
+	var quote byte
+	for k := 0; k < len(l); k++ {
+		c := l[k]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				k++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#':
+			s := k
+			for s > 0 && (l[s-1] == ' ' || l[s-1] == '\t') {
+				s--
+			}
+			return strings.TrimRight(l[s:], "\r")
+		}
+	}
+	return ""
 }
 
 // lineCR is "\r" when the line (split at "\n") ended in CRLF.

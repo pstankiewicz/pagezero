@@ -3729,7 +3729,10 @@ The one exception is the menu bar on a Mac, which is the system's.
   place only if that place is still mostly on a screen; when the monitor is
   gone or its resolution changed, the system places the window. It is
   always moved so its title bar is on screen. On Wayland only the size and
-  the mode come back: there the system alone places windows.
+  the mode come back: there the system alone places windows. A
+  `session.json` that cannot be read is moved aside, not overwritten: it is
+  kept as `session-damaged.json` (then `session-damaged-2.json` up to
+  `-5`, and the oldest is replaced after that), and a message says so.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.

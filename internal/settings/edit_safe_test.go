@@ -170,3 +170,26 @@ func TestTrustOnABrokenFileIsAnEditError(t *testing.T) {
 		t.Fatalf("err = %#v, want EditBroken with a line", err)
 	}
 }
+
+// R67A-R6: a comment after the value stays, and a new key goes after a
+// multi-line array of a dotted root key.
+func TestSetTableKeyKeepsCommentAndHandlesMultiLineDotted(t *testing.T) {
+	for in, want := range map[string]string{
+		"[editor]\nminimap = false # mine\n":         "[editor]\nminimap = true # mine\n",
+		"[editor]\nminimap = false  # a \"#\" b\r\n": "[editor]\nminimap = true  # a \"#\" b\r\n",
+		"editor.minimap = [\n 1,\n 2,\n] # c\n":      "editor.minimap = true # c\n",
+		"editor.x = [\n 1,\n 2,\n]\n":                "editor.x = [\n 1,\n 2,\n]\neditor.minimap = true\n",
+		"[editor]\nminimap = [\n 1 ] # c\r\n":        "[editor]\nminimap = true # c\r\n",
+		"[editor]\nminimap = false\n":                "[editor]\nminimap = true\n",
+	} {
+		in = strings.ReplaceAll(in, "\r\n", "\n")
+		want = strings.ReplaceAll(want, "\r\n", "\n")
+		got, err := setTableKey(in, "editor", "minimap", "true")
+		if err != nil || got != want {
+			t.Errorf("setTableKey(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if got, _ := setTableKey("[editor]\r\nminimap = false # m\r\n", "editor", "minimap", "true"); got != "[editor]\r\nminimap = true # m\r\n" {
+		t.Errorf("CRLF: %q", got)
+	}
+}

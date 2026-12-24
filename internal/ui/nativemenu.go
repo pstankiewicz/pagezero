@@ -112,7 +112,7 @@ type nmBackend interface {
 // session is saved, VICE stopped and the other AtExit functions run, as
 // Exit does on the other systems. A variable for tests.
 var nmBeforeQuit = func(s *state) {
-	s.saveSession()
+	s.exitCleanup()
 	runAtExit()
 }
 

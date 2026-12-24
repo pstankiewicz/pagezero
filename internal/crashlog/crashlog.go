@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 )
 
 // Name is the file in the PageZero folder.
@@ -24,13 +25,16 @@ const Name = "crash.log"
 const MaxSize = 256 << 10
 
 // Install makes the runtime write crashes to a file of this process,
-// dir/crash-<pid>.log, so two running copies never share one (R65E-P6). The
+// dir/crash-<pid>-<start time>.log, so two running copies never share one
+// (R65E-P6) and a process id that comes back never meets the trace of the
+// run that had it before (R67A-R1). The
 // file has to be open to be a crash output, so it is created now; the
 // returned function, to be called on a clean exit, removes it again when
 // nothing was written. Before that, the files that crashed runs left (not
 // empty) are appended to dir/crash.log and removed; crashed says whether
 // there was one, so the window can say so once. Empty files of other
-// processes are left alone: they belong to copies that are still running.
+// processes are left alone: they belong to copies that are still running,
+// unless they are older than staleAfter (a run that was killed).
 // Install does nothing (and the function does nothing) when the folder or the
 // file cannot be made.
 func Install(dir string) (done func(), crashed bool) {
@@ -41,7 +45,7 @@ func Install(dir string) (done func(), crashed bool) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nop, false
 	}
-	own := fmt.Sprintf("crash-%d.log", os.Getpid())
+	own := fmt.Sprintf("crash-%d-%x.log", os.Getpid(), time.Now().UnixNano())
 	crashed = collect(dir, own)
 	path := filepath.Join(dir, own)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -64,6 +68,10 @@ func Install(dir string) (done func(), crashed bool) {
 	}, crashed
 }
 
+// staleAfter is the age after which an empty crash file of another process
+// is taken for the file of a run that was killed, and removed.
+const staleAfter = 7 * 24 * time.Hour
+
 // maxCollect bounds the crash files read at one start.
 const maxCollect = 16
 
@@ -82,7 +90,12 @@ func collect(dir, own string) bool {
 			continue
 		}
 		if info, err := e.Info(); err != nil || info.Size() == 0 {
-			continue // a copy that is running (or was killed): not a crash trace
+			// A copy that is running (or was killed): not a crash trace. An
+			// old one is a killed run's and is removed.
+			if err == nil && time.Since(info.ModTime()) > staleAfter {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+			continue
 		}
 		n++
 		src := filepath.Join(dir, name)

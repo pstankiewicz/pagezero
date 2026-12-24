@@ -664,3 +664,28 @@ func TestNativeTerminateSave(t *testing.T) {
 		t.Errorf("not saved: %q", data)
 	}
 }
+
+// R67A-P2: the macOS quit reads the window position and runs the exit
+// cleanup once, as the close of the window does.
+func TestNativeQuitRunsExitCleanup(t *testing.T) {
+	h, _ := nativeHarness(t)
+	s := h.s
+	read := 0
+	s.readPlacement = func() { read++ }
+	s.disk.runDir = filepath.Join(t.TempDir(), "run")
+	if err := os.MkdirAll(s.disk.runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := s.disk.runDir
+	nmBeforeQuit(s)
+	nmBeforeQuit(s) // the DestroyEvent path calls it again
+	if read != 1 {
+		t.Errorf("the window position was read %d times, want 1", read)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the run folder is still there after the quit")
+	}
+	if !s.exitDone {
+		t.Error("exitCleanup did not run")
+	}
+}

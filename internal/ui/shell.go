@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"io/fs"
 	"os"
@@ -829,12 +830,38 @@ func (s *state) saveSession() {
 	}
 }
 
+// maxDamagedSessions bounds the damaged session copies kept.
+const maxDamagedSessions = 5
+
+// damagedSessionName returns the file a damaged session is moved to in dir:
+// session-damaged.json, then session-damaged-2.json and so on up to
+// maxDamagedSessions. When all are taken the oldest is replaced, so an
+// earlier damaged copy is never lost to the next one (R67A-R3).
+func damagedSessionName(dir string) string {
+	oldest, oldestTime := "", time.Time{}
+	for i := 1; i <= maxDamagedSessions; i++ {
+		name := "session-damaged.json"
+		if i > 1 {
+			name = fmt.Sprintf("session-damaged-%d.json", i)
+		}
+		p := filepath.Join(dir, name)
+		st, err := os.Lstat(p)
+		if err != nil {
+			return p
+		}
+		if oldest == "" || st.ModTime().Before(oldestTime) {
+			oldest, oldestTime = p, st.ModTime()
+		}
+	}
+	return oldest
+}
+
 // sessionUnreadable keeps a session file that does not load as
-// session-damaged.json, so the next save does not overwrite it unseen, and
-// says so (R65E-P5).
+// session-damaged.json (or the next free numbered name, a few are kept), so
+// the next save does not overwrite it unseen, and says so (R65E-P5).
 func (s *state) sessionUnreadable(err error) {
 	path := s.cfg.SessionPath()
-	keep := filepath.Join(filepath.Dir(path), "session-damaged.json")
+	keep := damagedSessionName(filepath.Dir(path))
 	if os.Rename(path, keep) != nil {
 		keep = ""
 	}
