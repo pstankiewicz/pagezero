@@ -108,6 +108,8 @@ type encWin struct {
 	imgs map[string]*encPic
 
 	runDir string // the temporary folder of the last Run step
+	// oldRunDirs are earlier Run folders, removed once no run uses them.
+	oldRunDirs []string
 
 	scrim, box, bTag, bBack, bClose, view hit
 	list                                  []*hit
@@ -178,16 +180,65 @@ func (s *state) restoreEncyclopedia() {
 func (s *state) closeEncyclopedia() {
 	s.enc.open = false
 	s.touch()
-	s.cleanEncRunDir()
+	s.retireEncRunDir()
 	s.refocus()
 }
 
-// cleanEncRunDir removes the temporary folder of the last Run step.
-func (s *state) cleanEncRunDir() {
+// encRunActiveHook stands in for the controller in tests.
+var encRunActiveHook func() bool
+
+// encRunActive says whether a run is building, starting or running: the
+// folder of a Run step may still be read then (R65E-P4).
+func (s *state) encRunActive() bool {
+	if encRunActiveHook != nil {
+		return encRunActiveHook()
+	}
+	switch s.ctl.Status().Kind {
+	case ide.KindBuilding, ide.KindLaunching, ide.KindRunning, ide.KindSending:
+		return true
+	}
+	return false
+}
+
+// encAdoptRunDir makes dir the folder of the current Run step; the one
+// before it is removed once no run uses it.
+func (s *state) encAdoptRunDir(dir string) {
+	s.retireEncRunDir()
+	s.enc.runDir = dir
+}
+
+// retireEncRunDir puts the folder of the last Run step on the list of
+// folders to remove, and removes the list when no run is under way.
+func (s *state) retireEncRunDir() {
 	if d := s.enc.runDir; d != "" {
-		_ = os.RemoveAll(d)
+		s.enc.oldRunDirs = append(s.enc.oldRunDirs, d)
 		s.enc.runDir = ""
 	}
+	s.sweepEncRunDirs()
+}
+
+// sweepEncRunDirs removes the retired folders once the run has ended. poll
+// calls it.
+func (s *state) sweepEncRunDirs() {
+	if len(s.enc.oldRunDirs) == 0 || s.encRunActive() {
+		return
+	}
+	for _, d := range s.enc.oldRunDirs {
+		_ = os.RemoveAll(d)
+	}
+	s.enc.oldRunDirs = nil
+}
+
+// cleanEncRunDir removes every folder of the Run steps, at exit.
+func (s *state) cleanEncRunDir() {
+	if d := s.enc.runDir; d != "" {
+		s.enc.oldRunDirs = append(s.enc.oldRunDirs, d)
+		s.enc.runDir = ""
+	}
+	for _, d := range s.enc.oldRunDirs {
+		_ = os.RemoveAll(d)
+	}
+	s.enc.oldRunDirs = nil
 }
 
 // refilter makes the list from the search text and the tag.
@@ -688,10 +739,7 @@ func (s *state) encRunStep(step string) {
 		}
 		return
 	}
-	if w.runDir != "" {
-		_ = os.RemoveAll(w.runDir)
-	}
-	w.runDir = dir
+	s.encAdoptRunDir(dir)
 	s.status = s.tr.TF("enc_running", map[string]any{"Step": step, "Title": e.Title.In(s.encLang())})
 	s.poll()
 }

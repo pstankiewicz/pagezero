@@ -21,12 +21,19 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.8.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.9.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` 2026-12-24,
+  `v1.8.0` and `v1.9.0` 2026-12-24,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.9.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.9.0` and `CHANGELOG.md` has the
+  `[1.9.0] - 2026-12-24` section. Headline: MCP tools `screen`, `type`,
+  `listing`, `wait_for_screen` and `game_test`, the `#pack` directive, Move
+  Line Up/Down and Duplicate Line, markers that follow moved lines and undo,
+  the window remembering its size and position, new Git panel operations,
+  the built-in debugger (next bullet) and debugger fixes.
 - **1.8.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.8.0` and `CHANGELOG.md` has the
   `[1.8.0] - 2026-12-24` section. Headline: visual UX audits 60A/B/C, 61 and 62
@@ -37,9 +44,27 @@ first. User-facing facts are in the [manual](manual.md) and the
   and Focus submenus, Debug Panels/Options without a session, Polish "karta"
   and "zakładka", Open Folder on Cmd+Shift+K on macOS, and the closed-document
   leak fix in the assistants. Owner decisions (2026-12-23): the Problems panel
-  stays outside the result tabs; the debug dock keeps its 18 dp rows. Open
-  after 1.8.0, larger: 60B R2/R4-R7, 60C P15-P18; the 1.7.0 open items below
-  still apply.
+  stays outside the result tabs; the debug dock keeps its 18 dp rows. The
+  larger visual items 60B R2/R4-R7 and 60C P15-P18 were checked after 1.8.0:
+  all are fixed on `f28-int` (f152-visrest). The 1.7.0 open items below
+  still apply where not marked done.
+- **Built-in debugger (released in 1.9.0).** The debug dock,
+  breakpoints, stepping, registers and memory work on the built-in machine
+  (`internal/emu/debug.go`, `internal/ide/builtinrun.go`, command
+  `debug.builtin`; see `docs/emulator.md`). What works: breakpoints and
+  watchpoints (conditions, ignore counts, logpoints), step into/over/out and
+  by source line, run to cursor, registers, memory banks, call stack, Apply
+  Changes, reset. VICE only (disabled with "Only VICE has this"): rewind,
+  snapshots, the profiler and coverage, the timeline and VIC capture,
+  function timing, write counts, drive code, BASIC debugging, BASIC
+  extensions, guest languages and disk-image, cartridge and tape outputs.
+  F5 behaviour change: with `run_target = "builtin"` and a C64 project, Debug
+  (F5) debugs on the built-in machine; for what it refuses (BASIC, extension,
+  non-PRG output) it falls back to VICE and the status line says why
+  (`Status.BuiltinWhy`, keys `status_builtin_fb_*`). "Debug in Built-in
+  Emulator" refuses instead of falling back. Tests: a real-ROM end-to-end test
+  (`internal/emu/real_debug_test.go`; skips without a VICE install),
+  `internal/ui/emu_debug_follow_test.go`, `internal/ide/builtinrefusal_test.go`.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
   `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator
@@ -47,8 +72,17 @@ first. User-facing facts are in the [manual](manual.md) and the
   `internal/ui/emu_panel.go`; design in `docs/emulator.md`). It went through
   the emulator audit 56, UX audits 57 and 58, and the regression gate audit 59
   (`docs/audit/audit56-*.md` to `audit59-*.md`). Open after 1.7.0: Mac
-  Cmd+Shift+Alt punctuation chords not confirmed on real hardware (AppKit may
-  deliver `}` `{` `>`); stage 1 items left in `docs/emulator.md` (debugger on
+  Cmd+Shift+Alt punctuation chords: closed on `f144-macchords` (needs the
+  owner's retest on a real Mac). The owner confirmed on 1.8.0 that
+  Cmd+Alt+Shift+H worked and Cmd+Alt+Shift+] / [ / . did nothing: Gio named
+  keys by `charactersIgnoringModifiers`, which keeps Shift, so they arrived as
+  `}` `{` `>`. The patched Gio now names a punctuation key of a Command or Ctrl
+  shortcut by its hardware key code as the unshifted US character
+  (`third_party/gioui.org/app/shortcutkeys.go`, the table is in its comment;
+  `pagezero-macos-shortcutkeys.patch`). This also fixes Cmd+Shift+[ / ]
+  (Fold/Unfold) and Cmd+Shift+\ (Split Down). US and Polish Pro behave the
+  same; a layout with another ASCII character on such a key (German `+`)
+  keeps its old name. Stage 1 items left in `docs/emulator.md` (debugger on
   the built-in machine, autostart from a built disk image, symbolic keyboard
   mapping, NTSC, SID model choice); right-click menus on the Git branches, tags
   and stash tabs.

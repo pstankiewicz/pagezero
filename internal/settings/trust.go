@@ -202,13 +202,13 @@ func editTrust(file string, f func([]string) ([]string, error)) error {
 	return editSettingsText(file, func(text string) (string, error) {
 		cur, _, err := Parse([]byte(text))
 		if err != nil {
-			return "", err // never overwrite a file that cannot be read
+			return "", newEditError(EditBroken, "", err) // never overwrite a file that cannot be read
 		}
 		list, err := f(append([]string(nil), cur.Trust.Folders...))
 		if err != nil {
 			return "", err
 		}
-		return setTableKey(text, "trust", "folders", tomlStringArray(list)), nil
+		return setTableKey(text, "trust", "folders", tomlStringArray(list))
 	})
 }
 

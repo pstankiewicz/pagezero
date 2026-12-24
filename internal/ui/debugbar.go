@@ -117,7 +117,7 @@ func (s *state) debugBarItems() []dbgItem {
 	if d != nil && !d.CanRewind() {
 		// Not hidden: the user learns why there is no way back.
 		out = append(out, dbgItem{id: "stepBack", icon: iconStepBack, cmd: ide.CmdStepBack, label: s.tr.T("dbgbar_step_back"),
-			sep: true, why: s.tr.T("status_rewind_off"), act: do(ide.CmdStepBack)})
+			sep: true, why: s.rewindOffText(d), act: do(ide.CmdStepBack)})
 	}
 	if d != nil && d.DriveDebug() {
 		cur := d.TargetUnit()

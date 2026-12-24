@@ -92,6 +92,10 @@ func (s *state) debugOrContinue() {
 		}
 		return
 	}
+	if s.userSettings().Emulator.RunBuiltin() && s.wsLoaded && s.ws.Project != nil && s.machineProfile().IsC64() {
+		s.emuDebugBuiltin(true) // Debug follows the run target; VICE takes the rest
+		return
+	}
 	s.startJob(jobDebug)
 }
 
@@ -150,11 +154,13 @@ func (s *state) toggleBreakpoint(od *openDoc, line int) {
 	s.ctl.ToggleBreakpoint(rel, line)
 }
 
-// shiftBreakpoints moves the breakpoints of a document with its text.
-func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
+// shiftBreakpoints moves the breakpoints of a document with its text and
+// returns those the edit dropped.
+func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) []ide.Breakpoint {
 	if rel := s.relPath(od); rel != "" && s.ctl.Breakpoints.Len() > 0 {
-		s.ctl.Breakpoints.Shift(rel, e)
+		return s.ctl.Breakpoints.ShiftDropped(rel, e)
 	}
+	return nil
 }
 
 // refreshMarks reads the breakpoints of the files being shown when they
@@ -272,6 +278,12 @@ func (s *state) pollDebug() {
 		}
 	}
 	d := s.dbg
+	if ds.Restarts != d.restarts {
+		// A restarted program is not the one the memory edits were made in:
+		// Undo would write the old run's bytes into it.
+		d.restarts = ds.Restarts
+		d.me.stale()
+	}
 	s.updateChangeWatch(ds)
 	if snap := d.take(); snap != nil {
 		d.busy = false

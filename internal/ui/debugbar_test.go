@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ide/idetest"
+	"pagezero/internal/vice/binmon"
 )
 
 // barItem finds a toolbar button by id.
@@ -292,5 +293,28 @@ func TestDebugBarHasBuildWhileDebugging(t *testing.T) {
 	it, ok := barItem(r.s, "build")
 	if !ok || !it.enabled || it.cmd != ide.CmdBuild {
 		t.Fatalf("Build in the debug bar: present %v, enabled %v", ok, it.enabled)
+	}
+}
+
+// With no drive 8 the target cycle goes on to drive 9 (R66A-R2); with neither
+// drive it says so and the target stays the computer.
+func TestTargetCycleReachesDrive9WithoutDrive8(t *testing.T) {
+	r := newDriveRig(t, "en")
+	r.startDebugging()
+	r.stopComputer(2)
+	r.drive.FailSpace = map[binmon.MemSpace]error{binmon.MemDrive8: debugger.ErrNoDrive}
+	r.s.switchDebugTarget()
+	r.waitFor("drive 9", func() bool { return r.drive.Count("SetTarget 2") == 1 && r.s.ctl.Debug().TargetUnit() == 9 })
+	if r.drive.Count("SetTarget 1") != 1 {
+		t.Fatalf("calls %v", r.drive.Calls())
+	}
+	// No drive 9 either: the status names drive 8 and the target stays.
+	r.drive.FailSpace[binmon.MemDrive9] = debugger.ErrNoDrive
+	r.s.switchDebugTarget() // from 9 the cycle goes to the computer
+	r.waitFor("computer", func() bool { return r.s.ctl.Debug().TargetUnit() == 0 })
+	r.s.switchDebugTarget()
+	r.waitFor("no drive", func() bool { return strings.Contains(r.s.status, "8") && r.drive.Count("SetTarget 2") == 2 })
+	if r.s.ctl.Debug().TargetUnit() != 0 {
+		t.Fatalf("target %d", r.s.ctl.Debug().TargetUnit())
 	}
 }

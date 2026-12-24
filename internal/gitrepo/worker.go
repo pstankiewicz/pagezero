@@ -42,9 +42,12 @@ type Worker struct {
 	mu      sync.Mutex
 	queue   []*Job
 	running *Job
-	cancel  context.CancelFunc
-	done    []Finished
-	closed  bool
+	// head is true while queue[0] is the job that runs: a keyed job never
+	// replaces it (it would be dropped when the running job ends).
+	head   bool
+	cancel context.CancelFunc
+	done   []Finished
+	closed bool
 }
 
 // NewWorker returns a Worker. wake is called from the worker's goroutine
@@ -59,8 +62,12 @@ func (w *Worker) Submit(j *Job) {
 		return
 	}
 	if j.Key != "" {
-		for i, q := range w.queue {
-			if q.Key == j.Key {
+		from := 0
+		if w.head {
+			from = 1
+		}
+		for i := from; i < len(w.queue); i++ {
+			if w.queue[i].Key == j.Key {
 				w.queue[i] = j
 				w.mu.Unlock()
 				return
@@ -145,12 +152,13 @@ func (w *Worker) work() {
 	for {
 		w.mu.Lock()
 		if len(w.queue) == 0 || w.closed {
-			w.queue, w.running, w.cancel = nil, nil, nil
+			w.queue, w.running, w.cancel, w.head = nil, nil, nil, false
 			w.mu.Unlock()
 			return
 		}
 		j := w.queue[0]
 		w.running = j
+		w.head = true
 		ctx, cancel := context.WithCancel(context.Background())
 		w.cancel = cancel
 		w.mu.Unlock()
@@ -180,6 +188,7 @@ func (w *Worker) work() {
 		if len(w.queue) > 0 {
 			w.queue = w.queue[1:]
 		}
+		w.head = false
 		w.cancel = nil
 		w.done = append(w.done, Finished{Job: j, Val: v, Err: err})
 		w.mu.Unlock()

@@ -91,7 +91,7 @@ func SetHardwareString(path, key, value string) error {
 		return err
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "hardware", key, tomlString(value)), nil
+		return setTableKey(text, "hardware", key, tomlString(value))
 	})
 }
 
@@ -101,7 +101,7 @@ func SetHardwareDrive(path string, n int) error {
 		return fmt.Errorf("settings: hardware.drive %d must be between 8 and 11", n)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "hardware", "drive", fmt.Sprint(n)), nil
+		return setTableKey(text, "hardware", "drive", fmt.Sprint(n))
 	})
 }
 
@@ -114,7 +114,7 @@ func SetUltimateHost(path, host string) error {
 		return err
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "ultimate", "host", tomlString(host)), nil
+		return setTableKey(text, "ultimate", "host", tomlString(host))
 	})
 }
 
@@ -124,6 +124,6 @@ func SetUltimateTimeout(path string, seconds int) error {
 		return err
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "ultimate", "timeout_seconds", fmt.Sprint(seconds)), nil
+		return setTableKey(text, "ultimate", "timeout_seconds", fmt.Sprint(seconds))
 	})
 }

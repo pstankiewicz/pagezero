@@ -22,6 +22,11 @@ type change struct {
 	at       int
 	removed  []byte
 	inserted []byte
+	move     lineMove // the change moved lines (MoveLines)
+	// undone are the stashes of the markers the change took away (see
+	// Stash): Undo restores them. redone are those its undo took away: Redo
+	// restores them.
+	undone, redone []Stash
 }
 
 // Sel is a selection: the caret is at Head, the other end at Anchor.
@@ -56,6 +61,10 @@ const maxMergedChanges = 1 << 14
 // CRLF in text become LF. It returns the offset just after the inserted
 // text.
 func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
+	return b.edit(start, end, text, kind, lineMove{})
+}
+
+func (b *Buffer) edit(start, end int, text []byte, kind Kind, mv lineMove) (int, error) {
 	if b.readOnly {
 		return 0, ErrReadOnly
 	}
@@ -70,26 +79,30 @@ func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
 	}
 	removed := b.Slice(start, end, nil)
 	ins := append([]byte(nil), text...)
-	b.replace(start, end, ins)
+	stashes := b.replace(start, end, ins, mv)
+	clear(b.redo) // let go of the text and the stashes they hold
 	b.redo = b.redo[:0]
-	b.undoBytes += len(removed) + len(ins)
+	b.undoBytes += len(removed) + len(ins) + stashBytes(stashes)
 	if b.clean > len(b.undo) {
 		b.clean = -1 // the saved state was in the redo history
 	}
 
+	c := change{at: start, removed: removed, inserted: ins, move: mv, undone: stashes}
 	now := b.now()
 	if b.batch > 0 && b.batchOpen {
 		g := &b.undo[len(b.undo)-1]
-		g.changes = append(g.changes, change{start, removed, ins})
+		g.changes = append(g.changes, c)
 		b.undoBytes += changeOverhead
 		g.last = now
 		return start + len(ins), nil
 	}
-	if b.merge(start, end, removed, ins, kind, now) {
+	// An edit that took markers away is a step of its own: the stash holds
+	// lines of the text right before it.
+	if len(stashes) == 0 && b.merge(start, end, removed, ins, kind, now) {
 		b.trimHistory()
 		return start + len(ins), nil
 	}
-	b.undo = append(b.undo, group{changes: []change{{start, removed, ins}}, kind: kind, last: now})
+	b.undo = append(b.undo, group{changes: []change{c}, kind: kind, last: now})
 	b.undoBytes += changeOverhead + groupOverhead
 	if b.batch > 0 {
 		b.batchOpen = true
@@ -224,8 +237,10 @@ func (b *Buffer) Undo() (int, bool) {
 	b.undoBytes -= g.bytes()
 	caret := 0
 	for i := len(g.changes) - 1; i >= 0; i-- {
-		c := g.changes[i]
-		b.replace(c.at, c.at+len(c.inserted), c.removed)
+		c := &g.changes[i]
+		c.redone = b.replace(c.at, c.at+len(c.inserted), c.removed, c.move.reverse())
+		restoreAll(c.undone)
+		c.undone = nil // Redo makes them again
 		caret = c.at + len(c.removed)
 	}
 	b.redo = append(b.redo, g)
@@ -245,8 +260,11 @@ func (b *Buffer) Redo() (int, bool) {
 	b.redo = b.redo[:len(b.redo)-1]
 	b.restored = g.after
 	caret := 0
-	for _, c := range g.changes {
-		b.replace(c.at, c.at+len(c.removed), c.inserted)
+	for i := range g.changes {
+		c := &g.changes[i]
+		c.undone = b.replace(c.at, c.at+len(c.removed), c.inserted, c.move)
+		restoreAll(c.redone)
+		c.redone = nil
 		caret = c.at + len(c.inserted)
 	}
 	g.kind = Other // a redone step never merges with new typing
@@ -331,7 +349,7 @@ func (b *Buffer) ClearHistory() {
 func (g group) bytes() int {
 	n := groupOverhead
 	for _, c := range g.changes {
-		n += changeOverhead + len(c.removed) + len(c.inserted)
+		n += changeOverhead + len(c.removed) + len(c.inserted) + stashBytes(c.undone)
 	}
 	return n
 }

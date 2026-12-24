@@ -16,19 +16,30 @@ func (s *state) gitHistoryOf() {
 		s.gitNote(s.tr.T("git_not_ready"), true)
 		return
 	}
-	b := gp.branches[gp.bsel]
-	ref := b.Name
-	if b.Current {
-		ref = ""
-	}
-	s.gitSetHistoryRef(ref)
+	s.gitHistoryOfBranch(gp.branches[gp.bsel])
 }
 
-// gitSetHistoryRef points the History tab at a branch ("" for the current).
-func (s *state) gitSetHistoryRef(ref string) {
+// gitHistoryOfBranch shows the history of the branch b.
+func (s *state) gitHistoryOfBranch(b gitrepo.Branch) {
+	ref, kind := b.Name, gitrepo.StartBranch
+	if b.Remote {
+		kind = gitrepo.StartRemote
+	}
+	if b.Current {
+		ref, kind = "", gitrepo.StartBranch
+	}
+	s.gitSetHistoryRef(kind, ref)
+}
+
+// gitHistoryCurrent points the History tab back at the current branch.
+func (s *state) gitHistoryCurrent() { s.gitSetHistoryRef(gitrepo.StartBranch, "") }
+
+// gitSetHistoryRef points the History tab at a branch ("" for the current),
+// local or remote-tracking by kind.
+func (s *state) gitSetHistoryRef(kind gitrepo.StartKind, ref string) {
 	gp := &s.gp
-	if gp.histRef != ref {
-		gp.histRef = ref
+	if gp.histRef != ref || gp.histKind != kind {
+		gp.histRef, gp.histKind = ref, kind
 		gp.commits, gp.moreCommits, gp.csel, gp.ctop = nil, false, 0, 0
 	}
 	s.showGitTab(gitTabHistory)
@@ -72,7 +83,7 @@ func (s *state) gitPickSelected(revert bool) {
 					return noValue(c.Revert(ctx, hash))
 				}
 				return noValue(c.CherryPick(ctx, hash))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}, def: true},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
@@ -97,7 +108,7 @@ func (s *state) gitSubmoduleAdd() {
 				modalBtn{label: s.tr.T("git_mod_add_yes"), act: func() {
 					s.gitJob("submodule", s.tr.TF("git_ok_mod_add", args), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 						return noValue(c.SubmoduleAdd(ctx, url, path))
-					}, func(any) { s.gitReloadOpen("") })
+					}, nil)
 				}, def: true},
 				modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 		})
@@ -118,7 +129,7 @@ func (s *state) gitSubmoduleRemove() {
 		modalBtn{label: s.tr.T("git_mod_remove_yes"), danger: true, act: func() {
 			s.gitJob("submodule", s.tr.TF("git_ok_mod_remove", args), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.SubmoduleRemove(ctx, path))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }

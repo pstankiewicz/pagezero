@@ -219,22 +219,22 @@ func writerProblems(counts map[string]int, allow map[string]writerAllow) []strin
 // entries fail too.
 func TestNoUnguardedWriters(t *testing.T) {
 	allow := map[string]writerAllow{
-		"bench.go:finish":                     {1, "benchmark report, not a project file"},
-		"benchlayout.go:BenchLayout":          {1, "benchmark report, not a project file"},
-		"bench_pprof.go:writeHeapFile":        {1, "profile output of the benchmark"},
-		"smokereport.go:write":                {2, "smoke test report, not a project file"},
-		"disk_new.go:writeExcl":               {1, "creates a new disk image (O_EXCL, cannot be open)"},
-		"disk_run.go:diskRunEntry":            {1, "temporary copy of a disk image for a run"},
-		"disktab.go:writeNew":                 {1, "new disk image, O_EXCL"},
-		"disktab.go:save":                     {1, "disk image tabs: binSaveAsks and binWrite guard it, WriteFileAtomic follows links"},
-		"gametests.go:writeRecordedTest":      {1, "new test file, O_EXCL"},
-		"gitpanel.go:gitInit":                 {1, "new file, O_EXCL"},
-		"music.go:copyTune":                   {1, "copy to a new file, O_EXCL"},
-		"prginspect.go:createNew":             {1, "new file, O_EXCL"},
-		"tutorial.go:beginTutorial":           {1, "new tutorial file, O_EXCL"},
-		"settings_dialog.go:settingsOpenFile": {1, "settings.toml in the config folder, created empty when missing"},
-		"shell.go:openKeymapFile":             {1, "keymap template in the config folder, created when missing"},
-		"coverage.go:writeCoverageFile":       {1, "called through guardedWrite in coverageDone"},
+		"bench.go:finish":                       {1, "benchmark report, not a project file"},
+		"benchlayout.go:BenchLayout":            {1, "benchmark report, not a project file"},
+		"bench_pprof.go:writeHeapFile":          {1, "profile output of the benchmark"},
+		"smokereport.go:write":                  {2, "smoke test report, not a project file"},
+		"disk_new.go:writeExcl":                 {1, "creates a new disk image (O_EXCL, cannot be open)"},
+		"disk_run.go:diskRunEntry":              {1, "temporary copy of a disk image for a run"},
+		"disktab.go:writeNew":                   {1, "new disk image, O_EXCL"},
+		"disktab.go:save":                       {1, "disk image tabs: binSaveAsks and binWrite guard it, WriteFileAtomic follows links"},
+		"gametests.go:writeRecordedTest":        {1, "new test file, O_EXCL"},
+		"gitpanel.go:gitInit":                   {1, "new file, O_EXCL"},
+		"music.go:copyTune":                     {1, "copy to a new file, O_EXCL"},
+		"prginspect.go:createNew":               {1, "new file, O_EXCL"},
+		"tutorial.go:beginTutorial":             {1, "new tutorial file, O_EXCL"},
+		"settings_dialog.go:ensureSettingsFile": {1, "settings.toml in the config folder, created empty with O_EXCL when missing (never a project file, never overwrites)"},
+		"shell.go:sessionUnreadable":            {1, "renames a damaged session.json to session-damaged.json inside the config folder (not a project file)"},
+		"shell.go:openKeymapFile":               {1, "keymap template in the config folder, created when missing"},
 	}
 	ents, err := os.ReadDir(".")
 	must(t, err)

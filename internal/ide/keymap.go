@@ -100,7 +100,7 @@ func linuxWMKeys(name string) []Binding {
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
 func vscodeBindings(mac bool) []Binding {
-	return append(append(vscodeBase(mac), settingsKey(mac)...), tabOrderKeys(mac)...)
+	return append(append(append(vscodeBase(mac), settingsKey(mac)...), tabOrderKeys(mac)...), lineKeys(mac)...)
 }
 
 // tabOrderKeys are the keys of Next Tab and Previous Tab, which walk the tabs
@@ -403,6 +403,32 @@ func caretMods(mac bool) key.Modifiers {
 	return alt
 }
 
+// lineKeys are the keys of Move Line Up and Down and of Duplicate Line Down
+// and Up, the same in both presets. A Mac has Option+Up and Down to move and
+// Option+Shift+Up and Down to duplicate (the column selection there is
+// Cmd+Alt+Shift+arrows). Windows and Linux move with Ctrl+Shift+Up and Down; Ctrl+D is
+// Add Next Occurrence in the editor and Ctrl+Alt is AltGr, so duplicating
+// takes Ctrl+Shift+D (down) and Ctrl+Shift+K (up): Alt+Shift+Up and Down are
+// the column selection, and Ctrl+Shift+U is the Unicode input of IBus and
+// GTK. The move keys and the Mac duplicate keys are the editor's own (local),
+// so text fields keep Option+Up and Ctrl+Shift+Up.
+func lineKeys(mac bool) []Binding {
+	if mac {
+		return []Binding{
+			{CmdEditMoveLineUp, key.NameUpArrow, alt, true},
+			{CmdEditMoveLineDown, key.NameDownArrow, alt, true},
+			{CmdEditDuplicateLineDown, key.NameDownArrow, alt | shift, true},
+			{CmdEditDuplicateLineUp, key.NameUpArrow, alt | shift, true},
+		}
+	}
+	return []Binding{
+		{CmdEditMoveLineUp, key.NameUpArrow, ctrl | shift, true},
+		{CmdEditMoveLineDown, key.NameDownArrow, ctrl | shift, true},
+		{CmdEditDuplicateLineDown, "D", ctrl | shift, false},
+		{CmdEditDuplicateLineUp, "K", ctrl | shift, false},
+	}
+}
+
 // gitMods are the modifiers of the Git commit, stage-all and push keys:
 // Cmd+Alt on a Mac, Alt+Shift elsewhere. Ctrl+Shift+letter is taken by the
 // Vim option, the desktops and the older graphics keys.
@@ -473,7 +499,7 @@ func wrapMods(mac bool) key.Modifiers {
 // macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
 // (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
 func jetbrainsBindings(mac bool) []Binding {
-	return append(append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...), tabOrderKeys(mac)...)
+	return append(append(append(append(jetbrainsBase(mac), dockKeys(mac)...), settingsKey(mac)...), tabOrderKeys(mac)...), lineKeys(mac)...)
 }
 
 func jetbrainsBase(mac bool) []Binding {
@@ -1050,8 +1076,8 @@ preset = "vscode"
 # Commands (all of them; the command palette shows their names):
 # build, rebuild, rebuildAll, run, prg.exportListing, build.comparePackers,
 # prg.exportSource, stop, run.ultimate, ultimate.test, ultimate.check,
-# run.builtin, emu.toggle, emu.pause, emu.reset, emu.warp, emu.joyPort,
-# emu.mountDisk, emu.mountFolder,
+# run.builtin, debug.builtin, emu.toggle, emu.pause, emu.reset, emu.warp,
+# emu.joyPort, emu.mountDisk, emu.mountFolder,
 # problems.toggle, hardware.teensyrom, hardware.sdcard, hardware.disk1541,
 # hardware.teensyromTest, hardware.driveTest, problems.testsOnly, lsp.restart,
 # preview.toggle, preview.optimize, problems.next, memmap.toggle, sid.toggle,
@@ -1085,6 +1111,8 @@ preset = "vscode"
 # file.exit, edit.undo, edit.redo, edit.cut, edit.copy, edit.paste,
 # edit.selectAll, edit.addNextOccurrence, edit.selectAllOccurrences,
 # edit.addCaretAbove, edit.addCaretBelow, edit.collapseCarets,
+# edit.moveLineUp, edit.moveLineDown, edit.duplicateLineUp,
+# edit.duplicateLineDown,
 # edit.insertSnippet, edit.openSnippets, edit.toggleBookmark,
 # edit.nameBookmark, edit.clearBookmarks, view.bookmarks, go.nextBookmark,
 # go.prevBookmark, edit.find, edit.replace, edit.findNext, edit.findPrev,

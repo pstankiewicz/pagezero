@@ -67,7 +67,9 @@ type Chip interface {
 	// SetModel switches between 6581 and 8580 and keeps the register state.
 	SetModel(Model) error
 	// SetSampling sets the CPU clock in Hz, the method and the output rate
-	// in Hz. It must be called before the first Clock.
+	// in Hz. It must be called before the first Clock; it may be called
+	// again later (the built-in emulator does when a reset switches its
+	// machine between PAL and NTSC).
 	SetSampling(clockHz float64, method Resample, rateHz float64) error
 	// Reset resets the chip (the voice mutes stay) and runs it chipSettle
 	// cycles with the output dropped, so that it is as on a C64 that has been

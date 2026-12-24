@@ -182,6 +182,11 @@ func TestGitPanelNarrowNoOverlapNoCut(t *testing.T) {
 							if a.r.Min.X < 0 || a.r.Max.X > width {
 								t.Errorf("%s: %s %v leaves the window", what, a.kind, a.r)
 							}
+							// A button (the footer ones too) ends inside the panel,
+							// with its margin: it is not cut at the right edge.
+							if a.kind == "button" && a.r.Max.X > width-8 {
+								t.Errorf("%s: button %v is cut at the right edge of the panel", what, a.r)
+							}
 							for _, b := range got[i+1:] {
 								// Texts sit inside their tab; the texts of a row
 								// meet only their own columns.

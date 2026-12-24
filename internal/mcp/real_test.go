@@ -1,0 +1,133 @@
+package mcp
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"pagezero/internal/cli"
+	"pagezero/internal/ide"
+	"pagezero/internal/settings"
+	"pagezero/internal/vice"
+)
+
+// realRig is a server with the IDE's real controller and VICE from PATH.
+// Sound is the dummy device, as in every test that starts VICE.
+//
+//	PAGEZERO_VICE_TESTS=1 go test ./internal/mcp/ -run Real -v
+func realRig(t *testing.T, files map[string]string) *rig {
+	t.Helper()
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run tests against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	exe, _ = filepath.Abs(exe)
+	root := mkProject(t, files)
+	set := settings.Default()
+	set.Trust.Folders = []string{root}
+	set.Vice = map[string]string{"c64": exe}
+	load := func() (settings.Settings, error) { return set, nil }
+	env := cli.Env{
+		LoadSettings: load,
+		NewController: func(wake func()) *ide.Controller {
+			deps := ide.DefaultDeps()
+			deps.LoadSettings = load
+			deps.Launch = func(ctx context.Context, cfg vice.Config, prog vice.Program) (ide.Session, error) {
+				cfg.SoundDevice = "dummy"
+				cfg.StartTimeout = 60 * time.Second
+				cfg.StopTimeout = 10 * time.Second
+				return vice.Launch(ctx, cfg, prog)
+			}
+			return ide.NewController(deps, wake)
+		},
+	}
+	r := &rig{t: t, root: root}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	r.in, r.out = inW, bufio.NewReader(outR)
+	r.srv = NewServer(Config{Dir: root, Version: "test", Env: env}, outW)
+	r.done = make(chan error, 1)
+	go func() {
+		err := r.srv.Serve(context.Background(), inR)
+		outW.Close()
+		r.done <- err
+	}()
+	t.Cleanup(func() {
+		inW.Close()
+		select {
+		case <-r.done:
+		case <-time.After(30 * time.Second):
+			t.Error("the server did not end")
+		}
+	})
+	r.init()
+	return r
+}
+
+const realToml = "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/a.bas\"]\n" +
+	"[[targets]]\nname = \"game\"\nsources = [\"src/game.asm\"]\n"
+
+const realGame = `* = $0801
+!byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00
+        lda #1
+        sta $0400
+loop    jmp loop
+`
+
+func TestRealBasicReadyScreenAndType(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 print \"hello\"\n20 input a$\n30 print \"got \";a$\n40 end\n",
+		"src/game.asm":  realGame,
+		"tests/one.gametest.toml": "[[assert]]\nframe = 5\nmem = \"$0400\"\neq = \"$01\"\n" +
+			"[[assert]]\nframe = 6\nmem = \"$0400\"\neq = \"$02\"\n",
+	})
+	if run := r.ok("run", map[string]any{"stop_at_ready": true}); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "hello", "timeout_seconds": 60}); got["found"] != true {
+		t.Fatalf("hello %v", got)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "? ", "timeout_seconds": 30}); got["found"] != true {
+		t.Fatalf("prompt %v", got)
+	}
+	if got := r.ok("type", map[string]any{"text": "abc\n"}); got["typed"].(float64) != 4 {
+		t.Fatalf("type %v", got)
+	}
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 30})
+	if ws["reason"] != "BASIC ready" || ws["ended"] != "END" || ws["basic_line"].(float64) != 40 || ws["ready"] != true {
+		t.Fatalf("wait_stop %v", ws)
+	}
+	sc := r.ok("screen", map[string]any{"png": "build/shot.png"})
+	text := ""
+	for _, l := range sc["lines"].([]any) {
+		text += l.(string) + "\n"
+	}
+	if !strings.Contains(text, "GOT ABC") || !strings.Contains(text, "READY.") || sc["address"] != "$0400" {
+		t.Fatalf("screen\n%s%v", text, sc)
+	}
+	if st, err := os.Stat(filepath.Join(r.root, "build", "shot.png")); err != nil || st.Size() < 100 {
+		t.Fatalf("png %v", err)
+	}
+	if s := r.ok("stop", nil); s["stopped"] != true {
+		t.Fatalf("stop %v", s)
+	}
+	gt := r.ok("game_test", map[string]any{"target": "game"})
+	rows := gt["tests"].([]any)
+	if gt["failed"].(float64) != 1 || len(rows) != 1 {
+		t.Fatalf("game_test %v", gt)
+	}
+	f := rows[0].(map[string]any)["failures"].([]any)
+	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 6 {
+		t.Fatalf("failures %v", rows[0])
+	}
+}

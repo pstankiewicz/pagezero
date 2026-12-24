@@ -182,6 +182,15 @@ func (s *state) mnemonicHover(od *openDoc, ed *view.Editor, off int) bool {
 			end = j
 		}
 		md = md[:i+1+end]
+		bytes := 0
+		if s.infoColumns(od) {
+			if c := s.infoFor(od)(line); c.OK {
+				bytes = c.Bytes
+			}
+		}
+		if o := s.mnemonicOpcode(cpu, w, string(text), b, bytes); o != nil {
+			md = markOpcodeRow(md, o)
+		}
 	}
 	lines := langedit.Hover{Markdown: md}.Lines()
 	out := make([]view.HoverLine, len(lines))

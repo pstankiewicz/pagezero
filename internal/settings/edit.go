@@ -27,7 +27,7 @@ func SetUILanguage(path, tag string) error {
 		return err
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "ui", "language", tomlString(tag)), nil
+		return setTableKey(text, "ui", "language", tomlString(tag))
 	})
 }
 
@@ -38,7 +38,7 @@ func SetUITheme(path, id string) error {
 		return err
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "ui", "theme", tomlString(id)), nil
+		return setTableKey(text, "ui", "theme", tomlString(id))
 	})
 }
 
@@ -52,7 +52,7 @@ func SetUIReduceMotion(path, mode string) error {
 		return fmt.Errorf("settings: ui.reduce_motion %q is not system, on or off", mode)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "ui", "reduce_motion", tomlString(mode)), nil
+		return setTableKey(text, "ui", "reduce_motion", tomlString(mode))
 	})
 }
 
@@ -65,7 +65,7 @@ func SetEditorWordWrap(path, mode string) error {
 		return fmt.Errorf("settings: editor.word_wrap %q is not text, on or off", mode)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "editor", "word_wrap", tomlString(mode)), nil
+		return setTableKey(text, "editor", "word_wrap", tomlString(mode))
 	})
 }
 
@@ -120,7 +120,7 @@ func SetEditorVim(path string, on bool) error {
 // line.
 func SetGuideEnabled(path string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "guide", "enabled", fmt.Sprint(on)), nil
+		return setTableKey(text, "guide", "enabled", fmt.Sprint(on))
 	})
 }
 
@@ -131,7 +131,7 @@ func SetSIDHVSCPath(path, value string) error {
 		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
 	}
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "sid", "hvsc_path", tomlString(value)), nil
+		return setTableKey(text, "sid", "hvsc_path", tomlString(value))
 	})
 }
 
@@ -157,13 +157,14 @@ func tomlString(v string) string {
 
 func setEditorBool(path, key string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
-		return setTableKey(text, "editor", key, fmt.Sprint(on)), nil
+		return setTableKey(text, "editor", key, fmt.Sprint(on))
 	})
 }
 
 // editSettingsText reads the settings file at path (empty when there is
-// none), lets f change its text and writes the result atomically. Nothing is
-// written when f fails.
+// none), lets f change its text and writes the result atomically (a temporary
+// file renamed over it). Nothing is written when f fails or when the result
+// would not load (an *EditError).
 func editSettingsText(path string, f func(text string) (string, error)) error {
 	observeWrite(path)
 	var data []byte
@@ -182,9 +183,18 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 			return fmt.Errorf("settings: %s is larger than %d bytes", path, MaxFileSize)
 		}
 	}
+	_, _, inErr := Parse(data)
 	out, err := f(string(data))
 	if err != nil {
 		return err
+	}
+	// The general guard (R65E-B1): never write a file that Load refuses. A
+	// file that does not load now is written only when the edit repairs it.
+	if _, _, outErr := Parse([]byte(out)); outErr != nil {
+		if inErr != nil {
+			return newEditError(EditBroken, "", inErr)
+		}
+		return newEditError(EditWouldBreak, "", outErr)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("settings: %w", err)
@@ -209,44 +219,6 @@ func editSettingsText(path string, f func(text string) (string, error)) error {
 	}
 	notifyWritten(path, out)
 	return nil
-}
-
-// setTableKey sets "key = value" in [table] of TOML text: it replaces the
-// line of the key if the table has one (and the lines its array or string
-// value goes on over), else adds the line at the end of the table, else adds
-// the table. One pass over the lines, no pattern matching.
-func setTableKey(text, table, key, value string) string {
-	lines := strings.Split(text, "\n")
-	in := false
-	last := -1 // the last non-blank line of [table]
-	for i, l := range lines {
-		t := strings.TrimSpace(l)
-		switch {
-		case strings.HasPrefix(t, "["):
-			in = t == "["+table+"]" || strings.HasPrefix(t, "["+table+"]") && strings.HasPrefix(strings.TrimSpace(t[len(table)+2:]), "#")
-			if in {
-				last = i
-			}
-		case in && t != "":
-			name, _, ok := strings.Cut(t, "=")
-			if ok && strings.TrimSpace(name) == key {
-				end := valueEnd(lines, i)
-				lines[i] = key + " = " + value
-				lines = append(lines[:i+1], lines[end+1:]...)
-				return strings.Join(lines, "\n")
-			}
-			last = i
-		}
-	}
-	if last >= 0 {
-		lines = append(lines[:last+1], append([]string{key + " = " + value}, lines[last+1:]...)...)
-		return strings.Join(lines, "\n")
-	}
-	out := strings.TrimRight(text, "\n")
-	if out != "" {
-		out += "\n\n"
-	}
-	return out + "[" + table + "]\n" + key + " = " + value + "\n"
 }
 
 // valueEnd returns the index of the last line of the value that starts on

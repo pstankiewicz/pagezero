@@ -1,12 +1,14 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"pagezero/internal/i18n"
@@ -44,9 +46,11 @@ func TestHardwareMessagesBothLocales(t *testing.T) {
 		errs := []error{teensyrom.ErrMinimal, teensyrom.ErrBusy, teensyrom.ErrNoAnswer, teensyrom.ErrBootWait, teensyrom.ErrTooLarge, teensyrom.ErrBadPath,
 			&teensyrom.DeviceError{Text: "File already exists."}, sdcopy.ErrBadFolder, sdcopy.ErrNotDir, sdcopy.ErrNotFile, sdcopy.ErrKind, sdcopy.ErrTooLarge,
 			opencbm.ErrImage, &opencbm.ToolError{Err: opencbm.ErrNoDrive, Text: "cbm_driver_open() failed"}, &opencbm.ToolError{Err: opencbm.ErrFailed, Text: "[Fatal] x"},
-			fmt.Errorf("wrapped: %w", teensyrom.ErrBusy)}
+			fmt.Errorf("wrapped: %w", teensyrom.ErrBusy),
+			context.DeadlineExceeded, fmt.Errorf("%w: 0x1234", teensyrom.ErrProtocol), teensyrom.ErrNoStorage,
+			fmt.Errorf("teensyrom: /dev/x is not a serial port: %w: %w", teensyrom.ErrBadPort, syscall.ENOTTY)}
 		for _, e := range errs {
-			if got := s.hwErrText(e); got == "" || strings.HasPrefix(got, "hw_err_") || strings.Contains(got, "{{") || strings.HasPrefix(got, "teensyrom:") || strings.HasPrefix(got, "opencbm:") || strings.HasPrefix(got, "sdcopy:") {
+			if got := s.hwErrText(e); got == "" || strings.HasPrefix(got, "hw_err_") || strings.Contains(got, "{{") || strings.HasPrefix(got, "teensyrom:") || strings.HasPrefix(got, "opencbm:") || strings.HasPrefix(got, "sdcopy:") || strings.Contains(got, "deadline") || strings.Contains(got, "unexpected answer") || strings.Contains(got, "unknown storage") || strings.Contains(got, "ENOTTY") || strings.Contains(got, "inappropriate") {
 				t.Errorf("%s %v: %q", lang, e, got)
 			}
 		}

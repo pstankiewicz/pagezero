@@ -76,6 +76,61 @@ the loop returned for every Command key. It is delivered now. With
 written to stderr (modifiers, path and the characters only when Ctrl, Cmd or Alt is held or the key is not printable; plain typing logs `<char>`), at most 400 lines. The diff
 is `pagezero-macos-cmdkeys.patch` (apply after `pagezero-macos-keyrepeat.patch`).
 
+`app/os_macos.go` and the new `app/shortcutkeys.go` (with
+`app/shortcutkeys_test.go` and `app/shortcutkeys_macos_test.go`): `keyDown` and `keyUp` name a key by
+`charactersIgnoringModifiers`, which keeps Shift, so Cmd+Alt+Shift+] arrived
+as `}` and no shortcut with Shift on a punctuation key matched. In
+`gio_onKeys`, while Command or Ctrl is held, `shortcutKeyChars` names the
+punctuation keys by the event's `keyCode` (`kVK_ANSI_*`) as the unshifted US
+character (`= - ] [ ' ; \ , / .` and the grave accent); a printable ASCII character other than
+the key's two US characters (another layout's own key) is kept. A key up
+takes the same name when its key down did. Text input is not changed. The
+diff is `pagezero-macos-shortcutkeys.patch` (apply after
+`pagezero-macos-cmdkeys.patch`).
+
+`app/internal/xkb/xkb_unix.go` and the new `app/internal/xkb/shortcut.go` (with
+`shortcut_test.go`): `DispatchKey` named a key by `xkb_state_key_get_one_sym`,
+which returns the level the held Shift selects, so Ctrl+Shift+] arrived as
+`}` and Alt+Shift+1 as `!`; no shortcut with Shift on a digit or punctuation
+key matched on Linux. While Ctrl, Alt or Super is held, `shortcutSym` names
+such a key by the symbol of the key's level 1 (the unshifted one,
+`xkb_keymap_key_get_syms_by_level`) in the active layout. A level 1 symbol
+that is not printable ASCII punctuation or a digit (dead key, letter,
+non-Latin) leaves the name as it is, and a digit stays a digit on a layout
+with digits on the Shift level (AZERTY). Only a key on the Shift level
+(`xkb_state_key_get_level` is 1) is renamed; an AltGr symbol (level 2 and up,
+such as `\` on AltGr+8 of AZERTY, on the Nordic layouts, or `]` on AltGr+9 of
+German) keeps its name, so Ctrl+AltGr chords still work. Typed text and the compose path are
+not changed. The cgo part builds and the tests pass in the Linux arm64 release image;
+the mapping is pure Go and tested. The diff is `pagezero-linux-shortcutkeys.patch`
+(apply after `pagezero-macos-shortcutkeys.patch`).
+
+The new `app/placement.go`, `app/placement_macos.go`,
+`app/placement_windows.go`, `app/placement_x11.go` and
+`app/internal/windows/monitors.go` (test in `app/placement_test.go`), with
+small hooks in `app/os.go`, `app/os_macos.go`, `app/os_windows.go` and
+`app/os_x11.go`: the window's position can be read and set. `Placement` is
+the outer frame of the window and the work area of its screen
+(`Window.Placement`, run on the window's thread); `WorkAreas` lists the work
+areas of the screens before the window exists; the `Position` option (kept
+in the unexported `Config.position`) puts the frame's top-left corner there
+when the window is created. The coordinates are each platform's own, y down:
+points from the top-left of the first screen on macOS (`NSWindow frame`,
+`NSScreen visibleFrame`, flipped; `setFrameTopLeftPoint:` before `Configure`,
+so a zoomed or full screen window opens on that screen, and again after it
+for a windowed one), physical pixels on Windows (`GetWindowRect`,
+`MonitorFromRect`/`GetMonitorInfo`, `EnumDisplayMonitors` on a per-monitor
+DPI aware thread; `SetWindowPos` of the hidden window before `Configure`,
+with the size in the pixels of the monitor there, so a maximised window goes
+back to it) and root window pixels on X11 (`XTranslateCoordinates` plus
+`_NET_FRAME_EXTENTS`; the work area is `_NET_WORKAREA` or the root window,
+since Xinerama and XRandR are not linked; `XCreateWindow` at the position
+with `USPosition|PPosition` size hints, kept by the later `Configure`
+hints). `x11Init` holds the `XInitThreads` call both paths need. Wayland,
+mobile and browsers have no placement: `WorkAreas` is nil (on Linux also
+when `WAYLAND_DISPLAY` is set, as the Wayland driver comes first) and
+`Position` is ignored. The diff is `pagezero-window-position.patch`.
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -140,6 +195,11 @@ run of 21. Found with a heap dump (`debug.WriteHeapDump`): the only path to
 the closed editor went from the window's `input.Router` through the backing
 array of `key.filter`, and after clearing that, through `dirOrder`.
 
+The window position change: the owner wants the IDE window back where it
+was closed (2026-12-24), and Gio 0.10.3 has no API for a window's position
+or the screens. Wayland cannot have it: only the compositor places
+toplevels, so there PageZero keeps the size and the mode only.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
@@ -152,8 +212,11 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-macos-fullscreen.patch`,
    `patch -p1 < pagezero-editor-label.patch`,
    `patch -p1 < pagezero-macos-cmdkeys.patch`,
-   `patch -p1 < pagezero-router-stale-tags.patch` and
-   `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
+   `patch -p1 < pagezero-macos-shortcutkeys.patch`,
+   `patch -p1 < pagezero-linux-shortcutkeys.patch`,
+   `patch -p1 < pagezero-router-stale-tags.patch`,
+   `patch -p1 < pagezero-router-focus-tag.patch` and
+   `patch -p1 < pagezero-window-position.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with
    `diff -ru` against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run

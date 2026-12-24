@@ -2,6 +2,7 @@ package ui
 
 import (
 	"gioui.org/io/event"
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 
@@ -58,8 +59,44 @@ func (s *state) focusedKeyOwner(gtx layout.Context) keyOwner {
 	case src.Focused(&s.bm):
 		own = &s.bm
 	}
+	if optionTypesOS && s.textFieldFocused(src) {
+		own = optionTextKeys{inner: own}
+	}
 	s.keyOwn = notEditorKeys{own: own, s: s}
 	return &s.keyOwn
+}
+
+// textFieldFocused reports whether a text field outside the code editors has
+// the keyboard: the find fields, the Git commit message, the palette, the
+// scratchpad, the name typed in the tree, the ask strip, the debug prompt and
+// address field, the flow filter and the preview's iteration count. The
+// fields of dialogs are not listed: no command runs from a window key while
+// a dialog is open.
+func (s *state) textFieldFocused(src input.Source) bool {
+	if src.Focused(&s.gp.msg) || src.Focused(&s.fb.find) || src.Focused(&s.fb.rep) || src.Focused(&s.fb.glob) ||
+		src.Focused(&s.pal.ed) || src.Focused(&s.pad.ed) || src.Focused(&s.flow.filter) || src.Focused(&s.prev.iter) {
+		return true
+	}
+	if e := s.exp.edit; e != nil && src.Focused(&e.ed) {
+		return true
+	}
+	if a := s.gfx.ask; a != nil && src.Focused(&a.ed) {
+		return true
+	}
+	return s.dbg != nil && (src.Focused(&s.dbg.addr.ed) || src.Focused(&s.dbg.prompt.ed))
+}
+
+// optionTextKeys is a text field on macOS: Option with a key types the
+// character the layout gives (Option+Shift+F is "Ï"), so the field owns every
+// Option chord without Cmd or Ctrl and no window command runs from it. The
+// field's own keys (inner) stay owned too.
+type optionTextKeys struct{ inner keyOwner }
+
+func (o optionTextKeys) ownsKey(name key.Name, mods key.Modifiers) bool {
+	if mods.Contain(key.ModAlt) && !mods.Contain(key.ModCommand) && !mods.Contain(key.ModCtrl) {
+		return true
+	}
+	return o.inner != nil && o.inner.ownsKey(name, mods)
 }
 
 // editorOnlyCmds act on the caret of a code editor; their keys are left to

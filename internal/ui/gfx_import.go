@@ -134,11 +134,12 @@ type importDlg struct {
 	gen    int
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	inbox   *importResult
-	loaded  *loadedImage
-	scanned []string
-	hits    map[string]*btnState
+	mu       sync.Mutex
+	inbox    *importResult
+	loaded   *loadedImage
+	scanned  []string
+	scanDone bool // the scan goroutine has ended (guarded by mu); scanned may be empty
+	hits     map[string]*btnState
 	// ring is the Tab ring over the buttons of the picture page (B28-P4).
 	ring     dlgRing
 	ringInit bool
@@ -213,14 +214,7 @@ func (s *state) startImport() {
 	case s.doc.Path != "":
 		root = filepath.Dir(s.doc.Path)
 	}
-	go func() {
-		defer func() { _ = recover() }()
-		files := scanPictures(root)
-		d.mu.Lock()
-		d.scanned = files
-		d.mu.Unlock()
-		s.wake()
-	}()
+	go d.scan(root, scanPictures, s.wake)
 	s.ask(s.tr.T("gfx_import_path"), "", nil, func(text string) { s.loadImage(text) })
 	if a := s.gfx.ask; a != nil && a.hasText {
 		// Down in the path field goes to the picture list (Tab stays with
@@ -231,6 +225,20 @@ func (s *state) startImport() {
 			}
 		}
 	}
+}
+
+// scan runs the picture scan (walk) and hands its result to the dialog. A
+// walk that panics ends as an empty result, so the dialog stops looking.
+func (d *importDlg) scan(root string, walk func(string) []string, wake func()) {
+	var files []string
+	defer func() {
+		_ = recover()
+		d.mu.Lock()
+		d.scanned, d.scanDone = files, true
+		d.mu.Unlock()
+		wake()
+	}()
+	files = walk(root)
 }
 
 // scanPictures lists the pictures below root (a few levels, bounded), as
@@ -313,10 +321,12 @@ func (s *state) importErrText(err error) string {
 // pollImport takes in what the goroutines of the dialog produced.
 func (s *state) pollImport(d *importDlg) {
 	d.mu.Lock()
-	li, res, scanned := d.loaded, d.inbox, d.scanned
-	d.loaded, d.inbox, d.scanned = nil, nil, nil
+	li, res, scanned, scanDone := d.loaded, d.inbox, d.scanned, d.scanDone
+	d.loaded, d.inbox, d.scanned, d.scanDone = nil, nil, nil, false
 	d.mu.Unlock()
-	if scanned != nil || d.scanning {
+	if scanDone {
+		// Only the end of the walk ends the "looking" state: an empty
+		// result is a result, not a walk in progress.
 		d.files, d.scanning = scanned, false
 	}
 	if li != nil && li.path == d.path {
@@ -1097,6 +1107,8 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), tok().Text, 13)
 	case d.loadErr != nil:
 		s.label(gtx, s.importErrText(d.loadErr), image.Pt(gtx.Dp(8), y), tok().Error, 13)
+	case d.scanning:
+		s.label(gtx, tr.T("gfx_import_scanning"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	default:
 		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	}

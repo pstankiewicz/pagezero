@@ -289,3 +289,51 @@ func TestDiskBarWrapsInsteadOfDropping(t *testing.T) {
 		}
 	}
 }
+
+// R65C-R3: the include action goes into the document it was made for, not
+// into whatever is shown when it is clicked; it is dropped when that document
+// is closed.
+func TestIncludeActionStaysWithItsDocument(t *testing.T) {
+	for _, closeIt := range []bool{false, true} {
+		h := musicRig(t, map[string]string{"lib/other.asm": "; other\n"})
+		s := h.s
+		s.newGfx("assets/title", s.gfxNewKinds()[len(s.gfxNewKinds())-1])
+		first := s.cur
+		s.disp.Do(ide.CmdGfxExportAsm)
+		s.gfx.ask.submit("assets/title.inc")
+		var ins func()
+		for _, tt := range s.toasts.list {
+			for _, ac := range tt.acts {
+				if ac.label == s.tr.T("gfx_act_include") {
+					ins = ac.act
+				}
+			}
+		}
+		if ins == nil || first == nil {
+			t.Fatalf("no include action: %v", toastLabels(s))
+		}
+		if !s.openPath(filepath.Join(s.ws.Project.Root, "lib", "other.asm")) {
+			t.Fatal("cannot open the other file")
+		}
+		other := s.cur
+		if other == first {
+			t.Fatal("the other file is not shown")
+		}
+		if closeIt {
+			g := s.fgroup()
+			for i, tb := range g.tabs {
+				if tb.od == first {
+					s.closeTab(g, i)
+				}
+			}
+		}
+		ins()
+		text := func(od *openDoc) string { return string(od.doc.Buf.Slice(0, od.doc.Buf.Len(), nil)) }
+		if strings.Contains(text(other), "include") {
+			t.Fatalf("closeIt=%v: the line went into the other file: %q", closeIt, text(other))
+		}
+		if !closeIt && !strings.Contains(text(first), `.include "../assets/title.inc"`) {
+			t.Fatalf("the line did not go into its own file: %q", text(first))
+		}
+	}
+}

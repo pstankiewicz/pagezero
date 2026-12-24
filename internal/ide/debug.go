@@ -112,9 +112,15 @@ type DebugStatus struct {
 	Stop   *debugger.Stop // the last stop; nil before the first
 	// Gen grows when what the panels show must be read again: at every stop
 	// and after the user changed a register or memory.
-	Gen   uint64
-	Basic bool   // a BASIC program: stepping goes by BASIC line
-	Err   string // the last problem a command ran into, raw (clipped), for a tooltip and MCP
+	Gen uint64
+	// Restarts counts the restarts of the program inside this session: what
+	// the user did to the old run (memory edits) does not carry over.
+	Restarts uint64
+	Basic    bool // a BASIC program: stepping goes by BASIC line
+	// Builtin: the session debugs the built-in emulator's machine, which
+	// lacks the VICE-only tools (rewind, snapshots, the profiler...).
+	Builtin bool
+	Err     string // the last problem a command ran into, raw (clipped), for a tooltip and MCP
 	// ErrKey is the id of the translated sentence for Err (debugErrKey);
 	// ErrCause is the error itself. Both are empty with Err.
 	ErrKey   string
@@ -164,6 +170,7 @@ type Debug struct {
 	state      debugger.State
 	stop       *debugger.Stop
 	gen        uint64
+	restarts   uint64 // the program was started again inside this session (restartDebug)
 	err        string
 	errKey     string
 	errCause   error
@@ -179,6 +186,7 @@ type Debug struct {
 	timing     machine.Timing
 	mach       machine.Profile // the project's machine: its I/O chips for the I/O panel
 	guest      bool            // a guest language: no drive debugging
+	builtin    bool            // the built-in emulator's machine, not VICE
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
@@ -215,6 +223,9 @@ func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic b
 	d := &Debug{sess: sess, bps: bps, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.Default().PAL, mach: machine.Default()}
 	d.infoP.Store(info)
 	d.stop = sess.LastStop()
+	if b, ok := sess.(builtinSession); ok {
+		d.builtin = b.Builtin()
+	}
 	return d
 }
 
@@ -230,7 +241,7 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Restarts: d.restarts, Basic: d.basic, Builtin: d.builtin, Err: d.err, ErrKey: d.errKey, ErrCause: d.errCause, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
 		RewindErr: d.rwErr,
@@ -268,6 +279,10 @@ func (d *Debug) LogsSince(n uint64) ([]string, uint64) {
 func (d *Debug) Info() *debuginfo.Info { return d.dinfo() }
 
 func (d *Debug) dinfo() *debuginfo.Info { return d.infoP.Load() }
+
+// Builtin reports whether the session debugs the built-in emulator's
+// machine (not VICE).
+func (d *Debug) Builtin() bool { return d.builtin }
 
 // Basic reports whether the program is a BASIC program.
 func (d *Debug) Basic() bool { return d.basic }

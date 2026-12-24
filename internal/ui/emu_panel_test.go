@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/key"
 
 	"pagezero/internal/c64emu"
+	"pagezero/internal/disk"
 	"pagezero/internal/emu"
 	"pagezero/internal/ide"
 	"pagezero/internal/vicerom"
@@ -80,7 +81,7 @@ func TestEmuKeyMapping(t *testing.T) {
 	if u.count != [8][8]int8{} {
 		t.Fatalf("keys left down: %v", u.count)
 	}
-	for _, n := range []key.Name{key.NameEscape, key.NameTab, key.NameCtrl, key.NameReturn, key.NameDeleteBackward, key.NameF8, "1", "-", "=", key.NameHome} {
+	for _, n := range []key.Name{key.NameEscape, key.NameTab, emuCommodore, key.NameReturn, key.NameDeleteBackward, key.NameF8, "1", "-", "=", key.NameHome} {
 		if _, ok := emuKeyMap[n]; !ok {
 			t.Errorf("%q is not mapped", n)
 		}
@@ -231,6 +232,82 @@ func TestEmuStartProgram(t *testing.T) {
 	}
 	if !u.visible || !strings.Contains(h.s.status, "main.prg") {
 		t.Fatalf("panel %v, status %q", u.visible, h.s.status)
+	}
+}
+
+// A built disk image is mounted and its first PRG starts (a real KERNAL is
+// needed to get to READY; skipped without VICE). An image with no PRG is
+// only mounted and says so.
+func TestEmuStartDiskImage(t *testing.T) {
+	if _, err := exec.LookPath("x64sc"); err != nil {
+		t.Skip("no VICE (x64sc) on the PATH")
+	}
+	h := newHarness(t, "", nil)
+	h.frame()
+	dir := t.TempDir()
+	// LDA #$2A, STA $0400, JMP * at $C000, behind another PRG that is second.
+	w, err := disk.New(disk.Options{Name: "T", ID: "01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add("MAIN", disk.PRG, []byte{0x00, 0xC0, 0xA9, 0x2A, 0x8D, 0x00, 0x04, 0x4C, 0x05, 0xC0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add("OTHER", disk.PRG, []byte{0x00, 0xC1, 0x60}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "game.d64")
+	if err := os.WriteFile(p, img, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(p)
+	t.Cleanup(h.s.emuShutdown)
+	u := &h.s.emu
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		h.frame()
+		if u.sess != nil {
+			got := make(chan uint16, 1)
+			u.sess.Do(func(m *c64emu.Machine) { got <- m.Registers().PC })
+			if pc := <-got; pc == 0xC005 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program did not start (note %q, status %q)", u.note, h.s.status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u.mountName != "game.d64" || !strings.Contains(h.s.status, "game.d64") {
+		t.Fatalf("mounted %q, status %q", u.mountName, h.s.status)
+	}
+}
+
+func TestEmuStartDiskImageWithoutProgram(t *testing.T) {
+	emuTestHooks(t, nil, &emuTestOut{})
+	h := newHarness(t, "", nil)
+	t.Cleanup(h.s.emuShutdown)
+	w, err := disk.New(disk.Options{Name: "T", ID: "01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "empty.d64")
+	if err := os.WriteFile(p, img, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.s.emuStartProgram(p)
+	want := h.s.tr.TF("emu_disk_built", map[string]any{"Name": "empty.d64"})
+	h.waitFor("the image mounted", func() bool { return h.s.status == want })
+	if h.s.emu.mountName != "empty.d64" {
+		t.Fatalf("mounted %q", h.s.emu.mountName)
 	}
 }
 
@@ -460,5 +537,168 @@ func TestEmuKeysHintInStatusLine(t *testing.T) {
 	u.visible = false
 	if got := h.s.emuKeysHint(""); got != "" {
 		t.Errorf("hint with the panel hidden: %q", got)
+	}
+}
+
+func TestEmuSymbolicKeys(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	u.symTest = true
+	ev := func(n key.Name, st key.State, m key.Modifiers) {
+		h.s.emuKey(key.Event{Name: n, State: st, Modifiers: m})
+	}
+	// Character keys and Shift are the typed text's, not the matrix's.
+	ev(key.NameShift, key.Press, key.ModShift)
+	ev("2", key.Press, key.ModShift)
+	ev("2", key.Release, key.ModShift)
+	ev("A", key.Press, 0)
+	ev("A", key.Release, 0)
+	ev(key.NameShift, key.Release, 0)
+	if u.count != [8][8]int8{} || len(u.held) != 0 {
+		t.Fatalf("symbolic text keys reached the matrix: %v", u.count)
+	}
+	// Return with Shift is SHIFT+RETURN; both go when it is released, even
+	// if Shift was let go first.
+	ev(key.NameReturn, key.Press, key.ModShift)
+	if u.count[0][1] != 1 || u.count[1][7] != 1 {
+		t.Fatalf("shift+return: %v", u.count)
+	}
+	ev(key.NameReturn, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// Special keys stay positional: Home, F1, Left (SHIFT+CRSR right).
+	ev(key.NameHome, key.Press, 0)
+	ev(key.NameF1, key.Press, 0)
+	ev(key.NameLeftArrow, key.Press, 0)
+	if u.count[6][3] != 1 || u.count[0][4] != 1 || u.count[0][2] != 1 || u.count[1][7] != 1 {
+		t.Fatalf("specials: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+	// C= with a key is positional: C=+1 swaps the colour.
+	cm := emuKeyMods &^ key.ModShift
+	ev(emuCommodore, key.Press, cm)
+	ev("1", key.Press, cm)
+	if u.count[7][0] != 1 || u.count[7][5] != 1 {
+		t.Fatalf("C=+1: %v", u.count)
+	}
+	h.s.emuText("1") // the text of that chord is not typed again (no session: nothing to check, but no panic)
+	ev("1", key.Release, cm)
+	ev(emuCommodore, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// Characters without a C64 key, and control characters, queue nothing and
+	// leave nothing down.
+	h.s.emuText("ąęłóżź€\\|~{}`\r\n\t\uF700")
+	if u.count != [8][8]int8{} {
+		t.Fatal(u.count)
+	}
+}
+
+func TestEmuPositionalKeepsTextKeys(t *testing.T) {
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	if h.s.emuSymbolic() {
+		t.Fatal("symbolic is the default")
+	}
+	h.s.emuKey(key.Event{Name: key.NameShift, State: key.Press})
+	h.s.emuKey(key.Event{Name: "2", State: key.Press, Modifiers: key.ModShift})
+	if u.count[1][7] != 1 || u.count[7][3] != 1 {
+		t.Fatalf("positional shift+2: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+}
+
+// useEmuOS builds the key mapping of another OS for a test.
+func useEmuOS(t *testing.T, goos string) {
+	t.Helper()
+	g, c, m, k := emuGOOS, emuCommodore, emuKeyMods, emuKeyMap
+	emuGOOS, emuCommodore, emuKeyMods, emuKeyMap = goos, emuCommodoreFor(goos), emuKeyModsFor(goos), buildEmuKeyMap(goos)
+	t.Cleanup(func() { emuGOOS, emuCommodore, emuKeyMods, emuKeyMap = g, c, m, k })
+}
+
+// TestEmuCommodorePerOS: C= is Ctrl on a Mac and Alt on Windows and Linux,
+// CTRL is Tab everywhere, and the host key that is not C= is not the C64's.
+func TestEmuCommodorePerOS(t *testing.T) {
+	for _, c := range []struct {
+		goos      string
+		cbm, free key.Name
+	}{
+		{"darwin", key.NameCtrl, key.NameAlt},
+		{"windows", key.NameAlt, key.NameCtrl},
+		{"linux", key.NameAlt, key.NameCtrl},
+	} {
+		useEmuOS(t, c.goos)
+		if ps := emuKeyMap[c.cbm]; len(ps) != 1 || ps[0] != (emuPos{7, 5}) {
+			t.Errorf("%s: %q is %v, want C=", c.goos, c.cbm, ps)
+		}
+		if _, ok := emuKeyMap[c.free]; ok {
+			t.Errorf("%s: %q is mapped", c.goos, c.free)
+		}
+		if ps := emuKeyMap[key.NameTab]; len(ps) != 1 || ps[0] != (emuPos{7, 2}) {
+			t.Errorf("%s: Tab is %v, want CTRL", c.goos, ps)
+		}
+	}
+	useEmuOS(t, "windows")
+	if emuTakes(key.Filter{Name: "S", Required: key.ModCtrl}) {
+		t.Error("windows: Ctrl+S is the C64's")
+	}
+	if !emuTakes(key.Filter{Name: "1", Required: key.ModAlt}) {
+		t.Error("windows: Alt+1 is not the C64's")
+	}
+}
+
+// TestEmuColourChordPerOS: C=+1 holds C= and 1 in both mappings, on every OS.
+func TestEmuColourChordPerOS(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		for _, sym := range []bool{false, true} {
+			useEmuOS(t, goos)
+			h := newHarness(t, "", nil)
+			u := &h.s.emu
+			u.symTest = sym
+			cm := emuKeyMods &^ key.ModShift
+			h.s.emuKey(key.Event{Name: emuCommodore, State: key.Press, Modifiers: cm})
+			h.s.emuKey(key.Event{Name: "1", State: key.Press, Modifiers: cm})
+			if u.count[7][5] != 1 || u.count[7][0] != 1 {
+				t.Errorf("%s symbolic=%v: C=+1: %v", goos, sym, u.count)
+			}
+			h.s.emuReleaseAll()
+		}
+	}
+}
+
+// TestEmuAltGrIsText: on Windows AltGr is Ctrl+Alt; it is no C= chord, so the
+// character it types (a Polish letter, a German @) is not held as C=.
+func TestEmuAltGrIsText(t *testing.T) {
+	useEmuOS(t, "windows")
+	h := newHarness(t, "", nil)
+	u := &h.s.emu
+	u.symTest = true
+	ag := key.ModCtrl | key.ModAlt
+	ev := func(n key.Name, st key.State, m key.Modifiers) {
+		h.s.emuKey(key.Event{Name: n, State: st, Modifiers: m})
+	}
+	ev(key.NameAlt, key.Press, ag)
+	ev("Q", key.Press, ag) // AltGr+Q is @ on a German layout
+	if u.count != [8][8]int8{} || len(u.held) != 0 {
+		t.Fatalf("AltGr reached the matrix: %v", u.count)
+	}
+	h.s.emuText("@") // the typed text is not blocked (no session: no panic)
+	ev("Q", key.Release, ag)
+	ev(key.NameAlt, key.Release, 0)
+	if u.count != [8][8]int8{} {
+		t.Fatalf("keys left down: %v", u.count)
+	}
+	// A plain Alt is still C=.
+	ev(key.NameAlt, key.Press, key.ModAlt)
+	if u.count[7][5] != 1 {
+		t.Fatalf("Alt is not C=: %v", u.count)
+	}
+	h.s.emuReleaseAll()
+	// On a Mac Ctrl+Alt is not AltGr.
+	useEmuOS(t, "darwin")
+	if emuAltGr(ag) {
+		t.Error("darwin: Ctrl+Alt is AltGr")
 	}
 }

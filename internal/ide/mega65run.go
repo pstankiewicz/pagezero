@@ -130,6 +130,7 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 	c.publish(func(st *Status) {
 		st.Kind = KindLaunching
 		st.X16, st.MEGA65 = false, true
+		st.Builtin = false
 		st.Runtime = nil
 		st.RuntimeSeq++
 	}, false)

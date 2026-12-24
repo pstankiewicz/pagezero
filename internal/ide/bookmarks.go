@@ -238,6 +238,12 @@ func (s *Bookmarks) Next(file string, line, dir int) (Bookmark, bool) {
 // stay on the lines they were set on (see [ShiftedLine]). A bookmark on a line
 // that the edit deleted is dropped; the number dropped is returned.
 func (s *Bookmarks) Shift(file string, e buffer.Edit) (dropped int) {
+	return len(s.ShiftDropped(file, e))
+}
+
+// ShiftDropped is Shift that returns the bookmarks it dropped, with the lines
+// they had before the edit, for an undo to put back (see Add).
+func (s *Bookmarks) ShiftDropped(file string, e buffer.Edit) (dropped []Bookmark) {
 	file = norm(file)
 	changed := false
 	out := s.items[:0]
@@ -249,7 +255,7 @@ func (s *Bookmarks) Shift(file string, e buffer.Edit) (dropped int) {
 		to, kept := ShiftedLine(b.Line, e)
 		if !kept {
 			changed = true
-			dropped++
+			dropped = append(dropped, b)
 			continue
 		}
 		if to != b.Line {

@@ -77,6 +77,10 @@ func (d *Debug) doRewind(f func(ctx context.Context, r Rewinder) error) error {
 	return nil
 }
 
+// ErrRewindDriveLine: Run Back was asked for a line of drive code, which the
+// computer's timeline cannot contain.
+var ErrRewindDriveLine = errors.New("ide: Run Back works on lines of the computer's code")
+
 // StepBack goes back one instruction; in a BASIC program to the start of the
 // previous line.
 func (d *Debug) StepBack() error {
@@ -98,9 +102,16 @@ func (d *Debug) StepBackOver() error {
 // breakpoint or watchpoint.
 func (d *Debug) RunBack(file string, line int) error {
 	var addrs []uint16
+	if file != "" && !d.basic && d.bps != nil && d.bps.lineUnitOf(file) != 0 {
+		// The timeline is the computer's: a line of drive code is not on it.
+		if d.rewinder() == nil {
+			return ErrNoRewind
+		}
+		return ErrRewindDriveLine
+	}
 	if file != "" && !d.basic {
 		if info := d.dinfo(); info != nil {
-			addrs = NewLines(info).AddrsOf(file, line)
+			addrs = NewComputerLines(info, d.bps.DriveCode()).AddrsOf(file, line)
 		}
 	}
 	return d.doRewind(func(ctx context.Context, r Rewinder) error { return r.RunBack(ctx, addrs) })

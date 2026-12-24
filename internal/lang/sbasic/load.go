@@ -22,6 +22,7 @@ type srcLine struct {
 type unit struct {
 	parts []srcLine
 	asm   *asmBlock
+	alone bool // under #pack off: its statements get numbered lines of their own
 }
 
 type asmBlock struct {
@@ -56,6 +57,9 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 	fi := len(c.files)
 	c.files = append(c.files, path)
 	stack = append(stack, strings.ToLower(path))
+	// #pack off holds to the end of the file it is in: an included file
+	// starts with the setting of the includer and does not change it.
+	defer func(was bool) { c.noPack = was }(c.noPack)
 	lines := splitLines(data)
 	for i := 0; i < len(lines); i++ {
 		if c.total++; c.total > maxSourceLines {
@@ -68,6 +72,8 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 		trim := strings.TrimLeft(text, " \t")
 		off := len(text) - len(trim)
 		switch {
+		case isPackDirective(trim):
+			c.packDirective(fi, i, off, trim)
 		case isDirective(trim):
 			// a #dialect line is no program text; the main file's are checked
 			if dir, ok := c.dirs[i]; ok && fi == 0 {
@@ -95,7 +101,7 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 			if !closed {
 				c.diag(fi, blk.head.line, off, off+3, Error, CodeBlock, "sb_asm_no_end")
 			}
-			c.units = append(c.units, unit{asm: blk})
+			c.units = append(c.units, unit{asm: blk, alone: c.noPack})
 		default:
 			parts := []srcLine{{fi, i, text}}
 			for {
@@ -110,9 +116,42 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 				text = lines[i]
 				parts = append(parts, srcLine{fi, i, text})
 			}
-			c.units = append(c.units, unit{parts: parts})
+			c.units = append(c.units, unit{parts: parts, alone: c.noPack})
 		}
 	}
+}
+
+// packWord starts the packing directive: "#pack off" gives every statement
+// line below it a numbered line of its own, "#pack on" packs again.
+const packWord = "#pack"
+
+// isPackDirective tells whether a line (without its indentation) is a
+// #pack line.
+func isPackDirective(trim string) bool {
+	if len(trim) < len(packWord) || !strings.EqualFold(trim[:len(packWord)], packWord) {
+		return false
+	}
+	return len(trim) == len(packWord) || trim[len(packWord)] == ' ' || trim[len(packWord)] == '\t'
+}
+
+// packDirective reads a #pack line: on or off, then nothing but a comment.
+func (c *compiler) packDirective(fi, line, off int, trim string) {
+	rest := strings.TrimLeft(trim[len(packWord):], " \t")
+	word := rest
+	if i := strings.IndexAny(rest, " \t'"); i >= 0 {
+		word = rest[:i]
+	}
+	tail := strings.TrimSpace(rest[len(word):])
+	switch {
+	case tail != "" && tail[0] != '\'':
+	case strings.EqualFold(word, "off"):
+		c.noPack = true
+		return
+	case strings.EqualFold(word, "on"):
+		c.noPack = false
+		return
+	}
+	c.diag(fi, line, off, off+len(strings.TrimRight(trim, " \t")), Error, CodeSyntax, "sb_pack_arg")
 }
 
 func isDirective(trim string) bool {

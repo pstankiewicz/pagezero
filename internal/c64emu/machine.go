@@ -1,5 +1,6 @@
-// Package c64emu is the built-in C64 emulator: a PAL C64 (6569 VIC-II) fast
-// enough to run beside the IDE and accurate enough for typical programs. It
+// Package c64emu is the built-in C64 emulator: a PAL C64 (6569 VIC-II) or an
+// NTSC one (6567R8), fast enough to run beside the IDE and accurate enough for
+// typical programs. It
 // boots the user's own KERNAL and BASIC ROMs (never shipped, see roms.go),
 // runs the cycle-exact 6510 core of internal/m6502 against the VIC-II bus
 // timing model of internal/vicii (badlines and sprite DMA stall the CPU, the
@@ -23,15 +24,32 @@ import (
 	"pagezero/internal/vicii"
 )
 
-// PAL timing.
+// PAL timing (the default machine). An NTSC machine has the timing of
+// vicii.TimingFor(vicii.NTSC): 65 cycles on 263 lines at 1022727 Hz; see
+// Machine.Timing.
 const (
 	CyclesPerLine  = 63
 	LinesPerFrame  = 312
 	CyclesPerFrame = CyclesPerLine * LinesPerFrame
 	ClockHz        = 985248
-	mainsHz        = 50
 	resetCycles    = 6 // the CPU's reset sequence before the first fetch
 )
+
+// mainsHz is the mains frequency that clocks the CIAs' TOD: 50 Hz where PAL
+// machines were sold, 60 Hz for NTSC.
+func mainsHz(v vicii.Variant) uint64 {
+	if v == vicii.NTSC {
+		return 60
+	}
+	return 50
+}
+
+// StandardSetter is implemented by a Video or an Audio that follows the
+// machine's video standard: the machine calls SetStandard when a Reset
+// switches it (see Machine.SetStandard), before the Audio's Reset.
+type StandardSetter interface {
+	SetStandard(t vicii.Timing)
+}
 
 // VideoBus is what the video output reads: VICRead takes a 14-bit address in
 // the current VIC bank (the character ROM shows at $1000-$1FFF in banks 0
@@ -69,6 +87,9 @@ type Config struct {
 	// Video and Audio are optional.
 	Video Video
 	Audio Audio
+	// Standard is the VIC-II: vicii.PAL (the zero value, a 6569) or
+	// vicii.NTSC (a 6567R8).
+	Standard vicii.Variant
 }
 
 // StopReason says why RunFrame or RunCycles returned.
@@ -108,10 +129,14 @@ const (
 	mIO
 )
 
-// Machine is a PAL C64.
+// Machine is a PAL or an NTSC C64.
 type Machine struct {
 	cpu *m6502.CPU
 	vic *vicii.Chip
+
+	timing vicii.Timing  // the VIC's timing
+	cpf    uint64        // cycles per frame
+	want   vicii.Variant // the standard the next Reset switches to
 
 	cia1, cia2 cia
 
@@ -159,6 +184,11 @@ type Machine struct {
 	auto    *autostart  // pending autostart
 	romInfo [3]ROMInfo
 
+	entered     Interrupt // the interrupt sequence run just before the instruction OnExec is asked about
+	enteredFrom uint16    // where the interrupted code resumes
+	intrNext    Interrupt // the sequence the last Step ran, for the next OnExec call
+	intrFrom    uint16
+
 	// OnExec is called before each instruction (not before an interrupt
 	// sequence) with its address; returning true stops the run before it.
 	// The next run executes that instruction without asking again.
@@ -177,7 +207,12 @@ func New(cfg Config) (*Machine, error) {
 	if err := cfg.ROMs.valid(); err != nil {
 		return nil, errors.Join(ErrNoROMs, err)
 	}
-	m := &Machine{video: cfg.Video, audio: cfg.Audio, vic: vicii.NewChip(vicii.PAL)}
+	v := cfg.Standard
+	if v != vicii.NTSC {
+		v = vicii.PAL
+	}
+	m := &Machine{video: cfg.Video, audio: cfg.Audio, want: v}
+	m.setChip(v)
 	copy(m.kernal[:], cfg.ROMs.Kernal)
 	copy(m.basic[:], cfg.ROMs.Basic)
 	copy(m.chargen[:], cfg.ROMs.Chargen)
@@ -189,11 +224,46 @@ func New(cfg Config) (*Machine, error) {
 	return m, nil
 }
 
+// setChip makes the VIC of a standard.
+func (m *Machine) setChip(v vicii.Variant) {
+	m.vic = vicii.NewChip(v)
+	m.timing = m.vic.Timing()
+	m.cpf = uint64(m.timing.CyclesPerFrame())
+}
+
+// Timing returns the timing of the machine's VIC-II (cycles per line, lines
+// per frame, the processor clock).
+func (m *Machine) Timing() vicii.Timing { return m.timing }
+
+// SetStandard chooses the VIC-II (vicii.PAL or vicii.NTSC) the machine has
+// after its next Reset: like a real C64, the chip cannot change while the
+// machine is on. The Video and the Audio are told at that Reset when they
+// implement StandardSetter.
+func (m *Machine) SetStandard(v vicii.Variant) {
+	if v != vicii.NTSC {
+		v = vicii.PAL
+	}
+	m.want = v
+}
+
+// PendingStandard is the standard the next Reset gives the machine.
+func (m *Machine) PendingStandard() vicii.Variant { return m.want }
+
 // Reset is a hard reset (power cycle): RAM gets the power-on pattern, the
 // chips their power-on state and the CPU starts at the KERNAL's reset vector.
 // The cycle counter keeps counting. The ROMs, the mounted drive and the hooks
-// stay; a pending autostart and typed text are dropped.
+// stay; a pending autostart and typed text are dropped. A standard chosen with
+// SetStandard takes effect here.
 func (m *Machine) Reset() {
+	if m.want != m.timing.Variant {
+		m.setChip(m.want)
+		if v, ok := m.video.(StandardSetter); ok {
+			v.SetStandard(m.timing)
+		}
+		if a, ok := m.audio.(StandardSetter); ok {
+			a.SetStandard(m.timing)
+		}
+	}
 	for i := range m.ram {
 		if i&0x40 != 0 {
 			m.ram[i] = 0xFF
@@ -215,6 +285,7 @@ func (m *Machine) Reset() {
 	m.keys, m.joy = [8]byte{}, [2]byte{}
 	m.typeBuf = m.typeArr[:0]
 	m.stopReq, m.skipSet = false, false
+	m.entered, m.intrNext = IntNone, IntNone
 	m.auto = nil
 	m.talking, m.talkBuf = talkNone, nil
 	m.base = m.cpu.Cycles
@@ -231,7 +302,8 @@ func (m *Machine) Reset() {
 
 // todAt is the cycle of TOD pulse k after the reset.
 func (m *Machine) todAt(k uint64) uint64 {
-	return m.base + (k*ClockHz+mainsHz-1)/mainsHz
+	hz := mainsHz(m.timing.Variant)
+	return m.base + (k*uint64(m.timing.ClockHz)+hz-1)/hz
 }
 
 // Cycles returns the CPU cycle counter. It never goes back, not even at a
@@ -239,7 +311,7 @@ func (m *Machine) todAt(k uint64) uint64 {
 func (m *Machine) Cycles() uint64 { return m.cpu.Cycles }
 
 // Frame returns the number of frames completed since the last reset.
-func (m *Machine) Frame() uint64 { return (m.ticked - m.base) / CyclesPerFrame }
+func (m *Machine) Frame() uint64 { return (m.ticked - m.base) / m.cpf }
 
 // Position returns the raster line and the cycle in it (1-based) of the
 // last cycle the VIC has run.
@@ -370,12 +442,12 @@ func (m *Machine) pollLines() {
 
 // frameEnd is the last cycle of the frame being run.
 func (m *Machine) frameEnd() uint64 {
-	n := (m.ticked - m.base) / CyclesPerFrame
-	return m.base + (n+1)*CyclesPerFrame
+	n := (m.ticked - m.base) / m.cpf
+	return m.base + (n+1)*m.cpf
 }
 
 // RunFrame runs to the end of the current frame (a PAL frame is 19656
-// cycles). A hook can stop it earlier; the next call goes on to the same
+// cycles, an NTSC frame 17095). A hook can stop it earlier; the next call goes on to the same
 // frame end.
 func (m *Machine) RunFrame() StopReason {
 	end := m.frameEnd()
@@ -417,6 +489,9 @@ func (m *Machine) endFrame(end uint64) {
 	}
 }
 
+// trapCycles is what a served KERNAL trap costs: the 6 cycles of an RTS.
+const trapCycles = 6
+
 // run executes instructions until the CPU reaches cycle end.
 func (m *Machine) run(end uint64) StopReason {
 	c := m.cpu
@@ -429,16 +504,37 @@ func (m *Machine) run(end uint64) StopReason {
 		m.pollLines()
 		if !c.InterruptDue() {
 			pc := c.PC
-			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
-				continue
-			}
 			if m.OnExec != nil {
+				m.entered, m.enteredFrom = m.intrNext, m.intrFrom
+				m.intrNext = IntNone
 				if m.skipSet && pc == m.skipPC {
 					m.skipSet = false
 				} else if m.OnExec(pc) {
 					m.skipSet, m.skipPC = true, pc
+					m.intrNext, m.intrFrom = m.entered, m.enteredFrom // asked again on the next run
+					m.entered = IntNone
 					return StopExec
 				}
+				m.entered = IntNone
+			}
+			// The hook is asked first, so a breakpoint on a trapped entry
+			// stops there as on a real CPU. A trap that served the call
+			// counts as one instruction that takes the cycles of the RTS
+			// (the work itself takes no time): a single step over it
+			// stops at the return address.
+			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
+				c.Cycles += trapCycles
+				if m.stopReq { // a watchpoint on memory the LOAD wrote
+					m.stopReq = false
+					m.advanceTo(c.Cycles)
+					return StopAccess
+				}
+				continue
+			}
+		} else if m.OnExec != nil {
+			m.intrNext, m.intrFrom = IntIRQ, c.PC
+			if c.NMIPending() {
+				m.intrNext = IntNMI
 			}
 		}
 		c.Step()

@@ -32,7 +32,7 @@ func (s *state) layoutLocals(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 // drawCVarRow draws a C variable (name, place, value) in a row of the dock.
 func (s *state) drawCVarRow(pp *dockPainter, i int, v *ide.CVarRow, nameCol color.NRGBA) {
 	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
-	pp.cols(0, i, 0, fmt.Sprintf("%-14.14s", v.Name), nameCol)
+	s.dockCell(pp, i, 0, 14, v.Name, nameCol)
 	if v.Unavailable {
 		text := s.tr.T("dbg_var_in_reg")
 		if v.Gone {
@@ -48,4 +48,18 @@ func (s *state) drawCVarRow(pp *dockPainter, i int, v *ide.CVarRow, nameCol colo
 	}
 	pp.cols(0, i, 15, where, tok().TextSecondary)
 	pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), tok().Text)
+}
+
+// dockCell draws text in a cell of cols characters at column col of row: a
+// text that does not fit ends in an ellipsis, and the tooltip and the
+// accessible name have all of it.
+func (s *state) dockCell(pp *dockPainter, row, col, cols int, text string, c color.NRGBA) {
+	d := s.dbg
+	x, y := col*d.cw, row*d.rowH
+	pp.text(x, y, cols*d.cw, text, c)
+	if len([]rune(text)) > cols {
+		tr := image.Rect(x, y, x+cols*d.cw, y+d.rowH).Add(pp.org)
+		s.dockTip(pp, tr, d.mouse.In(tr), text)
+		semOnly(pp.gtx, tr, sem{label: text})
+	}
 }

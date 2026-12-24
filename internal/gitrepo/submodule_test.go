@@ -59,10 +59,10 @@ func TestRebaseOntoABranch(t *testing.T) {
 	must(t, c.Commit(ctx, "main work", false))
 	must(t, c.SwitchBranch(ctx, "feature", false))
 
-	if err := c.Rebase(ctx, "-x"); !IsKind(err, KindUsage) {
+	if err := c.Rebase(ctx, StartBranch, "-x"); !IsKind(err, KindUsage) {
 		t.Fatalf("option-like rebase: %v", err)
 	}
-	must(t, c.Rebase(ctx, "main"))
+	must(t, c.Rebase(ctx, StartBranch, "main"))
 	if _, err := os.Stat(filepath.Join(c.Root, "m.asm")); err != nil {
 		t.Fatal("the rebase did not bring main's file")
 	}
@@ -82,7 +82,7 @@ func TestRebaseOntoABranch(t *testing.T) {
 	write(t, c.Root, "main.asm", "two\n")
 	must(t, c.StageAll(ctx))
 	must(t, c.Commit(ctx, "main two", false))
-	if err := c.Rebase(ctx, "c1"); err == nil {
+	if err := c.Rebase(ctx, StartBranch, "c1"); err == nil {
 		t.Fatal("no conflict")
 	}
 	if st, _ := c.Status(ctx); st.Operation != "rebase" || len(st.Conflicted) != 1 {
@@ -92,7 +92,7 @@ func TestRebaseOntoABranch(t *testing.T) {
 	if st, _ := c.Status(ctx); st.Operation != "" {
 		t.Fatalf("after abort %+v", st)
 	}
-	if err := c.Rebase(ctx, "c1"); err == nil {
+	if err := c.Rebase(ctx, StartBranch, "c1"); err == nil {
 		t.Fatal("no conflict")
 	}
 	write(t, c.Root, "main.asm", "three\n")

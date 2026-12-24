@@ -60,6 +60,14 @@ type Command struct {
 	Range        bool
 }
 
+// LineMover is a Host that can move lines as one step, so that what is tied
+// to them (bookmarks, breakpoints, folds) goes with them: MoveLines moves the
+// lines first..last (0-based) so that they begin at line to and reports
+// whether the text changed. :m uses it when the host has it.
+type LineMover interface {
+	MoveLines(first, last, to int) bool
+}
+
 // Host is the editor view a Machine works on.
 type Host interface {
 	// Buffer returns the text.

@@ -50,6 +50,7 @@ type menuItem struct {
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
 	disabled bool   // for items without a command
+	why      string // why such an item is disabled; a click on it shows this in the status line
 	checked  bool   // an item without a command that shows a check mark
 	value    string // the current value of a submenu row, shown before its arrow
 }
@@ -133,6 +134,9 @@ const (
 	whyC64     = "c64"
 	// whyRecording: a game test is being recorded in its own VICE.
 	whyRecording = "recording"
+	// whyBuiltin: the debug session is on the built-in emulator, which
+	// does not have this VICE tool.
+	whyBuiltin = "builtin"
 )
 
 // gate is the answer of cmdState: on, or off with a reason.
@@ -183,6 +187,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	}
 	if on, why, ok := s.emuCmdState(c); ok {
 		return gate(on, why)
+	}
+	if builtinOff(c) && s.builtinDebugging() {
+		return false, whyBuiltin
 	}
 	switch c {
 	case ide.CmdMachineMenu:
@@ -312,6 +319,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.canStep(true), whyGeneric)
 	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
+		ide.CmdEditMoveLineUp, ide.CmdEditMoveLineDown, ide.CmdEditDuplicateLineUp, ide.CmdEditDuplicateLineDown,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
 		ide.CmdEditFindSelectAll, ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindInSelection, ide.CmdEditFindPreserveCase,
 		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewWordWrap:
@@ -496,7 +504,8 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_selection"), func() []menuItem {
 			return join(cmds(ide.CmdEditSelectAll), sepItem,
 				cmds(ide.CmdEditFindSelectAll, ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove,
-					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
+					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets), sepItem,
+				cmds(ide.CmdEditMoveLineUp, ide.CmdEditMoveLineDown, ide.CmdEditDuplicateLineDown, ide.CmdEditDuplicateLineUp))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
 			// Panels, editor toggles and the split are submenus, so the menu
@@ -1453,6 +1462,8 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	} else if pressed >= 0 && p.items[pressed].cmd != "" {
 		// A greyed command says why in the status line; the menu stays.
 		s.status = s.disabledText(p.items[pressed].cmd)
+	} else if pressed >= 0 && p.items[pressed].why != "" && !s.enabledItem(p.items[pressed]) {
+		s.status = p.items[pressed].why
 	}
 
 	// Drawing.

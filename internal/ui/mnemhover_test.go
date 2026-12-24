@@ -46,3 +46,35 @@ func TestToastWaitsForHoverCard(t *testing.T) {
 		t.Error("toast does not return after the card closes")
 	}
 }
+
+// The hover marks the row of the mode of the operand on the line (V60B-R4).
+func TestMnemonicHoverMarksTheModeOfThisLine(t *testing.T) {
+	src := "* = $c000\nstart:\n  lda #1\n  sta $d020\n  sta $02\n  lda (ptr),y\n  lda $c000,x ; note\n  bne start\n  jmp (vec)\n  asl a\n  rts\n"
+	h := memProject(t, "en", map[string]string{"main.asm": src}, "main.asm")
+	text := string(h.s.doc.Buf.Bytes())
+	hover := func(h *harness, word string) string {
+		h.s.ed.HideHover()
+		h.s.hover(h.s.cur, h.s.ed, strings.Index(text, word)+1)
+		return h.s.ed.HoverText()
+	}
+	for _, c := range []struct{ word, want string }{
+		{"lda #1", "> imm "},
+		{"sta $d020", "> abs "},
+		{"sta $02", "> zp "},
+		{"lda (ptr)", "> indy "},
+		{"lda $c000", "> absx "},
+		{"bne", "> rel "},
+		{"jmp (vec)", "> ind "},
+		{"asl a", "> acc "},
+		{"rts", "> imp "},
+	} {
+		got := hover(h, c.word)
+		if !strings.Contains(got, "Flags") || strings.Count(got, "\n> ") != 1 || !strings.Contains(got, c.want) {
+			t.Errorf("%s: want one marked row %q in %q", c.word, c.want, got)
+		}
+	}
+	pl := memProject(t, "pl", map[string]string{"main.asm": src}, "main.asm")
+	if got := hover(pl, "sta $d020"); !strings.Contains(got, "> abs ") {
+		t.Errorf("pl: %q", got)
+	}
+}

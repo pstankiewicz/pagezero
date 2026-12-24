@@ -1436,7 +1436,7 @@ func (s *state) gitFootItems() []gitFootBtn {
 			{s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) }},
 		}
 		if gp.histRef != "" {
-			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") }})
+			items = append(items, gitFootBtn{s.tr.T("git_btn_hist_current"), true, s.gitHistoryCurrent})
 		}
 		return items
 	}
@@ -1504,11 +1504,13 @@ func (s *state) wrapWords(gtx layout.Context, txt string, w int) []string {
 	return lines
 }
 
-// gitRightClick selects the Changes row under the pointer and asks for its
+// gitRightClick selects the list row under the pointer and asks for its
 // menu; elsewhere a right click does nothing.
 func (s *state) gitRightClick(pos image.Point) {
 	gp := &s.gp
-	if gp.tab != gitTabChanges {
+	switch gp.tab {
+	case gitTabChanges, gitTabBranches, gitTabTags, gitTabStash:
+	default:
 		return
 	}
 	for i := len(gp.zones) - 1; i >= 0; i-- {
@@ -1518,7 +1520,7 @@ func (s *state) gitRightClick(pos image.Point) {
 			}
 			z.act()
 			gp.clicks.reset()
-			if gp.sel < len(gp.rows) && !gp.rows[gp.sel].header {
+			if gp.menuRowOK() {
 				gp.menuReq, gp.menuAt = true, pos
 			}
 			return
@@ -1526,19 +1528,53 @@ func (s *state) gitRightClick(pos image.Point) {
 	}
 }
 
-// gitContextMenu opens the menu of a right-clicked Changes row: the actions
-// the row has as keys and buttons.
+// menuRowOK says the selected row of the tab shown has a context menu.
+func (gp *gitPanel) menuRowOK() bool {
+	switch gp.tab {
+	case gitTabChanges:
+		return gp.sel >= 0 && gp.sel < len(gp.rows) && !gp.rows[gp.sel].header
+	case gitTabBranches:
+		return gp.bsel >= 0 && gp.bsel < len(gp.branches)
+	case gitTabTags:
+		return gp.tsel >= 0 && gp.tsel < len(gp.tags)
+	case gitTabStash:
+		return gp.ssel >= 0 && gp.ssel < len(gp.stashes)
+	}
+	return false
+}
+
+// gitKeyMenu is the context menu key (Shift+F10) of the list: the menu of the
+// selected row, just under it.
+func (s *state) gitKeyMenu() {
+	gp := &s.gp
+	if !gp.menuRowOK() || gp.selRow.Empty() {
+		return
+	}
+	gp.menuReq, gp.menuAt = true, image.Pt(gp.selRow.Min.X+2*gp.rowH, gp.selRow.Max.Y)
+}
+
+// gitContextMenu opens the menu of the row a right click or the menu key
+// asked for: the actions the row has as keys and buttons.
 func (s *state) gitContextMenu(gtx layout.Context) {
 	gp := &s.gp
 	if !gp.menuReq {
 		return
 	}
 	gp.menuReq = false
-	if gp.sel >= len(gp.rows) || gp.rows[gp.sel].header {
+	if !gp.menuRowOK() {
 		return
 	}
-	r := gp.rows[gp.sel]
-	items := s.gitRowMenu(r)
+	var items []menuItem
+	switch gp.tab {
+	case gitTabChanges:
+		items = s.gitRowMenu(gp.rows[gp.sel])
+	case gitTabBranches:
+		items = s.gitBranchMenu(gp.branches[gp.bsel])
+	case gitTabTags:
+		items = s.gitTagMenu(gp.tags[gp.tsel])
+	case gitTabStash:
+		items = s.gitStashMenu(gp.stashes[gp.ssel])
+	}
 	s.openContext(items, s.stackAt(gp.yOff, gp.menuAt))
 	gtx.Execute(op.InvalidateCmd{})
 }

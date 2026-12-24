@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"pagezero/internal/fsutil"
 )
 
 // Entry is one directory entry read from an image.
@@ -199,4 +201,62 @@ func readImage(img []byte) (*Disk, error) {
 		d.Entries = append(d.Entries, e)
 	}
 	return d, nil
+}
+
+// ErrNoProgram is returned by FirstProgram for an image with no closed PRG
+// file.
+var ErrNoProgram = errors.New("disk: the image has no program file")
+
+// FirstProgram returns the first closed PRG file of the directory (the one
+// LOAD"*",8,1 loads): its name (PETSCII) and its data (load address
+// included).
+func (im *Image) FirstProgram() (name, prg []byte, err error) {
+	ents, _ := im.Entries()
+	for _, e := range ents {
+		if e.Type != PRG || !e.Closed || e.Track == 0 {
+			continue
+		}
+		data, err := im.ReadFile(e.Index)
+		if err != nil {
+			return nil, nil, err
+		}
+		return e.Name, data, nil
+	}
+	return nil, nil, ErrNoProgram
+}
+
+// MaxImageFile caps the disk image file ReadProgram reads (a D81 is 819200
+// bytes with its error table).
+const MaxImageFile = 1 << 20
+
+// maxProgram is the longest PRG file the C64 can hold (64 KiB and the load
+// address).
+const maxProgram = 0x10000 + 2
+
+// ReadProgram reads a D64, D71 or D81 file and returns its bytes and its
+// first PRG.
+func ReadProgram(path string) (image, prg []byte, err error) {
+	image, _, prg, err = ReadFirstProgram(path)
+	return image, prg, err
+}
+
+// ReadFirstProgram is ReadProgram that also gives the first PRG's name
+// (PETSCII, as in the directory).
+func ReadFirstProgram(path string) (image, name, prg []byte, err error) {
+	image, err = fsutil.ReadCapped(path, MaxImageFile)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	im, err := Open(image)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	name, prg, err = im.FirstProgram()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(prg) > maxProgram {
+		return nil, nil, nil, fmt.Errorf("disk: the first program is longer than %d bytes", maxProgram)
+	}
+	return image, name, prg, nil
 }

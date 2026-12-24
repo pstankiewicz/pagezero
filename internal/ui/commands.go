@@ -86,8 +86,13 @@ func (s *state) poll() {
 	}
 	s.pollDebug()
 	s.pollApply()
+	s.sweepEncRunDirs()
 	if err := s.ctl.MemoryError(); err != nil {
-		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": s.errText(err)})
+		if errors.Is(err, ide.ErrNoSession) {
+			s.status = s.tr.T("gfx_live_no_session")
+		} else {
+			s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": s.liveWriteText(err)})
+		}
 	}
 	st := s.ctl.Status()
 	s.guidePoll(st)
@@ -270,6 +275,9 @@ const (
 	jobRebuild    // build the target again even when nothing changed
 	jobRebuildAll // build every target of the project again
 	jobHardware   // build, then send to real hardware (hardware.go)
+	// jobDebugBuiltin debugs on the built-in emulator's machine
+	// (emu_debug.go); the machine must exist.
+	jobDebugBuiltin
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -333,10 +341,17 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {
 		return
 	}
-	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+	if kind == jobDebugBuiltin && s.emu.sess == nil {
+		s.emuDebugBuiltin(s.emu.dbgFallback) // the machine starts first
+		return
+	}
+	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug || kind == jobDebugBuiltin, Ultimate: kind == jobUltimate,
 		Hardware: s.hwJobKind(kind), HWFolder: s.hw.folder,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
+	if kind == jobDebugBuiltin {
+		job.Builtin, job.BuiltinFallback = s.emuBuiltinAttach(), s.emu.dbgFallback
+	}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {
 		if errors.Is(err, ide.ErrBusy) {
@@ -346,6 +361,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 		}
 		return
 	}
+	s.emu.dbgPending = kind == jobDebugBuiltin
 	s.poll() // show "building" at once
 }
 
@@ -462,12 +478,18 @@ func (s *state) describe(st ide.Status) string {
 		if errors.As(st.Err, &se) {
 			return s.tr.TF("status_settings_error", map[string]any{"Path": se.Path, "Err": firstLine(se.Err)})
 		}
+		if m := s.builtinRefusalText(st.Err); m != "" {
+			return m
+		}
 		var re *ide.RunError
 		if errors.As(st.Err, &re) {
 			return s.tr.TF("status_run_error", map[string]any{"Err": s.viceErrText(re.Err)})
 		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
+		if st.Builtin {
+			return s.tr.T("status_builtin_launching")
+		}
 		if st.MEGA65 {
 			return s.tr.T("status_mega65_launching")
 		}
@@ -499,6 +521,9 @@ func (s *state) describe(st ide.Status) string {
 				args := map[string]any{"Hex": fmt.Sprintf("%04X", st.SysStart), "Dec": st.SysStart}
 				return s.tr.TF("status_debug_started_sys", args) + " " + s.describeDebug(st.Debug)
 			}
+			if m := s.builtinFallbackText(st.BuiltinWhy); m != "" && st.Debug.State != debugger.Stopped {
+				return m + " " + s.describeDebug(st.Debug)
+			}
 			return s.describeDebug(st.Debug)
 		}
 		if st.MEGA65 {
@@ -511,6 +536,9 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
+		if st.Builtin {
+			return s.tr.T("status_builtin_ended")
+		}
 		if st.MEGA65 {
 			return s.tr.T("status_mega65_exited")
 		}

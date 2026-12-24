@@ -250,12 +250,12 @@ func TestTrustValidate(t *testing.T) {
 func TestSetTableKeyReplacesAMultiLineValue(t *testing.T) {
 	in := "[t]\nk = [\n \"a]\",\n \"b\"\n]\nz = 1\n"
 	want := "[t]\nk = [\"c\"]\nz = 1\n"
-	if got := setTableKey(in, "t", "k", `["c"]`); got != want {
+	if got, _ := setTableKey(in, "t", "k", `["c"]`); got != want {
 		t.Errorf("got %q", got)
 	}
 	in = "[t]\nk = \"\"\"\nx = [\n\"\"\"\nz = 1\n"
 	want = "[t]\nk = 2\nz = 1\n"
-	if got := setTableKey(in, "t", "k", "2"); got != want {
+	if got, _ := setTableKey(in, "t", "k", "2"); got != want {
 		t.Errorf("got %q", got)
 	}
 }

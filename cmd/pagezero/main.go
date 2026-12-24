@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -103,9 +104,15 @@ func main() {
 
 	// A crash of the app started from the Finder or the Start menu has no
 	// stderr to land on: keep its stack in crash.log in the PageZero folder.
+	// A crash of an earlier run is said once in the window (crashLog).
+	crashLog := ""
 	if !bench {
 		if cfg := ide.DefaultUserConfig(); cfg != nil {
-			ui.AtExit(crashlog.Install(cfg.Dir))
+			done, crashed := crashlog.Install(cfg.Dir)
+			ui.AtExit(done)
+			if crashed {
+				crashLog = filepath.Join(cfg.Dir, crashlog.Name)
+			}
 		}
 	}
 
@@ -145,7 +152,7 @@ func main() {
 	// signal still ends the process through the handler above).
 	ui.WaitForDisplay(os.Stderr)
 
-	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version, LangPinned: *lang != "", SmokeReport: *smokeReport}
+	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version, LangPinned: *lang != "", SmokeReport: *smokeReport, CrashLog: crashLog}
 	if !bench {
 		opts.Config = ide.DefaultUserConfig()
 	}

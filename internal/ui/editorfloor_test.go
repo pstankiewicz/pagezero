@@ -6,11 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
+	"gioui.org/layout"
 
 	"image"
 	"pagezero/internal/localhist"
+	"pagezero/internal/profiler"
 	"testing"
 
 	"pagezero/internal/ide"
@@ -428,5 +432,181 @@ func TestIdleDockFooterHasNoRetainedText(t *testing.T) {
 		if got == s.tr.T("dbg_retained") || got == "" || strings.Contains(got, "{key:") {
 			t.Errorf("%s: footer %q", lang, got)
 		}
+	}
+}
+
+// idleDockOpen opens the idle dock with a panel command and waits until the
+// keyboard is in it.
+func idleDockOpen(t *testing.T) *harness {
+	t.Helper()
+	h := bmProject(t, "en")
+	h.s.runCommand(ide.CmdPanelWatch)
+	if h.s.dbg == nil || !h.s.dbg.idle {
+		t.Fatal("no idle dock")
+	}
+	h.waitFor("keyboard in the idle dock", func() bool {
+		return h.s.dbg != nil && h.router.Source().Focused(&h.s.dbg.tag)
+	})
+	h.frame()
+	h.frame()
+	return h
+}
+
+// The idle dock stays while it is used: its tabs switch, the pointer moves
+// over it and frames pass.
+func TestIdleDockStaysWhileUsed(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	s.selectTab(tabStack)
+	for range 5 {
+		h.frame()
+	}
+	s.selectTab(tabPoints)
+	d := s.dbg
+	h.router.Queue(pointer.Event{Kind: pointer.Move, Position: f32.Pt(40, float32(h.size.Y-20)), Source: pointer.Mouse})
+	for range 5 {
+		h.frame()
+	}
+	if s.dbg != d || !d.idle {
+		t.Fatal("the idle dock closed while in use")
+	}
+}
+
+// Focus moving into the editor closes the idle dock and the editor has it.
+func TestIdleDockClosesWhenFocusLeaves(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	s.focus = true // what a click into the editor ends in
+	h.waitFor("the idle dock closing", func() bool { return s.dbg == nil })
+}
+
+func TestIdleDockClosesOnEscape(t *testing.T) {
+	h := idleDockOpen(t)
+	h.press(key.NameEscape, 0)
+	h.waitFor("the idle dock closing", func() bool { return h.s.dbg == nil })
+}
+
+// A dock of a session or of kept results is not closed by the focus leaving.
+func TestIdleDockCloseSparesOtherDocks(t *testing.T) {
+	h := idleDockOpen(t)
+	s := h.s
+	d := s.dbg
+	d.idle = false // a session dock has no idle flag
+	d.closeReq = true
+	gtx := layout.Context{Ops: &h.ops, Source: h.router.Source()}
+	s.idleDockFrame(gtx)
+	if s.dbg != d {
+		t.Fatal("a dock that is not idle was closed")
+	}
+	// Kept results keep a dock that has the idle flag too.
+	d.idle = true
+	s.keep.tl = &profiler.Timeline{}
+	s.idleDockFrame(gtx)
+	if s.dbg != d {
+		t.Fatal("a dock with kept results was closed")
+	}
+}
+
+// Closing the idle dock releases it and opening a panel again makes a new one.
+func TestIdleDockReleasedOnClose(t *testing.T) {
+	h := idleDockOpen(t)
+	first := h.s.dbg
+	h.press(key.NameEscape, 0)
+	h.waitFor("close", func() bool { return h.s.dbg == nil })
+	h.s.runCommand(ide.CmdPanelWatch)
+	if h.s.dbg == nil || h.s.dbg == first || !h.s.dbg.idle {
+		t.Fatal("no fresh idle dock after close")
+	}
+}
+
+// Every focusable part of the idle dock keeps it open when it has the
+// keyboard: the splitter (U58-P1) and the Memory panel's fields (R64B-B6).
+// Tab from the dock's list gives the keyboard to the editor by design, so the
+// parts are focused directly.
+func TestIdleDockPartsKeepItOpen(t *testing.T) {
+	for _, tab := range []dockTab{tabWatch, tabMemory} {
+		h := idleDockOpen(t)
+		s := h.s
+		s.selectTab(tab)
+		h.frame()
+		h.frame()
+		d := s.dbg
+		parts := []struct {
+			name string
+			tag  any
+		}{{"list", &d.tag}, {"splitter", &d.bar.tag}, {"address", &d.addr.ed}, {"memory", &d.me.tag}, {"prompt", &d.prompt.ed}}
+		for _, p := range parts {
+			name, tag := p.name, p.tag
+			h.router.Source().Execute(key.FocusCmd{Tag: tag})
+			for range 4 {
+				h.frame()
+			}
+			if !h.focused(tag) {
+				if name == "splitter" || name == "list" {
+					t.Fatalf("tab %v: the %s did not take the keyboard", tab, name)
+				}
+				continue // not drawn in this tab
+			}
+			if s.dbg != d {
+				t.Fatalf("tab %v: the idle dock closed with the keyboard in its %s", tab, name)
+			}
+		}
+	}
+}
+
+// A panel that a shrinking window collapses while it has the keyboard hands
+// the keyboard to its strip, so keys do not vanish (R64B-P1, ux-principles
+// 6.2). Enter on the strip expands it again.
+func TestCollapseMovesTheKeyboardToTheStrip(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 700)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	s := h.s
+	if !h.focused(&s.bm) {
+		t.Fatal("Bookmarks has no keyboard before the shrink")
+	}
+	h.size = image.Pt(900, 300)
+	for range 8 {
+		h.frame()
+	}
+	if !s.capst.collapsed["results"] {
+		t.Fatalf("the result area did not collapse: %v", s.capst.collapsed)
+	}
+	if !h.focused(&s.capst.strip("results").tag) {
+		t.Fatalf("the keyboard is not on the strip (bm %v editor %v)", h.focused(&s.bm), h.focused(s.ed))
+	}
+	h.press(key.NameReturn, 0)
+	for range 6 {
+		h.frame()
+	}
+	if s.capst.collapsed["results"] && !s.capst.collapsed["pad"] {
+		t.Error("Enter on the strip did not expand the result area")
+	}
+}
+
+// A panel that the window closes for lack of room gives the keyboard to the
+// editor (R64B-P1).
+func TestClosedPanelGivesTheKeyboardToTheEditor(t *testing.T) {
+	h := bmProject(t, "en")
+	s := h.s
+	h.size = image.Pt(900, 700)
+	s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	cp := &cappedPanel{has: func(layout.Context) bool { return true }}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, cp)
+	if !s.focus {
+		t.Fatal("the editor did not get the keyboard")
+	}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, &cappedPanel{has: func(layout.Context) bool { return false }})
+	if s.focus {
+		t.Fatal("a panel without the keyboard moved it")
 	}
 }

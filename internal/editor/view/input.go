@@ -87,6 +87,8 @@ func (e *Editor) registerInput(gtx layout.Context) {
 //	Ctrl+D                 add the next occurrence of the selection or word
 //	Ctrl+Shift+L           select all occurrences
 //	Esc                    back to one caret
+//	Alt+Up/Down            move the lines up / down (Ctrl+Shift+Up/Down off a
+//	                       Mac); Alt+Shift+Up/Down on a Mac duplicate them
 //	Alt+Shift+drag/arrows  column selection (Cmd+Alt+Shift+arrows on macOS,
 //	                       where Alt+Shift+arrows select words)
 //	Ctrl+Shift+[ / ]       fold / unfold at the caret
@@ -547,6 +549,21 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 			}
 		}
 	}
+	// Move and duplicate lines: Option+Up/Down and Option+Shift+Up/Down on a
+	// Mac, Ctrl+Shift+Up/Down (move) elsewhere.
+	if move, dup, ok := lineChord(ev); ok {
+		e.box = nil
+		down := ev.Name == key.NameDownArrow
+		switch {
+		case move && down:
+			e.MoveSelectedLines(1)
+		case move:
+			e.MoveSelectedLines(-1)
+		case dup:
+			e.DuplicateLines(down)
+		}
+		return
+	}
 	// Carets above and below, column selection by keyboard.
 	if arrow && alt {
 		caretKey := ev.Modifiers.Contain(key.ModCtrl) || runtime.GOOS == "darwin" && short ||
@@ -909,3 +926,24 @@ func (e *Editor) afterHistory(at int) {
 // character (Option+Shift+F is "Ï") as well as being a shortcut; the text
 // comes before the key, so the editor is told before it reads its events.
 func (e *Editor) DropText(gtx layout.Context) { e.dropTextAt = gtx.Now }
+
+// lineChord says whether ev is a key of Move Line Up/Down (move) or, on a
+// Mac, of Duplicate Line Up/Down (dup).
+func lineChord(ev key.Event) (move, dup, ok bool) {
+	if ev.Name != key.NameUpArrow && ev.Name != key.NameDownArrow {
+		return false, false, false
+	}
+	if runtime.GOOS == "darwin" {
+		switch ev.Modifiers {
+		case key.ModAlt:
+			return true, false, true
+		case key.ModAlt | key.ModShift:
+			return false, true, true
+		}
+		return false, false, false
+	}
+	if ev.Modifiers == key.ModCtrl|key.ModShift {
+		return true, false, true
+	}
+	return false, false, false
+}

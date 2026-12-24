@@ -1,0 +1,673 @@
+diff --git a/app/internal/windows/monitors.go b/app/internal/windows/monitors.go
+new file mode 100644
+index 00000000..593aa93c
+--- /dev/null
++++ b/app/internal/windows/monitors.go
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++//go:build windows
++
++package windows
++
++import (
++	"sync"
++	"syscall"
++	"unsafe"
++)
++
++// The monitor list of the PageZero window placement patch.
++
++const MONITOR_DEFAULTTONEAREST = 2
++
++var _EnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
++
++var monitors struct {
++	sync.Mutex
++	cb    uintptr // the EnumDisplayMonitors callback, made once
++	areas []Rect
++}
++
++// maxMonitors bounds the list MonitorWorkAreas returns.
++const maxMonitors = 64
++
++// MonitorWorkAreas lists the work areas of the monitors, in the coordinates
++// of the calling thread's DPI awareness.
++func MonitorWorkAreas() []Rect {
++	monitors.Lock()
++	defer monitors.Unlock()
++	if monitors.cb == 0 {
++		// Callbacks are never freed, so there is only one.
++		monitors.cb = syscall.NewCallback(func(monitor, hdc, rect, data uintptr) uintptr {
++			var mi MonitorInfo
++			mi.cbSize = uint32(unsafe.Sizeof(mi))
++			if r, _, _ := _GetMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&mi))); r != 0 && len(monitors.areas) < maxMonitors {
++				monitors.areas = append(monitors.areas, mi.WorkArea)
++			}
++			return 1 // go on
++		})
++	}
++	monitors.areas = nil
++	_EnumDisplayMonitors.Call(0, 0, monitors.cb, 0)
++	areas := monitors.areas
++	monitors.areas = nil
++	return areas
++}
+diff --git a/app/os.go b/app/os.go
+index 6da6d34b..d10e4639 100644
+--- a/app/os.go
++++ b/app/os.go
+@@ -52,6 +52,10 @@ type Config struct {
+ 	// decoHeight is the height of the fallback decoration for platforms such
+ 	// as Wayland that may need fallback client-side decorations.
+ 	decoHeight unit.Dp
++	// position is the initial outer top-left corner asked for with
++	// Position, when positioned is set (PageZero patch).
++	position   image.Point
++	positioned bool
+ }
+ 
+ // ConfigEvent is sent whenever the configuration of a Window changes.
+diff --git a/app/os_macos.go b/app/os_macos.go
+index 242cb597..da7b6b9e 100644
+--- a/app/os_macos.go
++++ b/app/os_macos.go
+@@ -1140,13 +1140,25 @@ func newWindow(win *callbacks, options []Option) {
+ 		window := C.gio_createWindow(w.view, C.CGFloat(cnf.Size.X), C.CGFloat(cnf.Size.Y))
+ 		// Release our reference now that the NSWindow has it.
+ 		C.CFRelease(w.view)
++		if cnf.positioned {
++			// Before Configure, so a maximised or full screen window
++			// opens on the screen of its position (PageZero patch).
++			setTopLeft(window, cnf.position)
++		}
+ 		w.Configure(options)
+-		if nextTopLeft.x == 0 && nextTopLeft.y == 0 {
+-			// cascadeTopLeftFromPoint treats (0, 0) as a no-op,
+-			// and just returns the offset we need for the first window.
++		if cnf.positioned {
++			if cnf.Mode == Windowed {
++				// setContentSize keeps the bottom edge in place.
++				setTopLeft(window, cnf.position)
++			}
++		} else {
++			if nextTopLeft.x == 0 && nextTopLeft.y == 0 {
++				// cascadeTopLeftFromPoint treats (0, 0) as a no-op,
++				// and just returns the offset we need for the first window.
++				nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
++			}
+ 			nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
+ 		}
+-		nextTopLeft = C.cascadeTopLeftFromPoint(window, nextTopLeft)
+ 		C.makeFirstResponder(window, w.view)
+ 		// makeKeyAndOrderFront assumes ownership of our window reference.
+ 		C.makeKeyAndOrderFront(window)
+diff --git a/app/os_windows.go b/app/os_windows.go
+index a356f279..6f4c84e4 100644
+--- a/app/os_windows.go
++++ b/app/os_windows.go
+@@ -116,6 +116,7 @@ func newWindow(win *callbacks, options []Option) {
+ 		}
+ 		winMap.Store(w.hwnd, w)
+ 		defer winMap.Delete(w.hwnd)
++		w.setInitialPosition(options) // PageZero patch
+ 		w.Configure(options)
+ 		w.ProcessEvent(Win32ViewEvent{HWND: uintptr(w.hwnd)})
+ 		windows.SetForegroundWindow(w.hwnd)
+diff --git a/app/os_x11.go b/app/os_x11.go
+index c0214038..5a8c9ece 100644
+--- a/app/os_x11.go
++++ b/app/os_x11.go
+@@ -236,6 +236,9 @@ func (w *x11Window) Configure(options []Option) {
+ 			shints.flags = shints.flags | C.PMaxSize
+ 		}
+ 		if shints.flags != 0 {
++			// Keep the position hint of a window that is mapped but maybe
++			// not placed yet (PageZero patch).
++			positionHints(&shints, cnf)
+ 			C.XSetWMNormalHints(w.x, w.xw, &shints)
+ 		}
+ 	}
+@@ -838,13 +841,7 @@ func newX11Window(gioWin *callbacks, options []Option) error {
+ 		return fmt.Errorf("NewX11Window: failed to create pipe: %w", err)
+ 	}
+ 
+-	x11Threads.Do(func() {
+-		if C.XInitThreads() == 0 {
+-			err = errors.New("x11: threads init failed")
+-		}
+-		C.XrmInitialize()
+-	})
+-	if err != nil {
++	if err := x11Init(); err != nil {
+ 		return err
+ 	}
+ 	dpy := C.XOpenDisplay(nil)
+@@ -883,8 +880,10 @@ func newX11Window(gioWin *callbacks, options []Option) error {
+ 		background_pixmap: C.None,
+ 		override_redirect: C.False,
+ 	}
++	// At the position of the Position option, (0, 0) without it (PageZero
++	// patch).
+ 	win := C.XCreateWindow(dpy, C.XDefaultRootWindow(dpy),
+-		0, 0, C.uint(cnf.Size.X), C.uint(cnf.Size.Y),
++		C.int(cnf.position.X), C.int(cnf.position.Y), C.uint(cnf.Size.X), C.uint(cnf.Size.Y),
+ 		0, C.CopyFromParent, C.InputOutput, nil,
+ 		C.CWEventMask|C.CWBackPixmap|C.CWOverrideRedirect, &swa)
+ 
+@@ -895,7 +894,7 @@ func newX11Window(gioWin *callbacks, options []Option) error {
+ 		xkbEventBase: xkbEventBase,
+ 		wakeups:      make(chan struct{}, 1),
+ 		dispatchFns:  make(chan func(), 20),
+-		config:       Config{Size: cnf.Size},
++		config:       Config{Size: cnf.Size, position: cnf.position, positioned: cnf.positioned},
+ 	}
+ 	w.handler = x11EventHandler{w: w, xev: new(C.XEvent), text: make([]byte, 4)}
+ 	w.notify.read = pipe[0]
+@@ -941,6 +940,12 @@ func newX11Window(gioWin *callbacks, options []Option) error {
+ 		w.ibus, _ = ibus.Start(C.GoString(C.XDisplayString(dpy)), (*ibusEventHandler)(w))
+ 	}
+ 
++	if cnf.positioned {
++		var shints C.XSizeHints
++		positionHints(&shints, cnf)
++		C.XSetWMNormalHints(dpy, win, &shints)
++	}
++
+ 	// make the window visible on the screen
+ 	C.XMapWindow(dpy, win)
+ 	w.Configure(options)
+diff --git a/app/placement.go b/app/placement.go
+new file mode 100644
+index 00000000..1a444bd2
+--- /dev/null
++++ b/app/placement.go
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package app
++
++import (
++	"image"
++
++	"gioui.org/unit"
++)
++
++// Placement is where a window is on the screens (PageZero patch, see
++// PAGEZERO.md).
++//
++// The coordinates are the platform's own screen coordinates, x to the right
++// and y down: points with the origin at the top-left corner of the main
++// screen on macOS, physical pixels of the virtual screen on Windows (the
++// process is per-monitor DPI aware) and pixels of the root window on X11.
++// They are only meant to be compared with each other and given back to
++// Position on the same platform.
++type Placement struct {
++	// Frame is the outer rectangle of the window, title bar and borders
++	// included.
++	Frame image.Rectangle
++	// WorkArea is the usable area of the screen the window is on: without
++	// the menu bar and the Dock, the taskbar or the panels.
++	WorkArea image.Rectangle
++}
++
++// placer is implemented by the drivers that can tell where their window is.
++// It is called on the window's thread.
++type placer interface {
++	placement() (Placement, bool)
++}
++
++// workAreasFn lists the work areas of the screens. The drivers that can place
++// windows set it.
++var workAreasFn func() []image.Rectangle
++
++// WorkAreas lists the usable areas of the screens, in the coordinates of
++// Placement. It is nil where windows cannot be placed (Wayland, mobile,
++// browsers). On X11 without a window manager that publishes _NET_WORKAREA it
++// is the root window, all monitors as one area.
++//
++// Call it before the window is created, not while handling a window event:
++// on macOS it runs on the main thread and first waits for the application to
++// finish launching.
++func WorkAreas() []image.Rectangle {
++	if workAreasFn == nil {
++		return nil
++	}
++	return workAreasFn()
++}
++
++// Position sets the initial position of the window's outer top-left corner,
++// in the coordinates of Placement. It counts only when the window is
++// created, on macOS, Windows and X11; later calls and other platforms ignore
++// it (a Wayland compositor alone places windows). A maximised or full screen
++// window opens on the screen at that position and goes back to it.
++func Position(x, y int) Option {
++	return func(_ unit.Metric, cnf *Config) {
++		cnf.position = image.Pt(x, y)
++		cnf.positioned = true
++	}
++}
++
++// Placement reports where the window is. It is false before the window
++// exists and where the platform cannot tell (Wayland). It runs on the
++// window's thread, so it may be called while handling an event; it must not
++// be called after the DestroyEvent.
++func (w *Window) Placement() (p Placement, ok bool) {
++	if w.driver == nil {
++		return Placement{}, false
++	}
++	d, can := w.driver.(placer)
++	if !can {
++		return Placement{}, false
++	}
++	w.Run(func() { p, ok = d.placement() })
++	return p, ok
++}
+diff --git a/app/placement_macos.go b/app/placement_macos.go
+new file mode 100644
+index 00000000..d43c201d
+--- /dev/null
++++ b/app/placement_macos.go
+@@ -0,0 +1,124 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++//go:build darwin && !ios
++
++package app
++
++/*
++#include <AppKit/AppKit.h>
++
++// Cocoa's global coordinates have y going up from the bottom of the first
++// screen (the one with the menu bar); Placement has y going down from its top.
++static CGFloat pz_primaryScreenTop(void) {
++	@autoreleasepool {
++		NSArray<NSScreen *> *screens = [NSScreen screens];
++		if ([screens count] == 0) {
++			return 0;
++		}
++		return NSMaxY([[screens objectAtIndex:0] frame]);
++	}
++}
++
++static int pz_screenCount(void) {
++	@autoreleasepool {
++		return (int)[[NSScreen screens] count];
++	}
++}
++
++static NSRect pz_screenVisibleFrame(int i) {
++	@autoreleasepool {
++		NSArray<NSScreen *> *screens = [NSScreen screens];
++		if (i < 0 || i >= (int)[screens count]) {
++			return NSZeroRect;
++		}
++		return [[screens objectAtIndex:i] visibleFrame];
++	}
++}
++
++static NSRect pz_viewWindowFrame(CFTypeRef viewRef) {
++	@autoreleasepool {
++		NSWindow *window = [(__bridge NSView *)viewRef window];
++		if (window == nil) {
++			return NSZeroRect;
++		}
++		return [window frame];
++	}
++}
++
++static NSRect pz_viewScreenVisibleFrame(CFTypeRef viewRef) {
++	@autoreleasepool {
++		NSScreen *screen = [[(__bridge NSView *)viewRef window] screen];
++		if (screen == nil) {
++			return NSZeroRect;
++		}
++		return [screen visibleFrame];
++	}
++}
++
++static void pz_setFrameTopLeft(CFTypeRef windowRef, CGFloat x, CGFloat y) {
++	@autoreleasepool {
++		NSWindow *window = (__bridge NSWindow *)windowRef;
++		[window setFrameTopLeftPoint:NSMakePoint(x, y)];
++	}
++}
++*/
++import "C"
++
++import (
++	"image"
++	"math"
++)
++
++func init() {
++	workAreasFn = macosWorkAreas
++}
++
++// flipRect converts a Cocoa rectangle to the y-down coordinates of Placement;
++// top is the top edge of the first screen in Cocoa's coordinates.
++func flipRect(r C.NSRect, top float64) image.Rectangle {
++	w, h := float64(r.size.width), float64(r.size.height)
++	if w <= 0 || h <= 0 {
++		return image.Rectangle{}
++	}
++	x0 := int(math.Round(float64(r.origin.x)))
++	y0 := int(math.Round(top - float64(r.origin.y) - h))
++	return image.Rect(x0, y0, x0+int(math.Round(w)), y0+int(math.Round(h)))
++}
++
++// macosWorkAreas lists the visible frames of the screens.
++func macosWorkAreas() []image.Rectangle {
++	<-launched
++	var areas []image.Rectangle
++	done := make(chan struct{})
++	runOnMain(func() {
++		defer close(done)
++		top := float64(C.pz_primaryScreenTop())
++		n := min(int(C.pz_screenCount()), 64)
++		for i := range n {
++			if r := flipRect(C.pz_screenVisibleFrame(C.int(i)), top); !r.Empty() {
++				areas = append(areas, r)
++			}
++		}
++	})
++	<-done
++	return areas
++}
++
++func (w *window) placement() (Placement, bool) {
++	if w.view == 0 {
++		return Placement{}, false
++	}
++	top := float64(C.pz_primaryScreenTop())
++	f := flipRect(C.pz_viewWindowFrame(w.view), top)
++	if f.Empty() {
++		return Placement{}, false
++	}
++	return Placement{Frame: f, WorkArea: flipRect(C.pz_viewScreenVisibleFrame(w.view), top)}, true
++}
++
++// setTopLeft moves the window's outer top-left corner to p, in the
++// coordinates of Placement.
++func setTopLeft(window C.CFTypeRef, p image.Point) {
++	top := float64(C.pz_primaryScreenTop())
++	C.pz_setFrameTopLeft(window, C.CGFloat(p.X), C.CGFloat(top-float64(p.Y)))
++}
+diff --git a/app/placement_test.go b/app/placement_test.go
+new file mode 100644
+index 00000000..8d76c2b8
+--- /dev/null
++++ b/app/placement_test.go
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package app
++
++import (
++	"image"
++	"testing"
++
++	"gioui.org/unit"
++)
++
++// The Position option is kept apart from the reported configuration: a
++// window that was not given one has no position, and a later option list
++// keeps it (PageZero patch).
++func TestPositionOption(t *testing.T) {
++	var cnf Config
++	cnf.apply(unit.Metric{PxPerDp: 2}, []Option{Size(800, 600)})
++	if cnf.positioned {
++		t.Fatal("positioned without the option")
++	}
++	cnf.apply(unit.Metric{PxPerDp: 2}, []Option{Position(-1920, -40), Maximized.Option()})
++	if !cnf.positioned || cnf.position != image.Pt(-1920, -40) || cnf.Mode != Maximized || cnf.Size != image.Pt(1600, 1200) {
++		t.Fatalf("got %+v", cnf)
++	}
++	var w Window
++	if _, ok := w.Placement(); ok {
++		t.Fatal("a window that does not exist has a placement")
++	}
++}
+diff --git a/app/placement_windows.go b/app/placement_windows.go
+new file mode 100644
+index 00000000..3b5aba7c
+--- /dev/null
++++ b/app/placement_windows.go
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package app
++
++import (
++	"image"
++	"runtime"
++
++	"gioui.org/app/internal/windows"
++	"gioui.org/unit"
++)
++
++// The window placement of the PageZero patch, see placement.go.
++
++func init() {
++	workAreasFn = windowsWorkAreas
++}
++
++func rectFromWin(r windows.Rect) image.Rectangle {
++	return image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
++}
++
++// windowsWorkAreas lists the work areas of the monitors in physical pixels.
++// The monitors are listed on a thread of its own that is per-monitor DPI
++// aware like the window threads; it stays locked, so it ends with the
++// goroutine and its DPI awareness is not reused.
++func windowsWorkAreas() []image.Rectangle {
++	ch := make(chan []windows.Rect, 1)
++	go func() {
++		runtime.LockOSThread()
++		windows.SetThreadDpiAwarenessContext()
++		ch <- windows.MonitorWorkAreas()
++	}()
++	var areas []image.Rectangle
++	for _, r := range <-ch {
++		if a := rectFromWin(r); !a.Empty() {
++			areas = append(areas, a)
++		}
++	}
++	return areas
++}
++
++func (w *window) placement() (Placement, bool) {
++	if w.hwnd == 0 || windows.IsIconic(w.hwnd) {
++		return Placement{}, false
++	}
++	r := windows.GetWindowRect(w.hwnd)
++	p := Placement{Frame: rectFromWin(r)}
++	if p.Frame.Empty() {
++		return Placement{}, false
++	}
++	if mi, ok := windows.GetMonitorInfo(r, windows.MONITOR_DEFAULTTONEAREST); ok {
++		p.WorkArea = rectFromWin(mi.WorkArea)
++	}
++	return p, true
++}
++
++// setInitialPosition moves the new, still hidden window to the position of
++// the Position option, before Configure. The size is set there too, in the
++// pixels of the monitor at the position, so a window that opens maximised
++// goes back to that rectangle.
++func (w *window) setInitialPosition(options []Option) {
++	var cnf Config
++	cnf.apply(unit.Metric{}, options)
++	if !cnf.positioned {
++		return
++	}
++	x, y := int32(cnf.position.X), int32(cnf.position.Y)
++	windows.SetWindowPos(w.hwnd, 0, x, y, 0, 0, windows.SWP_NOSIZE|windows.SWP_NOZORDER|windows.SWP_NOACTIVATE)
++	cnf.apply(configForDPI(windows.GetWindowDPI(w.hwnd)), options)
++	if cnf.Size.X <= 0 || cnf.Size.Y <= 0 {
++		return
++	}
++	r := windows.Rect{Right: int32(cnf.Size.X), Bottom: int32(cnf.Size.Y)}
++	if cnf.Decorated {
++		style := windows.GetWindowLong(w.hwnd, windows.GWL_STYLE)
++		windows.AdjustWindowRectEx(&r, uint32(style), 0, dwExStyle)
++	}
++	windows.SetWindowPos(w.hwnd, 0, x, y, r.Right-r.Left, r.Bottom-r.Top, windows.SWP_NOZORDER|windows.SWP_NOACTIVATE)
++}
+diff --git a/app/placement_x11.go b/app/placement_x11.go
+new file mode 100644
+index 00000000..21b2c0a9
+--- /dev/null
++++ b/app/placement_x11.go
+@@ -0,0 +1,151 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++//go:build ((linux && !android) || freebsd || openbsd) && !nox11
++
++package app
++
++/*
++#include <stdlib.h>
++#include <X11/Xlib.h>
++#include <X11/Xatom.h>
++#include <X11/Xutil.h>
++
++// pz_cardinals reads n 32-bit CARDINAL values of a window property into out.
++// It returns 0 when the property is missing or holds something else.
++static int pz_cardinals(Display *dpy, Window w, Atom prop, long n, long *out) {
++	Atom type = None;
++	int format = 0;
++	unsigned long nitems = 0, after = 0;
++	unsigned char *data = NULL;
++	if (XGetWindowProperty(dpy, w, prop, 0, n, False, XA_CARDINAL, &type, &format, &nitems, &after, &data) != Success) {
++		return 0;
++	}
++	int ok = data != NULL && type == XA_CARDINAL && format == 32 && nitems >= (unsigned long)n;
++	if (ok) {
++		// Format 32 properties come as longs.
++		long *v = (long *)data;
++		for (long i = 0; i < n; i++) {
++			out[i] = v[i];
++		}
++	}
++	if (data != NULL) {
++		XFree(data);
++	}
++	return ok;
++}
++
++static void pz_setPositionHints(XSizeHints *hints, int x, int y) {
++	hints->flags |= USPosition | PPosition;
++	hints->x = x;
++	hints->y = y;
++}
++*/
++import "C"
++
++import (
++	"errors"
++	"image"
++	"os"
++	"unsafe"
++)
++
++// The window placement of the PageZero patch, see placement.go. Xinerama and
++// XRandR are not linked, so the work area is the one _NET_WORKAREA gives for
++// all monitors together, or the root window.
++
++func init() {
++	workAreasFn = x11WorkAreas
++}
++
++var x11InitErr error
++
++// x11Init makes Xlib thread safe once, before any other Xlib call.
++func x11Init() error {
++	x11Threads.Do(func() {
++		if C.XInitThreads() == 0 {
++			x11InitErr = errors.New("x11: threads init failed")
++		}
++		C.XrmInitialize()
++	})
++	return x11InitErr
++}
++
++func x11WorkAreas() []image.Rectangle {
++	if wlDriver != nil && os.Getenv("WAYLAND_DISPLAY") != "" {
++		// The Wayland driver is tried first, and it cannot place windows.
++		return nil
++	}
++	if x11Init() != nil {
++		return nil
++	}
++	dpy := C.XOpenDisplay(nil)
++	if dpy == nil {
++		return nil
++	}
++	defer C.XCloseDisplay(dpy)
++	if a := x11WorkArea(dpy); !a.Empty() {
++		return []image.Rectangle{a}
++	}
++	return nil
++}
++
++// x11WorkArea is _NET_WORKAREA of the first desktop within the root window,
++// or the root window.
++func x11WorkArea(dpy *C.Display) image.Rectangle {
++	screen := C.XDefaultScreen(dpy)
++	full := image.Rect(0, 0, int(C.XDisplayWidth(dpy, screen)), int(C.XDisplayHeight(dpy, screen)))
++	name := C.CString("_NET_WORKAREA")
++	defer C.free(unsafe.Pointer(name))
++	var v [4]C.long
++	if atom := C.XInternAtom(dpy, name, C.True); atom != C.None &&
++		C.pz_cardinals(dpy, C.XDefaultRootWindow(dpy), atom, 4, &v[0]) != 0 {
++		a := image.Rect(int(v[0]), int(v[1]), int(v[0])+int(v[2]), int(v[1])+int(v[3])).Intersect(full)
++		if !a.Empty() {
++			return a
++		}
++	}
++	return full
++}
++
++// maxFrameExtent bounds a side of the window manager's frame.
++const maxFrameExtent = 1024
++
++func (w *x11Window) placement() (Placement, bool) {
++	var x, y C.int
++	var child C.Window
++	if C.XTranslateCoordinates(w.x, w.xw, C.XDefaultRootWindow(w.x), 0, 0, &x, &y, &child) == 0 {
++		return Placement{}, false
++	}
++	var attrs C.XWindowAttributes
++	if C.XGetWindowAttributes(w.x, w.xw, &attrs) == 0 {
++		return Placement{}, false
++	}
++	f := image.Rect(int(x), int(y), int(x)+int(attrs.width), int(y)+int(attrs.height))
++	if f.Empty() {
++		return Placement{}, false
++	}
++	// The frame of the window manager: left, right, top, bottom.
++	var e [4]C.long
++	if atom := w.atom("_NET_FRAME_EXTENTS", true); atom != C.None && C.pz_cardinals(w.x, w.xw, atom, 4, &e[0]) != 0 {
++		ok := true
++		for _, v := range e {
++			ok = ok && v >= 0 && v <= maxFrameExtent
++		}
++		if ok {
++			f.Min.X -= int(e[0])
++			f.Max.X += int(e[1])
++			f.Min.Y -= int(e[2])
++			f.Max.Y += int(e[3])
++		}
++	}
++	return Placement{Frame: f, WorkArea: x11WorkArea(w.x)}, true
++}
++
++// positionHints adds the position asked for with Position to hints. A
++// window manager reads it when the window is mapped; with the default
++// NorthWest gravity it puts the frame's top-left corner there.
++func positionHints(hints *C.XSizeHints, cnf Config) {
++	if cnf.positioned {
++		C.pz_setPositionHints(hints, C.int(cnf.position.X), C.int(cnf.position.Y))
++	}
++}

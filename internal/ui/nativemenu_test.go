@@ -117,6 +117,11 @@ func TestNSKeyEquivalent(t *testing.T) {
 		{"R", key.ModCommand | key.ModShift, "r", nsCommand | nsShift, true},
 		{".", key.ModCommand | key.ModAlt, ".", nsCommand | nsOption, true},
 		{"\\", key.ModCommand | key.ModShift, "\\", nsCommand | nsShift, true},
+		// The bookmarks and Restart: the unshifted key with Shift in the
+		// mask, the chord the window gets (Gio's shortcutkeys.go).
+		{"]", key.ModCommand | key.ModAlt | key.ModShift, "]", nsCommand | nsOption | nsShift, true},
+		{"[", key.ModCommand | key.ModAlt | key.ModShift, "[", nsCommand | nsOption | nsShift, true},
+		{".", key.ModCommand | key.ModAlt | key.ModShift, ".", nsCommand | nsOption | nsShift, true},
 		{"1", key.ModCommand, "1", nsCommand, true},
 		{key.NameF5, 0, "", 0, true},
 		{key.NameF10, key.ModCommand, "", nsCommand, true},
@@ -657,5 +662,30 @@ func TestNativeTerminateSave(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(p); !strings.Contains(string(data), "x") {
 		t.Errorf("not saved: %q", data)
+	}
+}
+
+// R67A-P2: the macOS quit reads the window position and runs the exit
+// cleanup once, as the close of the window does.
+func TestNativeQuitRunsExitCleanup(t *testing.T) {
+	h, _ := nativeHarness(t)
+	s := h.s
+	read := 0
+	s.readPlacement = func() { read++ }
+	s.disk.runDir = filepath.Join(t.TempDir(), "run")
+	if err := os.MkdirAll(s.disk.runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := s.disk.runDir
+	nmBeforeQuit(s)
+	nmBeforeQuit(s) // the DestroyEvent path calls it again
+	if read != 1 {
+		t.Errorf("the window position was read %d times, want 1", read)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the run folder is still there after the quit")
+	}
+	if !s.exitDone {
+		t.Error("exitCleanup did not run")
 	}
 }

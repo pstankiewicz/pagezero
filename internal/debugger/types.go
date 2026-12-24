@@ -222,8 +222,11 @@ var (
 	ErrNoCode      = errors.New("debugger: no code at that line")
 	ErrNoSuchPoint = errors.New("debugger: no such breakpoint")
 	ErrUnsupported = errors.New("debugger: not supported by this machine or VICE version")
-	ErrNoLines     = errors.New("debugger: no line information")
-	ErrNoBasic     = errors.New("debugger: not in the BASIC interpreter")
+	// ErrNotBuiltin is matched (errors.Is) by what the built-in emulator's
+	// debugger does not do; it is also ErrUnsupported.
+	ErrNotBuiltin = errors.New("debugger: not available on the built-in emulator")
+	ErrNoLines    = errors.New("debugger: no line information")
+	ErrNoBasic    = errors.New("debugger: not in the BASIC interpreter")
 	// ErrNoHalt: VICE did not halt the CPU when asked to, again and again.
 	ErrNoHalt = errors.New("debugger: VICE does not stop")
 )

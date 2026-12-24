@@ -82,13 +82,19 @@ func (e *Editor) scopesEdited(ed buffer.Edit) {
 	s := &e.sticky
 	s.scopesOK = false
 	s.editAt = time.Now()
+	if ed.Moved {
+		if s.have {
+			moveScopes(s.scopes, ed)
+		}
+		return
+	}
 	if delta := ed.Inserted - ed.Removed; delta != 0 && s.have {
 		L, R := ed.Line, ed.Removed
 		for i := range s.scopes {
 			sc := &s.scopes[i]
 			switch {
 			case sc.End < L:
-			case sc.Start > L+R, sc.Start == L && ed.LineStart:
+			case sc.Start > L+R, sc.Start == L && ed.LineStart, sc.Start == L+R && ed.WholeLines:
 				sc.Start += delta
 				sc.End += delta
 			default: // the edit is in the scope
@@ -96,6 +102,29 @@ func (e *Editor) scopesEdited(ed buffer.Edit) {
 			}
 		}
 	}
+}
+
+// moveScopes takes the scopes along with lines that moved, so that the old
+// list stays usable until it is computed again. When that would break the
+// order of the list (sorted by start, each scope inside its parent), or a
+// move split a scope, the list stays as it was.
+func moveScopes(list []fold.Scope, ed buffer.Edit) {
+	moved := make([]fold.Scope, len(list))
+	for i, sc := range list {
+		s, t, ok := ed.MovedRange(sc.Start, sc.End)
+		if !ok {
+			return
+		}
+		sc.Start, sc.End = s, t
+		if i > 0 && sc.Start < moved[i-1].Start {
+			return
+		}
+		if p := sc.Parent; p >= 0 && (p >= i || sc.Start < moved[p].Start || sc.End > moved[p].End) {
+			return
+		}
+		moved[i] = sc
+	}
+	copy(list, moved)
 }
 
 // Scopes returns the scopes of the text (see package fold), computed again

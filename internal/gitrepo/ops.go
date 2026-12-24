@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -299,11 +300,23 @@ func Clone(ctx context.Context, prog, url, parent, name string) (string, error) 
 		parent = abs
 	}
 	dest := filepath.Join(parent, name)
-	if _, err := os.Lstat(dest); err == nil {
-		return "", &Error{Op: "clone", Kind: KindUsage, Code: -1, Reason: "exists", Msg: "the folder exists already"}
+	// The folder is made here, and Mkdir is exclusive: whatever else makes it
+	// first is refused, and only a folder this call made is ever removed
+	// (R67A-R2). git clone takes an empty existing folder.
+	if err := os.Mkdir(dest, 0o777); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return "", &Error{Op: "clone", Kind: KindUsage, Code: -1, Reason: "exists", Msg: "the folder exists already"}
+		}
+		return "", &Error{Op: "clone", Kind: KindUsage, Code: -1, Reason: "name", Msg: "the folder cannot be made"}
 	}
 	_, err := Runner{Prog: prog, Dir: os.TempDir()}.Run(ctx, RunOpts{Timeout: CloneTimeout}, "clone", "--", url, dest)
 	if err != nil {
+		// A cancelled or timed out clone is killed, and git does not clean
+		// up after a kill. This call made dest, so what is there now is the
+		// remains of this clone (never a link).
+		if st, serr := os.Lstat(dest); serr == nil && st.IsDir() {
+			_ = os.RemoveAll(dest)
+		}
 		return "", err
 	}
 	return dest, nil

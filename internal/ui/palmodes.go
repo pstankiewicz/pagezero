@@ -649,6 +649,8 @@ func (s *state) cmdDisabledReason(c ide.Command) string {
 		return s.tr.T("palette_why_gfx")
 	case whyC64:
 		return s.tr.T("palette_why_c64")
+	case whyBuiltin:
+		return s.tr.T("why_builtin")
 	case whyBusy, whyVIC20, whyEmulat:
 		return s.machineWhy(why)
 	}
@@ -672,7 +674,7 @@ func isHexDigits(t string) bool {
 // text of the status line after a click on its greyed menu row.
 func (s *state) disabledText(c ide.Command) string {
 	if r := s.cmdDisabledReason(c); r != "" {
-		return s.cmdTitle(c) + ": " + r
+		return s.tr.TF("cmd_disabled", map[string]any{"Title": s.cmdTitle(c), "Reason": r})
 	}
 	return s.cmdTitle(c)
 }

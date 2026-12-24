@@ -348,7 +348,7 @@ func (s *Session) StepLine(ctx context.Context, mode StepMode) error {
 		}
 	}
 	over := ls.over(code)
-	op := &operation{kind: opLine, ls: ls}
+	op := &operation{kind: opLine, ls: ls, pc0: regs.PC, pcSet: true, over: over}
 	return s.resumeWith(ctx, op, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, over, 1) })
 }
 

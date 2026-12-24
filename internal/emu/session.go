@@ -10,14 +10,21 @@ import (
 	"pagezero/internal/audio"
 	"pagezero/internal/c64emu"
 	"pagezero/internal/sid"
+	"pagezero/internal/vicii"
 )
 
 // FrameDuration is one PAL frame: 19656 cycles at 985248 Hz (50.125 Hz).
 const FrameDuration = time.Duration(int64(c64emu.CyclesPerFrame) * int64(time.Second) / c64emu.ClockHz)
 
-// maxLag is how far the pacing may fall behind before it gives up catching
-// up (a slow machine or a stall) and starts again from now.
-const maxLag = 5 * FrameDuration
+// FrameDurationOf is one frame of a standard: FrameDuration for PAL, 17095
+// cycles at 1022727 Hz (59.826 Hz) for NTSC.
+func FrameDurationOf(t vicii.Timing) time.Duration {
+	return time.Duration(int64(t.CyclesPerFrame()) * int64(time.Second) / int64(t.ClockHz))
+}
+
+// maxLagFrames is how many frames the pacing may fall behind before it gives
+// up catching up (a slow machine or a stall) and starts again from now.
+const maxLagFrames = 5
 
 // Output is where the sound goes: mono samples at SampleRate.
 // internal/audio.Device is one; the tests use a fake.
@@ -45,13 +52,19 @@ type Config struct {
 	// Sound turns the SID on. Without it, or without cgo, the SID's
 	// registers still work but nothing is heard.
 	Sound bool
-	// NewChip makes the SID; nil means reSIDfp (sid.NewChip, a 6581).
+	// SIDModel is the chip model of the default SID (the zero value is the
+	// 6581). NewChip, when set, makes the chip instead.
+	SIDModel sid.Model
+	// NewChip makes the SID; nil means reSIDfp (sid.NewChip of SIDModel).
 	NewChip func() (sid.Chip, error)
 	// NewOutput makes the sound output; nil means the system's device.
 	NewOutput func() (Output, error)
 	// OnFrame is called on the session's goroutine after each frame is
 	// published (the UI asks for a redraw there). It must not block.
 	OnFrame func()
+	// Standard is the VIC-II the machine starts with: vicii.PAL (the zero
+	// value) or vicii.NTSC. Session.SetStandard changes it at a reset.
+	Standard vicii.Variant
 }
 
 // ErrClosed is returned by the methods of a closed session.
@@ -72,9 +85,12 @@ type Session struct {
 	queue  []func(*c64emu.Machine)
 	spare  []func(*c64emu.Machine) // the other queue, reused
 	bufs   [2][]byte
+	bufH   [2]int // the rows of the picture in each buffer
 	front  int    // the buffer the UI reads
 	seq    uint64 // frames published
 	closed bool
+
+	taps tapper // goroutine only: typed chords (see taps.go)
 
 	wake chan struct{} // cap 1: a command is queued or the state changed
 	quit chan struct{}
@@ -85,6 +101,7 @@ type Session struct {
 	viewAt  atomic.Int64 // unix nanoseconds: the UI last took a picture, or warp was switched on
 	viewTTL atomic.Int64 // nanoseconds without a picture taken after which warp is paced
 	jammed  atomic.Bool
+	ntsc    atomic.Bool // the machine has an NTSC VIC-II now
 	frames  atomic.Uint64
 	soundEr atomic.Pointer[error]
 
@@ -93,6 +110,16 @@ type Session struct {
 
 	resetDone bool      // goroutine only: a Reset ran and no frame was published since
 	lastDraw  time.Time // goroutine only: the last OnFrame call in warp
+
+	// held: a debugger holds the CPU (see debug.go); the machine does not
+	// run, like paused, but the user's pause is a separate flag. onHalt is
+	// called on the goroutine when a hook of the machine stopped a frame or
+	// the CPU jammed; it is set and cleared on the goroutine only.
+	held   atomic.Bool
+	onHalt func(r c64emu.StopReason)
+	// onReset is called on the goroutine after a Reset while a debugger is
+	// attached, so it sees the reset (set and cleared on the goroutine).
+	onReset func()
 }
 
 // Errors of writing a SAVE back to a mounted disk image file (see
@@ -135,13 +162,13 @@ func (s *Session) imageWritten(_ string, err error) {
 // is true. The caller must Close it.
 func NewSession(cfg Config, paused bool) (*Session, error) {
 	s := &Session{
-		vid:  newVideo(),
+		vid:  newVideo(cfg.Standard),
 		onFr: cfg.OnFrame,
 		wake: make(chan struct{}, 1),
 		quit: make(chan struct{}),
 		done: make(chan struct{}),
 	}
-	mc := c64emu.Config{ROMs: cfg.ROMs, Video: s.vid}
+	mc := c64emu.Config{ROMs: cfg.ROMs, Video: s.vid, Standard: cfg.Standard}
 	if cfg.Sound {
 		if chip, out, err := openSound(cfg); err == nil {
 			s.out = out
@@ -163,21 +190,61 @@ func NewSession(cfg Config, paused bool) (*Session, error) {
 	}
 	s.bufs[0] = make([]byte, Width*Height)
 	s.bufs[1] = make([]byte, Width*Height)
+	_, h := s.vid.r.Size()
+	s.bufH = [2]int{h, h}
+	s.ntsc.Store(m.Timing().Variant == vicii.NTSC)
 	s.paused.Store(paused)
 	go s.loop()
 	return s, nil
 }
 
+// newReSID makes the default chip; tests replace it to see the model.
+var newReSID = sid.NewChip
+
+// SetSIDModel switches the chip to a 6581 or an 8580 between two frames; the
+// registers and the sound that is playing carry on. It does nothing without
+// a chip.
+func (s *Session) SetSIDModel(m sid.Model) {
+	s.Do(func(*c64emu.Machine) {
+		if s.snd != nil {
+			if err := s.snd.chip.SetModel(m); err != nil && s.SoundErr() == nil {
+				s.setSoundErr(err)
+			}
+		}
+	})
+}
+
+// SetStandard chooses the VIC-II (vicii.PAL or vicii.NTSC) of the machine. It
+// takes effect at the next reset (Reset, a Run or a debug start resets the
+// machine), like swapping a real C64 for another: the program that runs now
+// goes on undisturbed. The picture size (Size), the frame rate and the SID's
+// clock follow it.
+func (s *Session) SetStandard(v vicii.Variant) {
+	s.Do(func(m *c64emu.Machine) { m.SetStandard(v) })
+}
+
+// NTSC reports whether the machine has an NTSC VIC-II now.
+func (s *Session) NTSC() bool { return s.ntsc.Load() }
+
+// Lines is the number of raster lines of the machine's frame now: 312 on
+// PAL, 263 on NTSC.
+func (s *Session) Lines() int {
+	if s.NTSC() {
+		return vicii.TimingFor(vicii.NTSC).Lines
+	}
+	return c64emu.LinesPerFrame
+}
+
 func openSound(cfg Config) (sid.Chip, Output, error) {
 	newChip := cfg.NewChip
 	if newChip == nil {
-		newChip = func() (sid.Chip, error) { return sid.NewChip(sid.MOS6581) }
+		newChip = func() (sid.Chip, error) { return newReSID(cfg.SIDModel) }
 	}
 	chip, err := newChip()
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := chip.SetSampling(sid.ClockPAL, sid.ResampleSinc, SampleRate); err != nil {
+	if err := chip.SetSampling(sidClock(cfg.Standard), sid.ResampleSinc, SampleRate); err != nil {
 		chip.Close()
 		return nil, nil, err
 	}
@@ -237,6 +304,9 @@ func (s *Session) Close() {
 	s.closeSound()
 }
 
+// Done is closed when the session's goroutine has ended (Close).
+func (s *Session) Done() <-chan struct{} { return s.done }
+
 // Do queues f to run on the machine between frames; it never blocks. It
 // reports false when the session is closed.
 func (s *Session) Do(f func(*c64emu.Machine)) bool {
@@ -268,6 +338,11 @@ func (s *Session) SetPaused(p bool) {
 
 // Paused reports whether the machine is paused (by the user or by a JAM).
 func (s *Session) Paused() bool { return s.paused.Load() }
+
+// Held reports whether an attached debugger holds the machine (it stopped at
+// a breakpoint, a step or a pause of the debugger). The debugger's Continue
+// lets it go; SetPaused does not.
+func (s *Session) Held() bool { return s.held.Load() }
 
 // SetWarp runs the machine as fast as it goes (no pacing, no sound).
 //
@@ -311,15 +386,24 @@ func (s *Session) Jammed() bool { return s.jammed.Load() }
 // Frames is the number of frames run.
 func (s *Session) Frames() uint64 { return s.frames.Load() }
 
-// Reset is a hard reset; a jammed machine runs again.
+// Reset is a hard reset; a jammed machine runs again. The characters still
+// queued for typing are dropped. An attached debugger sees the reset: a held
+// machine stays held and its stop is at the reset vector.
 func (s *Session) Reset() {
-	s.Do(func(m *c64emu.Machine) {
-		m.Reset()
-		s.resetDone = true
-		if s.jammed.Swap(false) {
-			s.paused.Store(false) // the JAM paused it, not the user
-		}
-	})
+	s.Do(func(*c64emu.Machine) { s.resetMachine() })
+}
+
+// resetMachine is Reset on the goroutine.
+func (s *Session) resetMachine() {
+	s.m.Reset()
+	s.taps.reset()
+	s.resetDone = true
+	if s.jammed.Swap(false) {
+		s.paused.Store(false) // the JAM paused it, not the user
+	}
+	if s.onReset != nil {
+		s.onReset()
+	}
 }
 
 // Key presses or releases a key of the matrix (see c64emu.Machine.SetKey).
@@ -332,6 +416,7 @@ func (s *Session) Key(row, col int, down bool) {
 func (s *Session) ReleaseKeys() {
 	s.Do(func(m *c64emu.Machine) {
 		m.ReleaseKeys()
+		s.taps.reset()
 		m.SetJoystick(1, 0)
 		m.SetJoystick(2, 0)
 	})
@@ -345,18 +430,28 @@ func (s *Session) Joystick(port int, bits byte) {
 // Restore presses RESTORE.
 func (s *Session) Restore() { s.Do(func(m *c64emu.Machine) { m.Restore() }) }
 
-// Frame copies the newest frame as palette indices into dst (Width*Height
-// bytes) and returns its number; 0 means no frame yet.
+// Size is the size in pixels of the newest frame: Width by Height on PAL,
+// Width by NTSCHeight on NTSC.
+func (s *Session) Size() (w, h int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Width, s.bufH[s.front]
+}
+
+// Frame copies the newest frame as palette indices into dst (Size: Width
+// times the height, row-major) and returns its number; 0 means no frame yet.
 func (s *Session) Frame(dst []byte) uint64 {
 	s.touchView()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	copy(dst, s.bufs[s.front])
+	copy(dst, s.bufs[s.front][:Width*s.bufH[s.front]])
 	return s.seq
 }
 
-// FrameRGBA draws the newest frame into dst (Width x Height) when it is not
-// the one numbered have; it returns the frame's number.
+// FrameRGBA draws the newest frame into dst when it is not the one numbered
+// have; it returns the frame's number. dst should have the frame's Size; rows
+// beyond either height are left as they are, and a dst narrower than Width
+// gets nothing.
 func (s *Session) FrameRGBA(dst *image.RGBA, have uint64) uint64 {
 	s.touchView()
 	s.mu.Lock()
@@ -365,7 +460,11 @@ func (s *Session) FrameRGBA(dst *image.RGBA, have uint64) uint64 {
 		return have
 	}
 	src := s.bufs[s.front]
-	for y := 0; y < Height; y++ {
+	if dst.Rect.Dx() < Width {
+		return s.seq
+	}
+	rows := min(s.bufH[s.front], dst.Rect.Dy())
+	for y := 0; y < rows; y++ {
 		row := dst.Pix[y*dst.Stride : y*dst.Stride+Width*4]
 		line := src[y*Width : (y+1)*Width]
 		for x, c := range line {
@@ -392,6 +491,9 @@ func (s *Session) drain() {
 		f(s.m)
 		q[i] = nil
 	}
+	if len(q) > 0 {
+		s.ntsc.Store(s.m.Timing().Variant == vicii.NTSC) // a reset may have switched it
+	}
 	s.mu.Lock()
 	s.spare = q[:0]
 	s.mu.Unlock()
@@ -400,8 +502,10 @@ func (s *Session) drain() {
 // publish makes the renderer's picture the front buffer.
 func (s *Session) publish() {
 	back := 1 - s.front // only this goroutine changes front
-	copy(s.bufs[back], s.vid.r.Frame())
+	fr := s.vid.r.Frame()
+	copy(s.bufs[back], fr)
 	s.mu.Lock()
+	s.bufH[back] = len(fr) / Width
 	s.front = back
 	s.seq++
 	s.mu.Unlock()
@@ -473,9 +577,10 @@ func (s *Session) loop() {
 		}
 		if s.resetDone {
 			s.resetDone = false
-			if s.paused.Load() {
+			if s.paused.Load() && s.onHalt == nil {
 				// A Reset while paused: run one frame so the picture is the
-				// reset machine's and not the one from before.
+				// reset machine's and not the one from before. Not under the
+				// debugger: its hooks must see every instruction it runs.
 				s.m.RunFrame()
 				if s.snd != nil {
 					s.snd.take()
@@ -483,7 +588,7 @@ func (s *Session) loop() {
 				s.publish()
 			}
 		}
-		if s.paused.Load() {
+		if s.paused.Load() || s.held.Load() {
 			s.stopSound()
 			select {
 			case <-s.quit:
@@ -496,10 +601,28 @@ func (s *Session) loop() {
 		if s.snd != nil {
 			s.snd.skip = s.warp.Load() // warp does not clock the chip
 		}
-		if s.m.RunFrame() == c64emu.StopJam {
+		s.stepTaps()
+		switch r := s.m.RunFrame(); r {
+		case c64emu.StopJam:
 			s.jammed.Store(true)
-			s.paused.Store(true)
-		} else {
+			if s.onHalt != nil {
+				// The debugger holds the CPU and says why; Reset lets it go.
+				s.held.Store(true)
+				s.onHalt(r)
+			} else {
+				s.paused.Store(true)
+			}
+		case c64emu.StopExec, c64emu.StopAccess:
+			// A hook of the debugger stopped the frame: the picture so far
+			// is shown and the rest of the frame runs when it lets go.
+			s.held.Store(true)
+			if s.onHalt != nil {
+				s.onHalt(r)
+			}
+			s.publish()
+			s.stopSound()
+			continue
+		default:
 			s.jammed.Store(false) // the CPU runs: a JAM seen before is over
 		}
 		s.publish()
@@ -513,9 +636,10 @@ func (s *Session) loop() {
 			// Warp with nobody looking: keep the pace of a real machine
 			// but stay silent.
 		}
-		next = next.Add(FrameDuration)
+		d := FrameDurationOf(s.m.Timing())
+		next = next.Add(d)
 		now := time.Now()
-		if now.Sub(next) > maxLag {
+		if now.Sub(next) > maxLagFrames*d {
 			next = now
 		}
 		if !s.sleepUntil(timer, next) {
@@ -543,7 +667,7 @@ func (s *Session) sleepUntil(timer *time.Timer, at time.Time) bool {
 		case <-s.wake:
 			timer.Stop()
 			s.drain()
-			if s.paused.Load() || s.fast() {
+			if s.paused.Load() || s.held.Load() || s.fast() {
 				return true
 			}
 		}

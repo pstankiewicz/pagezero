@@ -263,7 +263,7 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
-		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil {
+		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil && !d.builtin {
 			so.StartAddr, so.HasStartAddr = t.Addr, true
 			// The wait for the load has its own budget (sysLoadWait), not
 			// what is left of the autostart's.
@@ -277,6 +277,9 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 	if err != nil {
 		return fmt.Errorf("restarting the program: %w", err)
 	}
+	d.mu.Lock()
+	d.restarts++
+	d.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Debug = d.Status()
 		st.SysWaiting = false

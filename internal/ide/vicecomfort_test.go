@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"pagezero/internal/build"
 	"pagezero/internal/debugger"
@@ -281,8 +282,8 @@ func TestRestartUnderDebuggerKeepsTheDebugSession(t *testing.T) {
 	if fake.Count("Autostart") != 2 {
 		t.Fatalf("the program was not started again: %q", fake.Calls())
 	}
-	if st := r.ctl.Status(); !st.Debug.Active {
-		t.Fatalf("the debug session ended: %+v", st.Debug)
+	if st := r.ctl.Status(); !st.Debug.Active || st.Debug.Restarts != 1 {
+		t.Fatalf("the debug session ended or the restart was not counted: %+v", st.Debug)
 	}
 	// The rebuild may move a line: the point is put again, once.
 	if fake.Count("AddBreakpoint a.bas:2") != 2 || fake.Count("RemovePoint") != 1 {
@@ -303,5 +304,30 @@ func TestRunProgramStartsAFinishedPRGWithoutBuild(t *testing.T) {
 	<-r.sessions
 	if cf.builds != 0 {
 		t.Fatalf("%d builds", cf.builds)
+	}
+}
+
+// R65C-R2: an emulator that ends while a reused run loads its program leaves
+// "Exited", never "Running".
+func TestReusedRunWithEmulatorGoneDuringTheLoadIsNotRunning(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	r.comfort()
+	r.start(true)
+	r.wait("first run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	s1 := <-r.sessions
+	r.ctl.deps.StartProgram = func(ctx context.Context, s Session, path string) error {
+		s1.end(nil, "") // the user closes the window while the program loads
+		<-s1.exited
+		time.Sleep(50 * time.Millisecond) // the first watch has seen it and gone quiet
+		return nil
+	}
+	r.start(true)
+	r.wait("exit", func(st Status) bool { return st.Kind == KindExited })
+	time.Sleep(100 * time.Millisecond)
+	if k := r.ctl.Status().Kind; k != KindExited {
+		t.Fatalf("status %v, want exited", k)
+	}
+	if r.ctl.SessionRunning() {
+		t.Fatal("the dead session is still kept")
 	}
 }

@@ -31,7 +31,7 @@ func (s *state) rewindRefusal() string {
 	case d == nil:
 		return s.tr.TF("status_rewind_no_session", s.runKeys())
 	case !d.CanRewind():
-		return s.tr.T("status_rewind_off")
+		return s.rewindOffText(d)
 	case !s.dbgStatus.Stopped():
 		return s.tr.T("status_rewind_running")
 	}
@@ -88,6 +88,8 @@ func (s *state) rewindSentence(err error) (string, bool) {
 		return s.tr.T("status_rewind_off"), true
 	case errors.Is(err, ide.ErrRewindDrive):
 		return s.tr.T("status_rewind_drive"), true
+	case errors.Is(err, ide.ErrRewindDriveLine):
+		return s.tr.T("status_rewind_drive_line"), true
 	case errors.Is(err, debugger.ErrRewindDiverged):
 		return s.tr.T("status_rewind_diverged"), true
 	case errors.Is(err, debugger.ErrRewindNoEarlier):
@@ -111,6 +113,10 @@ func (s *state) rewindSentence(err error) (string, bool) {
 func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	dbg := s.ctl.Debug()
+	if dbg != nil && dbg.Builtin() {
+		s.layoutEmpty(pp, r, icons.History, s.tr.T("why_builtin"), emptyBtn{})
+		return
+	}
 	if dbg == nil || !dbg.CanRewind() {
 		s.layoutEmpty(pp, r, icons.History, s.tr.T("status_rewind_off"), emptyBtn{act: actOpenSettings, icon: icons.Settings})
 		return

@@ -122,9 +122,10 @@ func (s *state) settingsEditCommit() {
 			return
 		}
 		ctl := s.ctl
-		s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Secret = ultPwMarker },
-			func() error { return ctl.SetUltimatePassword(pw) })
-		st.note = s.tr.T("settings_hw_ult_pw_saved")
+		if s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Secret = ultPwMarker },
+			func() error { return ctl.SetUltimatePassword(pw) }) {
+			st.note = s.tr.T("settings_hw_ult_pw_saved")
+		}
 	}
 }
 
@@ -135,9 +136,10 @@ func (s *state) askPasswordInFile(path, pw string) {
 	st := &s.setd
 	s.showModal(s.tr.T("settings_hw_ult_pw_consent_title"), s.tr.T("settings_hw_ult_pw_consent_msg"),
 		modalBtn{label: s.tr.T("settings_hw_ult_pw_consent_yes"), def: true, act: func() {
-			s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = pw },
-				func() error { return settings.SetUltimatePasswordFile(path, pw) })
-			st.note = s.tr.T("settings_hw_ult_pw_saved_file")
+			if s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = pw },
+				func() error { return settings.SetUltimatePasswordFile(path, pw) }) {
+				st.note = s.tr.T("settings_hw_ult_pw_saved_file")
+			}
 		}},
 		modalBtn{label: s.tr.T("settings_hw_ult_pw_consent_no"), cancel: true, act: func() {
 			st.note = s.tr.T("settings_hw_ult_pw_not_saved")
@@ -169,14 +171,15 @@ func (s *state) ultClearPasswordNow() {
 	}
 	if !s.ultPwStored() && s.ultPwInFile() {
 		path, failMsg := s.cfg.SettingsPath(), s.tr.T("settings_hw_ult_pw_clear_fail")
-		s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = "" },
+		if s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Password = "" },
 			func() error {
 				if err := settings.RemoveUltimatePasswordFile(path); err != nil {
 					return errors.New(failMsg)
 				}
 				return nil
-			})
-		st.note = s.tr.T("settings_hw_ult_pw_cleared_file")
+			}) {
+			st.note = s.tr.T("settings_hw_ult_pw_cleared_file")
+		}
 		return
 	}
 	if !s.ultPwStored() {
@@ -184,9 +187,10 @@ func (s *state) ultClearPasswordNow() {
 		return
 	}
 	ctl := s.ctl
-	s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Secret = "" },
-		func() error { return ctl.ClearUltimatePassword() })
-	st.note = s.tr.T("settings_hw_ult_pw_cleared")
+	if s.settingsWrite(func(x *settings.Settings) { x.Ultimate.Secret = "" },
+		func() error { return ctl.ClearUltimatePassword() }) {
+		st.note = s.tr.T("settings_hw_ult_pw_cleared")
+	}
 }
 
 // ultTimeoutStep chooses the next or previous timeout.

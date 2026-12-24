@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"image"
+	"io/fs"
 	"os"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
@@ -73,9 +75,11 @@ const (
 	setUltClear // removes the password from the keychain
 	setUltTest
 	setRunTarget // VICE or the built-in emulator
+	setKeyboard  // positional or symbolic keys of the built-in emulator
 	setKernalROM // the ROM files of the built-in emulator
 	setBasicROM
 	setCharROM
+	setSIDModel // 6581 or 8580 in the built-in emulator
 )
 
 type setRow struct {
@@ -106,6 +110,7 @@ type settingsUI struct {
 	// language). A selection by arrow key or click arms it.
 	armed  bool
 	loaded bool              // the file has been read for this opening
+	broken error             // why the file read for this opening did not load
 	disk   settings.Settings // what the file holds: the read, plus the writes that succeeded
 	last   chan struct{}     // closed when the latest background write is done
 	pend   int               // background writes not finished
@@ -168,9 +173,9 @@ func settingsRows() []setRow {
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
-		h("settings_cat_run"), r(setRunTarget), r(setReuse), r(setFastGuest),
-		h("settings_cat_vice"), r(setVideo), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
-		h("settings_cat_builtin"), r(setKernalROM), r(setBasicROM), r(setCharROM),
+		h("settings_cat_run"), r(setRunTarget), r(setVideo), r(setReuse), r(setFastGuest),
+		h("settings_cat_vice"), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
+		h("settings_cat_builtin"), r(setKeyboard), r(setKernalROM), r(setBasicROM), r(setCharROM), r(setSIDModel),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
 		r(setUltHost), r(setUltPassword), r(setUltClear), r(setUltTimeout), r(setUltTest),
@@ -272,15 +277,36 @@ func (s *state) settingsReload() {
 	st.loaded = false
 	st.gen++
 	gen := st.gen
-	s.bg(func() func() {
-		set := s.loadSettingsFile()
+	s.bgOnPanic(func() func() {
+		if settingsLoadHook != nil {
+			settingsLoadHook()
+		}
+		set, err := s.loadSettingsFileErr()
 		supported := s.settingsLoadPassword(&set)
 		return func() {
 			if st.gen != gen {
 				return
 			}
 			st.set, st.disk, st.loaded, st.pwSupported = set, set, true, supported
+			// A file that does not load is said in the dialog, which shows
+			// the defaults, and no change is written into it (R65E-P1).
+			st.broken = nil
+			if err != nil {
+				st.broken = err
+				st.note = s.settingsBrokenText(err)
+			} else {
+				s.dropToastKey(settingsBrokenToast)
+			}
 		}
+	}, func() {
+		// The read failed: the dialog does not wait for it forever, and
+		// writes nothing over a file it has not read (R65E-P2).
+		if st.gen != gen {
+			return
+		}
+		st.set, st.disk, st.loaded = settings.Default(), settings.Default(), true
+		st.broken = errSettingsNotRead
+		st.note = s.tr.TF("bg_failed", map[string]any{"Job": s.bgJobLabel("settingsReload")})
 	})
 }
 
@@ -288,8 +314,18 @@ func (s *state) settingsReload() {
 // writes the file on a goroutine. A failed write puts back what the file
 // holds (not a copy taken before the toggle: two failed writes in a row would
 // then leave the dialog showing a value the file does not have) and says why.
-func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) {
+//
+// It returns false, and writes nothing, while the file does not load: the
+// dialog then shows the defaults, not the file (R65E-P1).
+func (s *state) settingsWrite(patch func(*settings.Settings), write func() error) bool {
 	st := &s.setd
+	if st.broken != nil {
+		st.note = s.tr.TF("settings_not_saved_broken", map[string]any{"Line": settings.LoadErrorLine(st.broken)})
+		if st.broken == errSettingsNotRead {
+			st.note = s.tr.T("settings_not_saved_unread")
+		}
+		return false
+	}
 	patch(&st.set)
 	st.note = s.tr.T("settings_saved")
 	s.histConfigure(st.set.History)
@@ -309,6 +345,7 @@ func (s *state) settingsWrite(patch func(*settings.Settings), write func() error
 			s.histConfigure(st.set.History)
 		}
 	})
+	return true
 }
 
 // settingsCategory is the index of the category title above row i, -1 when
@@ -433,9 +470,10 @@ func (s *state) settingsStep(dir int) {
 				return
 			}
 			path := s.cfg.SettingsPath()
-			s.look.wordWrap = m
-			s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
-				func() error { return settings.SetEditorWordWrap(path, m) })
+			if s.settingsWrite(func(x *settings.Settings) { x.Editor.WordWrap = m },
+				func() error { return settings.SetEditorWordWrap(path, m) }) {
+				s.look.wordWrap = m // new tabs follow it, only once it is saved (R67A-P1)
+			}
 			return
 		case setHWPort:
 			s.hwPortStep(-1)
@@ -531,9 +569,10 @@ func (s *state) settingsToggle(i int) {
 	path := s.cfg.SettingsPath()
 	var patch func(*settings.Settings)
 	var write func() error
+	var apply func() // a side effect, run only when settingsWrite accepted the change
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget, setSIDModel, setKeyboard:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -570,6 +609,7 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.Video = v }
 		write = func() error { return settings.SetEmulatorVideo(path, v) }
+		apply = func() { s.emuSetVideo(v) } // the built-in machine takes it at its next reset
 	case setWarp:
 		v := !st.set.Emulator.WarpUntilStart
 		patch = func(x *settings.Settings) { x.Emulator.WarpUntilStart = v }
@@ -584,7 +624,7 @@ func (s *state) settingsToggle(i int) {
 		write = func() error { return settings.SetDebugErrorHelp(path, v) }
 	case setWrap:
 		mode := wrapModeNext(wrapModeOf(st.set.Editor.WordWrap))
-		s.look.wordWrap = mode // new tabs follow it at once
+		apply = func() { s.look.wordWrap = mode } // new tabs follow it at once
 		patch = func(x *settings.Settings) { x.Editor.WordWrap = mode }
 		write = func() error { return settings.SetEditorWordWrap(path, mode) }
 	case setRaise:
@@ -646,6 +686,21 @@ func (s *state) settingsToggle(i int) {
 		}
 		patch = func(x *settings.Settings) { x.Emulator.RunTarget = v }
 		write = func() error { return settings.SetEmulatorRunTarget(path, v) }
+	case setSIDModel:
+		v := settings.SID8580
+		if st.set.Emulator.SID8580() {
+			v = settings.SID6581
+		}
+		patch = func(x *settings.Settings) { x.Emulator.SIDModel = v }
+		write = func() error { return settings.SetEmulatorSIDModel(path, v) }
+		apply = func() { s.emuSetSID(v) } // the running machine switches chips at once
+	case setKeyboard:
+		v := settings.KeyboardSymbolic
+		if st.set.Emulator.SymbolicKeys() {
+			v = settings.KeyboardPositional
+		}
+		patch = func(x *settings.Settings) { x.Emulator.Keyboard = v }
+		write = func() error { return settings.SetEmulatorKeyboard(path, v) }
 	case setRememberWin:
 		v := !st.set.Emulator.RememberWindow
 		patch = func(x *settings.Settings) { x.Emulator.RememberWindow = v }
@@ -660,29 +715,57 @@ func (s *state) settingsToggle(i int) {
 		st.note = s.tr.T("settings_saved")
 		return
 	}
-	s.settingsWrite(patch, write)
-	st.note = s.settingsSavedNote(st.rows[i].kind)
+	if s.settingsWrite(patch, write) {
+		if apply != nil {
+			apply()
+		}
+		st.note = s.settingsSavedNote(st.rows[i].kind)
+	}
 }
 
 // settingsOpenFile closes the dialog and opens settings.toml in the editor;
-// a missing file is created empty first.
+// a missing file is created empty first. The disk is checked on a goroutine
+// (ux-principles 3.2).
 func (s *state) settingsOpenFile() {
 	if s.cfg == nil {
 		return
 	}
 	path := s.cfg.SettingsPath()
-	if _, err := os.Stat(path); err != nil {
-		if mkErr := os.MkdirAll(filepath.Dir(path), 0o700); mkErr != nil {
-			s.settingsErr(mkErr)
-			return
+	s.bg(func() func() {
+		err := ensureSettingsFile(path)
+		return func() {
+			if err != nil {
+				s.settingsErr(err)
+				if !s.setd.open {
+					s.status = s.setd.note // from the toast: the dialog is not there to say it
+				}
+				return
+			}
+			s.setd.open = false
+			s.openPath(path)
 		}
-		if wErr := os.WriteFile(path, nil, 0o600); wErr != nil {
-			s.settingsErr(wErr)
-			return
-		}
+	})
+}
+
+// ensureSettingsFile creates an empty settings file when there is none. An
+// existing file is never touched, and an error of the check other than "does
+// not exist" is returned (R65E-R4).
+func ensureSettingsFile(path string) error {
+	_, err := os.Stat(path)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	s.setd.open = false
-	s.openPath(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil // made between the check and now: leave it
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (s *state) settingsLabel(r setRow) string {
@@ -765,8 +848,12 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_remember_window")
+	case setKeyboard:
+		return s.tr.T("settings_keyboard")
 	case setRunTarget:
 		return s.tr.T("settings_run_target")
+	case setSIDModel:
+		return s.tr.T("settings_sid_model")
 	case setKernalROM:
 		return s.tr.T("settings_kernal_rom")
 	case setBasicROM:
@@ -855,8 +942,12 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_reuse")
 	case setRememberWin:
 		return s.tr.T("settings_desc_remember_window")
+	case setKeyboard:
+		return s.tr.T("settings_desc_keyboard")
 	case setRunTarget:
 		return s.tr.T("settings_desc_run_target")
+	case setSIDModel:
+		return s.tr.T("settings_desc_sid_model")
 	case setKernalROM, setBasicROM, setCharROM:
 		return s.tr.T("settings_desc_rom")
 	case setOpenFile:
@@ -914,6 +1005,9 @@ func settingsEmulatorRow(kind int) bool {
 func (s *state) settingsSavedNote(kind int) string {
 	if !settingsEmulatorRow(kind) {
 		return s.tr.T("settings_saved")
+	}
+	if kind == setVideo && s.emu.sess != nil {
+		return s.tr.T("settings_saved_video_builtin") // VICE and the running built-in machine
 	}
 	if s.ctl != nil && s.ctl.SessionRunning() {
 		return s.tr.T("settings_saved_restart")
@@ -995,6 +1089,16 @@ func (s *state) settingsValue(r setRow) string {
 			return s.tr.T("settings_run_target_builtin")
 		}
 		return s.tr.T("settings_run_target_vice")
+	case setSIDModel:
+		if st.set.Emulator.SID8580() {
+			return s.tr.T("settings_sid_8580")
+		}
+		return s.tr.T("settings_sid_6581")
+	case setKeyboard:
+		if st.set.Emulator.SymbolicKeys() {
+			return s.tr.T("settings_keyboard_symbolic")
+		}
+		return s.tr.T("settings_keyboard_positional")
 	case setKernalROM:
 		return s.emuROMValue(st.set.Emulator.KernalROM)
 	case setBasicROM:
@@ -1575,3 +1679,32 @@ func (st *settingsUI) selectInView(rows int) {
 		}
 	}
 }
+
+// settingsBrokenToast is the key of the toast that says the settings file
+// does not load.
+const settingsBrokenToast = "settings-unreadable"
+
+// settingsBrokenText says that settings.toml does not load, with the line
+// and the reader's own text (capped), and the next step.
+func (s *state) settingsBrokenText(err error) string {
+	detail := s.osErrText(err)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		detail = strings.TrimPrefix(firstLine(err), "settings: ")
+	}
+	return s.tr.TF("settings_unreadable", map[string]any{"Line": settings.LoadErrorLine(err), "Err": capText(detail, 160)})
+}
+
+// settingsUnreadable shows, once, that the settings file does not load, with
+// an action that opens it (R65E-P1).
+func (s *state) settingsUnreadable(err error) {
+	s.notify(notice{kind: toastError, key: settingsBrokenToast, sticky: true, text: s.settingsBrokenText(err),
+		acts: []toastAct{{label: s.tr.T("settings_open_file_act"), primary: true, act: s.settingsOpenFile}}})
+}
+
+// errSettingsNotRead marks a dialog whose read of the file failed with an
+// internal error; settingsLoadHook lets a test make it fail.
+var (
+	errSettingsNotRead = errors.New("settings: the file was not read")
+	settingsLoadHook   func()
+)

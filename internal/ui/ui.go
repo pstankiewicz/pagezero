@@ -61,6 +61,9 @@ type Options struct {
 	// SmokeReport is the path of a JSON file that follows the window's state
 	// (see smokereport.go); empty for none. Only the smoke harness sets it.
 	SmokeReport string
+	// CrashLog is crash.log when the last run crashed (the window says so
+	// once, with an action that opens it); empty otherwise.
+	CrashLog string
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -343,6 +346,7 @@ type state struct {
 	cfg        *ide.UserConfig
 	keymap     *ide.Keymap
 	sess       *ide.SavedSession
+	win        winState // the IDE window size and mode, for the next start
 	grid       grid
 	exp        projectTree
 	menu       menuState
@@ -419,6 +423,10 @@ type state struct {
 	gp         gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
+	// readPlacement asks the window where it is (nil in tests); exitDone
+	// says exitCleanup has run (see window_state.go).
+	readPlacement func()
+	exitDone      bool
 	// raiseWindow brings the window to the front (nil in tests); a window
 	// system that refuses it leaves the window where it is.
 	raiseWindow func()
@@ -467,8 +475,17 @@ func newState(opts Options, wake func()) *state {
 	s.inlineVals = settings.Default().Debug.InlineValues
 	s.git = gitdiff.New(wake, s.gitProgram)
 	themeID, motionMode := "", settings.MotionSystem
-	if deps.LoadSettings != nil {
-		if set, err := deps.LoadSettings(); err == nil {
+	if load := deps.LoadSettings; load != nil {
+		if s.cfg != nil && opts.Deps == nil {
+			// The same file the default loader reads, at the window's path.
+			load = func() (settings.Settings, error) {
+				set, _, err := settings.Load(s.cfg.SettingsPath())
+				return set, err
+			}
+		}
+		if set, err := load(); err != nil {
+			s.settingsUnreadable(err)
+		} else {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
@@ -482,6 +499,9 @@ func newState(opts Options, wake func()) *state {
 			themeID = set.UI.Theme
 			motionMode = set.UI.Motion()
 		}
+	}
+	if opts.CrashLog != "" {
+		s.crashReport(opts.CrashLog)
 	}
 	s.applyTheme(themeID, false)
 	s.applyMotion(motionMode, false)
@@ -502,6 +522,8 @@ func newState(opts Options, wake func()) *state {
 		}
 		if sess, err := ide.LoadSession(s.cfg.SessionPath()); err == nil {
 			s.sess = sess
+		} else {
+			s.sessionUnreadable(err)
 		}
 	}
 	s.setFilters()
@@ -560,6 +582,7 @@ func newState(opts Options, wake func()) *state {
 			arg = s.sess.Last
 		}
 	}
+	s.win.bench = opts.Bench != nil
 	s.discover(arg)
 	if s.isGfxArg(opts.Path) {
 		s.openGfxFile(opts.Path)
@@ -584,11 +607,19 @@ func Run(w *app.Window, opts Options) error {
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
 	title := s.windowTitle()
 	ts := newTitleSync(title)
-	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)),
-		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)))
+	// The size, the mode and the position of the last close come back
+	// (R65E-R1); the position only on a screen that is still there.
+	ww, wh, wmode := s.windowRestore()
+	wopts := []app.Option{app.Title(title), app.Size(unit.Dp(ww), unit.Dp(wh)),
+		app.MinSize(unit.Dp(windowMinWidthDp), unit.Dp(windowMinHeightDp)), wmode.Option()}
+	if p, ok := s.windowPosition(app.WorkAreas); ok {
+		wopts = append(wopts, app.Position(p.X, p.Y))
+	}
+	w.Option(wopts...)
 
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
+	s.readPlacement = func() { s.windowRead(w) }
 	s.raiseWindow = func() { w.Perform(system.ActionRaise) }
 	var ops op.Ops
 	var smoke *smokeWriter
@@ -603,11 +634,7 @@ func Run(w *app.Window, opts Options) error {
 		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
-			s.settingsFlush(time.Second)
-			s.histFlush(time.Second)
-			s.saveSession()
-			s.cleanRunDir()
-			s.cleanEncRunDir()
+			s.exitCleanup()
 			if smoke != nil {
 				r := s.smokeReport()
 				r.Closing = true
@@ -615,19 +642,28 @@ func Run(w *app.Window, opts Options) error {
 			}
 			return e.Err
 		case *app.ClosingEvent:
+			s.windowRead(w)
 			if s.closeRequested() {
 				e.Abort()
 			}
 		case app.ConfigEvent:
+			s.windowSeen(e.Config, s.win.pxPerDp)
+			s.windowRead(w)
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
 			}
 			s.menu.altDown = false
 			if e.Config.Focused {
 				s.onFocus()
+			} else {
+				s.emuReleaseAll() // no C64 key stays down while the window is away
 			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
+			if gtx.Metric.PxPerDp > 0 && gtx.Metric.PxPerDp != s.win.pxPerDp {
+				s.win.pxPerDp = gtx.Metric.PxPerDp
+				s.windowSeen(app.Config{Size: e.Size, Mode: s.win.mode}, s.win.pxPerDp)
+			}
 			if opts.Bench != nil {
 				opts.Bench.beforeFrame(s.ed)
 			}
@@ -701,7 +737,7 @@ func (s *state) add(d *document.Document) *openDoc {
 	s.histTrack(od)
 	s.extTrack(od)
 	d.Buf.SetOnTrim(func() { s.status = s.tr.T("status_undo_trimmed") })
-	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e); s.shiftBookmarks(od, e) })
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftMarkers(od, e) })
 	s.docs = append(s.docs, od)
 	return od
 }
@@ -867,6 +903,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.focus = false
 		s.panel.focusReq = false
 	}
+	s.idleDockFrame(gtx)
 	if s.panel.focusReq {
 		s.panel.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &s.panel})

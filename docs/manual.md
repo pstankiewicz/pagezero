@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.8.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.9.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -29,6 +29,7 @@ Contents:
     - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
     - 3.6 [Other editors (language server)](#36-other-editors-language-server)
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
+    - 3.8 [Version history](#38-version-history)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
     - 5.1 [The built-in emulator](#51-the-built-in-emulator)
@@ -363,7 +364,8 @@ window as `pagezero ./build`. `pagezero -h` lists the commands too, and
   Tests that call into the BASIC or KERNAL need the ROMs of your VICE
   ([section 5](#5-vice-and-the-roms)); without them such a test is a warning,
   not a failure. A project without tests is not an error: the command says
-  "No tests found". The game tests of the IDE need VICE and are not run here.
+  "No tests found". The game tests of the IDE need VICE and are not run here
+  (the MCP tool `game_test` runs them, [section 3.5](#35-ai-agents-mcp)).
 - `run` builds, starts VICE for the project's machine the way `Build > Build
   and Run` does (a BASIC or machine code program is watched for run time
   errors by the same code) and waits until the emulator ends, because the
@@ -547,6 +549,62 @@ never trusts a folder by itself, and the agent has no tool for it.
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
+- Knowing when a BASIC program has finished: `run` with `stop_at_ready`
+  true, or `wait_stop` with `until_ready` true, stops a BASIC V2 program on
+  the C64 (other machines get a clear refusal: BASIC programs are debugged on
+  the C64 only) when it ends (END, STOP, its last line, RUN/STOP, or
+  a run time error) and lets BASIC go on to READY, so the screen shows
+  `READY.` (and the error message). `wait_stop` then reports the reason
+  `BASIC ready`, `ended` (`END`, `BREAK` or `error`), `basic_line` and the
+  error text. It is a breakpoint on BASIC's common end of END and STOP
+  ($A84B) with the condition `@cpu:$3a != $ff`, which holds only while a
+  program runs, so a command typed at READY never stops there. The stop is
+  per run: `stop`, or a `run` without `stop_at_ready`, removes it. A
+  breakpoint of your own at $A84B is never changed (the call is refused). Arm it with `run` when the program may end quickly: one that
+  ended before `until_ready` was called is not seen. It needs the debugger
+  and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
+- `screen`: the text screen of the running program (it pauses the program
+  for a moment, or reads a stopped one). On the C64 it is 40x25 from the
+  screen the VIC shows now (the VIC bank in $DD00 and the screen base in
+  $D018), not always $0400; on the VIC-20 the size and place come from the
+  VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
+  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
+  cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
+  and `png` writes a picture of the display to a `.png` file in the build
+  folder (`build/...`; any other place is refused; C64 only, the VIC-20's
+  colours have no table yet).
+- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+  screen, in any letter case, also when it wraps to the next row; it reads
+  the screen about five times a second.
+- `type`: types keys into the running program through the KERNAL keyboard
+  buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
+  of either case are the plain letter keys (capitals on the default
+  screen), a new line is RETURN, and `{name}` is a key by its petcat name:
+  `{return}`, `{up}`, `{down}`, `{left}`, `{right}` (or `{rght}`), `{home}`,
+  `{clr}`, `{del}`, `{inst}`, `{f1}` to `{f8}`, `{rvon}`, colours; `{$xx}`
+  or `{147}` is any PETSCII code and `{3 down}` repeats one. At most 512
+  keys; the buffer holds ten, so a longer text is fed as the program reads
+  it (up to `timeout_seconds`), and the result says how many keys were
+  typed and how many are left. A program that reads the keyboard matrix
+  itself (most games) does not see these keys; use a game test for those.
+  In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
+  one key of a long text can be lost; check the screen when it matters.
+- `game_test`: builds the target and replays the game tests
+  (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
+  in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
+  the IDE: passed and failed counts, and per file the frames, the
+  assertions and each failed one (frame, what, got, want), or the error.
+  C64 programs only; call `stop` first, as the tests start VICE themselves.
+- `listing`: builds a BASIC or structured BASIC target and returns the
+  numbered BASIC listing read back from the built PRG (PageZero's own
+  detokeniser, petcat's text: lower case keywords, `{control codes}`), with
+  each line's LIST length (the number, a space and the text, a control code
+  counting as one) and `over_screen_line` past the 80 characters of the C64's
+  screen editor. For structured BASIC it adds `source_lines` (every `.sbas`
+  line with the BASIC line it went into) and `variables` (every long name
+  with its two-letter BASIC name; PROC and FUNCTION locals as
+  `proc.name`), from the same compiler run as the build; `stale` says the
+  sources changed after the build.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
@@ -556,8 +614,9 @@ capped (1 MB per message; long results are cut).
 
 **What was and was not verified.** The protocol, every tool, the path and trust
 rules and the end of the emulator when the server ends are tested with a fake
-emulator and debugger. Running against a real VICE and a real MCP client was not
-tried on this machine.
+emulator and debugger. The owner used it with Claude Code and a real VICE
+(x64sc) on macOS: `project_info`, `build`, `test`, `write_file`, `run`,
+`pause`, `read_memory` and `stop` work there.
 
 ### 3.6 Other editors (language server)
 
@@ -765,6 +824,28 @@ input are tested with a fake debugger. One session was run against a real VICE
 the nvim-dap, Zed, Helix and VS Code settings above are not tested.
 
 
+### 3.8 Version history
+
+Which version brought what, for notes and specs written against an older
+PageZero. The full list is in `CHANGELOG.md`.
+
+- 1.0.0 (2026-12-07): the first stable release: the IDE (editor, build,
+  run and debugger in VICE).
+- 1.3.0 (2026-12-12): game tests (recorded input, `tests/*.gametest.toml`)
+  in the IDE.
+- 1.5.0 (2026-12-19): the command line, `pagezero build`, `pagezero test`
+  and `pagezero run` ([section 3.4](#34-command-line)); the MCP server
+  `pagezero mcp` ([section 3.5](#35-ai-agents-mcp)); `pagezero lsp` and
+  `pagezero dap` ([sections 3.6](#36-other-editors-language-server) and
+  [3.7](#37-debugging-from-other-editors-dap)).
+- 1.7.0 (2026-12-22): the built-in emulator ([section 5.1](#51-the-built-in-emulator)).
+- 1.9.0 (2026-12-24): the MCP tools `screen`, `wait_for_screen`,
+  `type`, `game_test` and `listing`, `run` and `wait_stop` that stop when
+  a BASIC program is back at READY, `#pack off` in structured BASIC, Move
+  Line Up and Down and Duplicate Line in the editor, and the debugger on the
+  built-in emulator.
+
+
 ## 4. A first session
 
 1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
@@ -970,9 +1051,12 @@ quick Run and for trying things out, but less accurate than VICE. Open it with
 (Alt+Shift+- ; Cmd+Alt+- on a Mac; also in the command palette). That builds
 the project like Run does, puts the folder of the built program in drive 8
 and starts the program with RUN (a program at $0801) or SYS (any other load
-address). To make Run itself use it, set `Settings > Emulator > Run starts
+address). When the project builds a disk image (D64, D71 or D81), the image is
+drive 8 and the first PRG on it is the program that starts (an image with no
+PRG is only mounted). To make Run itself use it, set `Settings > Emulator > Run starts
 programs in` to `Built-in emulator` (`[emulator] run_target = "builtin"`);
-Debug always uses VICE.
+Debug then uses it too, where it can (see "Debugging on the built-in
+machine" below).
 
 The ROMs. PageZero ships no ROM data. The built-in C64 reads the KERNAL,
 BASIC and character ROMs from your VICE installation (the C64 VICE that Run
@@ -985,13 +1069,26 @@ a ROM file in the settings, the running machine ends: with the panel open it
 starts again at once with the new ROMs, otherwise the next open of the panel
 does. No restart of PageZero is needed.
 
+PAL or NTSC. The built-in C64 is a PAL machine (6569 VIC-II, 63 cycles on 312
+lines, 50.125 frames a second) or an NTSC one (6567R8, 65 cycles on 263
+lines, 59.826 frames a second, the CIA clocks fed with 60 Hz, the SID clocked
+at 1022727 Hz). The same video standard setting as for VICE chooses it:
+`Settings > Run > Video standard`, the toolbar's machine menu or `[emulator]
+video = "ntsc"`. A machine that is running keeps its chip until its next
+reset: the Reset button, Build and Run or Debug in Built-in Emulator (a
+program that runs is not cut off); a machine started later starts on the new
+standard. The KERNAL sees the chip as on a real C64: `PEEK(678)` ($02A6) is 1
+on PAL and 0 on NTSC. Run to Raster Line takes lines 0 to 311 on PAL and 0 to
+262 on NTSC.
+
 The panel. The screen is shown at the largest whole-number scale that fits,
 with square pixels and the Pepto palette; it shows the 384 x 272 PAL picture
-VICE shows by default. The toolbar has Run/Pause, Reset, Warp (as fast as
+VICE shows by default, or 384 x 232 on NTSC. The toolbar has Run/Pause, Reset, Warp (as fast as
 it goes, without sound), the joystick on the keys (off, port 2, port 1),
 Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
 Close (or the command again) hides the panel and pauses the machine; nothing
-runs while it is paused or hidden. Sound goes through reSIDfp (a 6581) to the
+runs while it is paused or hidden. Sound goes through reSIDfp (a 6581, or an 8580 when you choose it in
+`Settings > Emulator > SID chip`) to the
 system's output when `[emulator] sound` is on. A line under the screen
 tells what to know about the machine: that there is no sound (the audio output
 could not be opened), that the KERNAL has LOAD and SAVE code PageZero does not
@@ -1012,8 +1109,14 @@ Linux (the left or the right one), because Ctrl is the IDE's shortcut key
 there; Alt+1 to Alt+8 type the colours then, as C=+1 to C=+8 do on a C64. So on
 Windows and Linux every Alt chord goes to the C64 while its screen has the
 keyboard, Alt+Shift+- (Build and Run in Built-in Emulator) included. To use that
-shortcut, press F12 first to leave the screen, or use the Build menu. The
-keys are mapped by position, as on a US keyboard:
+shortcut, press F12 first to leave the screen, or use the Build menu. AltGr (the right Alt of the Polish and German layouts; Windows reports it as Ctrl+Alt) is never C=, so the characters typed with it are typed as they are in the symbolic mapping; for the same reason Ctrl+Alt chords never reach the C64. The
+keys are mapped by position, as on a US keyboard, unless Settings, Built-in
+emulator, Keyboard mapping (`[emulator] keyboard = "symbolic"`) is Symbolic:
+then the character a key types is the character the C64 gets (so the Polish and
+German layouts work: `"` is C64 SHIFT+2, `:` and `@` are the C64 keys of those
+characters, a letter with no C64 equivalent is ignored), and only the special
+keys below are positional. A host Shift adds SHIFT to a special key (Shift+Home
+is CLR). In the positional mapping:
 
 - Letters, digits, Space, Return (RETURN), Backspace (DEL), Shift (SHIFT).
 - The key right of 0 is +, the next one is -; `[` is @, `]` is *, `;` is :,
@@ -1034,10 +1137,47 @@ folder replaces the file LOAD finds (`@0:NAME`; letter case does not matter)
 and never follows a link. A SAVE to a disk image is written to the image
 file at once; if that fails (the file is read-only or gone) the SAVE ends
 with an error and the image is unchanged. A failed SAVE prints an error in
-BASIC. No cartridges, tapes, REU, light pen or NTSC
-yet, and the debugger does not attach to it yet. The picture follows the
+BASIC. No cartridges, tapes, REU or light pen
+yet. The picture follows the
 VIC-II timing model of the debugger; a few rare tricks (mid-cycle colour
 changes, the sprite crunch, "late BA") are simplified.
+
+Debugging on the built-in machine. `Build > Built-in Emulator > Debug in
+Built-in Emulator` (also in the command palette; no key of its own) builds
+the project with the debug profile like Debug, shows the panel, attaches the
+debugger to the panel's machine, puts the breakpoints in, resets the machine
+and starts the program (RUN or SYS, as Build and Run in Built-in Emulator
+does). With the run target set to the built-in emulator, Debug (F5) does the
+same for C64 projects, and still uses VICE for a program the built-in machine
+cannot debug (BASIC, a BASIC extension, a tape or a cartridge), so F5
+always works. The debug dock, the debug bar, the editor's breakpoints and
+the status line are the same as with VICE, and so are:
+
+- breakpoints on lines and addresses, with conditions in VICE's syntax
+  (`(X == 5) && (@cpu:$d012 > $80)`: registers A X Y SP PC FL, RL for the
+  raster line and CY for its cycle, `@cpu:`, `@ram:`, `@rom:`, `@io:`
+  memory, a plain number is hexadecimal), ignore counts and logpoints;
+- watchpoints on loads, stores and execution of a range, with conditions,
+  stopping after the instruction that made the access (the instruction's
+  own fetches are not loads); like in VICE they wait until the program
+  reaches its start, so the KERNAL's start-up does not stop on them;
+- Step Into, Step Over, Step Out, stepping by source lines (C and other
+  languages with a line map), Run to Cursor, Run to Raster Line and Step
+  Frame, Pause and Continue;
+- stops at IRQ, NMI and BRK, and on a JAM;
+- the registers (A, X, Y, SP, PC, the flags and the processor port $00 and
+  $01 can be edited), memory in the CPU's view, the RAM below the ROMs, the
+  ROMs and the I/O area, with changed bytes marked; the call stack; the
+  cycle count between stops (exact, no text monitor needed) and Reset
+  Stopwatch; Apply Changes and Restart Program.
+
+A paused or stopped machine uses no CPU. Hiding the panel does not pause a
+machine under the debugger; Stop ends the debug session and pauses the
+machine. What only VICE has is off in such a session and says so ("Only
+VICE has this"): rewind (Step Back and the Rewind tab), snapshots, the
+profiler and coverage, the raster timeline and the VIC frame capture,
+function timing, write counts, the execution history and drive debugging
+(there is no 1541 CPU). BASIC debugging is not there either.
 
 ## 6. Settings
 
@@ -1061,8 +1201,19 @@ Location of `settings.toml`:
 
 A missing file means the defaults. The file may be at most 1 MB. Unknown keys
 are ignored (an older program can read a newer file); a wrong value (for
-example `emulator.video = "secam"`) makes the whole file invalid and the
-program says which key.
+example `emulator.video = "secam"`) makes the whole file invalid. At start a
+notification then names the file, the line and the problem, with **Open
+Settings File**; until it is fixed the defaults are used, the Settings dialog
+says the file cannot be read, and no change made in the window is written
+into it.
+
+A change made in the window (a toggle, a path, Trust Project Folder) edits
+only its own line and keeps the rest of the file: comments, the order, a
+UTF-8 BOM and CRLF line ends. Tables written as `[ editor ]`, `["editor"]`,
+dotted keys (`editor.minimap = true`) or a one-line inline table
+(`editor = { minimap = true }`) are edited in place. When a change would leave
+a file that does not load, nothing is written and the message says why; edit
+that key by hand.
 
 **Programs come only from this file (or from your `PATH`), never from a
 project.** A path must be absolute or a plain program name; a relative path
@@ -1084,16 +1235,18 @@ plus4 = "/path/to/xplus4"     # the emulator for the machine "plus4" (section 8.
 c128 = "/path/to/x128"        # the emulator for the machine "c128" (section 8.9)
 
 [emulator]
-video = "pal"                 # "pal" (default) or "ntsc"
+video = "pal"                 # "pal" (default) or "ntsc", for VICE and the built-in emulator
 warp_until_start = false      # run at full speed until the program has started
 confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
 run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator
+keyboard = "positional"       # "symbolic": the typed character is the C64's, whatever the layout
 kernal_rom = ""               # ROM files of the built-in emulator; empty: from the VICE installation
 basic_rom = ""
 char_rom = ""
+sid_model = "6581"            # the built-in emulator's SID: "6581" or "8580"
 
 [run]
 hot_reload_on_save = false    # true: saving a project file applies the change to the running program
@@ -1218,11 +1371,14 @@ The rows come in categories, each with a title:
   markers, the C64 pixel font, PETSCII glyphs in strings and automatic BASIC
   line numbers.
 - **Run**: "Run target" (VICE or the built-in emulator, also a choice in the
-  menu of the toolbar's machine chip), "Run reuses the running VICE" and fast
-  boot of the guest languages.
-- **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
+  menu of the toolbar's machine chip), "Video standard" (PAL or NTSC, for VICE
+  and the built-in emulator; VICE takes it when it starts next, a running
+  built-in machine at its next reset or Run), "Run reuses the running VICE"
+  and fast boot of the guest languages.
+- **VICE**: warp at start, sound at
   start, remember the VICE window and "VICE asks before it quits".
-- **Built-in emulator**: the KERNAL, BASIC and character ROM files.
+- **Built-in emulator**: the KERNAL, BASIC and character ROM files, and the
+  SID chip (6581 or 8580; a running machine switches at once).
 - **Debugger**: "Help on run errors" (whether the help panel opens when a
   program stops with a run time error, on by default) and "Bring PageZero to
   the front at a breakpoint".
@@ -1525,6 +1681,43 @@ the dialect's words. `include` must name a file inside the project folder.
 The design, with the name mangling and the stack, is in
 `docs/basic-dialects.md`; the structured BASIC template has an example,
 `src/procs.sbas`, with its own build target.
+
+**How structured BASIC fills its numbered lines.** The compiler packs the
+statements of several source lines onto one numbered line, joined with `:`,
+as long as the line stays within the 80 characters the C64's screen editor
+takes when it is LISTed (a jump target is counted as five digits, whatever
+its number). The rules:
+
+- The statements written on one source line (`x = 1 : y = 2`) always stay
+  together.
+- A new numbered line starts at a label that is used (by `goto`, `gosub`,
+  `then`, `on ... goto`, `run`, `restore` or a `call`), and wherever a block
+  needs a jump target (the top of a loop, the line after an `if` block).
+- Nothing is packed after a line with `if` (the rest of a BASIC line belongs
+  to its THEN), nor after `goto`, `return`, `end`, `run`, `stop` or `rem`.
+- `data` is packed like any other statement: `data 1,2,3,6`, `data 4,5,9`
+  and `x = 1` on three source lines become
+  `20 data 1,2,3,6:data 4,5,9:x=1`. READ takes the items in the same order,
+  so the program does not change, only its listing. A `data` line with a
+  label (for `restore label`) starts a new line. The DATA lines of an `asm`
+  block each have a line of their own.
+- A single statement longer than that gets a line of its own anyway, and an
+  info note says its LIST length (it runs, but cannot be edited on the C64).
+
+`#pack off` on a line of its own stops the packing: from there every source
+line gets a numbered line of its own (several statements written on one
+source line still share it). `#pack on` packs again. The setting holds to the
+end of the file it is in: an `include`d file starts with the setting of the
+file that includes it, and a `#pack` inside it does not change the includer.
+A comment may follow (`#pack off ' one DATA per line`). Use it for type-in
+listings with checksummed DATA, where one DATA statement per line is the norm:
+
+    #pack off
+    data 169,0,141,32,208,96
+    data 162,0,189,0,4,157
+    #pack on
+
+A `#dialect` line must still come before every other line, `#pack` included.
 
 ### 7.5 Other external programs
 
@@ -1883,6 +2076,9 @@ score with its printing.
   with its inputs, outputs, the registers it changes, its cycles and the zero
   page it uses. In a narrow window the list moves above the preview and the
   buttons wrap.
+- On a Mac the hints of the window show Ctrl+F, Ctrl+D and Ctrl+V (Alt+F,
+  Alt+D and Alt+V elsewhere) on purpose: Option types characters there, so
+  these three keys use Ctrl.
 - **Syntax** (Alt+D) is taken from the assembler of the target that builds
   the shown file: ACME and the built-in assembler give ACME, 64tass gives
   64tass, KickAssembler gives KickAssembler. A target with another assembler
@@ -3527,7 +3723,18 @@ The one exception is the menu bar on a Mac, which is the system's.
   to it): the arrows along its axis move it, Shift for a bigger step. Escape
   during a drag puts the size back.
 - **Session:** open tabs, the split, the sidebar and the panel sizes are
-  restored when you start again (missing files are skipped).
+  restored when you start again (missing files are skipped). So are the size
+  and the position of the IDE window and whether it was maximised or full
+  screen (a maximised window keeps the size and the place it goes back to,
+  and opens on the monitor it was on). They are kept with your other user
+  files in `session.json`, never in a project. The window comes back to its
+  place only if that place is still mostly on a screen; when the monitor is
+  gone or its resolution changed, the system places the window. It is
+  always moved so its title bar is on screen. On Wayland only the size and
+  the mode come back: there the system alone places windows. A
+  `session.json` that cannot be read is moved aside, not overwritten: it is
+  kept as `session-damaged.json` (then `session-damaged-2.json` up to
+  `-5`, and the oldest is replaced after that), and a message says so.
 - **Recent files and folders:** `File > Open Recent`, or `File > Open Recent...`
   (also "Open Recent" in the command palette): a filterable list of the recent
   folders and files in the palette box.
@@ -3609,7 +3816,8 @@ The one exception is the menu bar on a Mac, which is the system's.
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
   Prog8. C is coloured too, and its meaning comes from clangd.
 - **Hover** (rest the pointer on a word): for assembler, an opcode with its
-  addressing modes, cycles and flags; a number in hex, decimal and binary with
+  addressing modes, cycles and flags, and the row of the mode the operand on
+  that line uses is marked with `>`; a number in hex, decimal and binary with
   the C64 memory at that address; for BASIC the keyword with its token,
   control codes and variables. **Completion** for assembler, BASIC and
   structured BASIC, and clangd for C; assembler and structured BASIC
@@ -3840,7 +4048,9 @@ and other version-control folders, `node_modules`, the build output folder,
 symbolic links (so nothing outside the project is read), binary files, files
 over 2 MB, and the hidden `.name.pagezero-*` files that a save leaves after a
 crash (the explorer and the file tools of the other panels skip them too); it
-reads CRLF files as lines. With the replace row
+reads CRLF files as lines. A file open in the editor with unsaved changes is
+searched as it is on screen, not as it was saved: its matches, their lines and
+the counts are those of the editor. With the replace row
 (`Edit > Replace in Files`, Mod+Shift+F then Mod+H, or Mod+Shift+R in the
 JetBrains keymap) each match shows the line as it will be after `->`. `Replace
 All...` asks first. Files open in the editor are changed in the editor (one undo
@@ -3937,7 +4147,11 @@ the mode is off, nothing of it is loaded.
   - Macros `q` and `@`, marks `m`, `'` and `` ` `` (capital letters across
     files), the jump list (`Ctrl-O`, `Ctrl-I`), the change list (`g;`, `g,`).
   - `u`, `Ctrl-R` and `U` use the editor's undo, so a change made in Vim mode
-    and one made with the mouse are in the same history.
+    and one made with the mouse are in the same history. Undo also brings
+    back the bookmarks, breakpoints and folds of the lines it restores.
+  - `:m` moves the lines as one undo step, and their bookmarks, breakpoints
+    and folds go with them. A fold that the move splits opens; Undo brings
+    it back.
 - **Search and substitute:**
   - `/`, `?`, `n`, `N`, `*` and `#` with search offsets, history,
     incremental search and highlighting.
@@ -4047,7 +4261,6 @@ has the keyboard:
 | Ctrl+C, Ctrl+V, Ctrl+X | Ctrl+Shift+C, V, X | Copy, Paste, Cut | Esc, visual block, subtract |
 | Ctrl+A | Ctrl+Shift+A | Select All | add |
 | Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
-| Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
 
 In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
@@ -4066,6 +4279,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
 | --- | --- | --- | --- | --- |
 | Ctrl+B | Toggle Explorer | Build | Alt+B | `:view.explorer` |
+| Ctrl+D | Add Next Occurrence | Duplicate Line Down | Alt+D | `:edit.addNextOccurrence` |
 | Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
 | Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | New Project | Alt+N | `:enew`, `File > New File` |
@@ -4204,6 +4418,22 @@ Enter does (a branch is switched to at once, without a question, a commit is
 shown, a stash shows its patch, a tag shows the tagged commit). A double click
 on the header of a group of changed files does nothing; stage the group with
 its button or Enter.
+
+A right click on a row of Changes, Branches, Tags or Stash selects it and opens
+a menu of what the row can do, with the same actions as the buttons and keys of
+the tab; Shift+F10 (Cmd+Shift+F10 on a Mac) opens it under the selected row of
+the focused list. Branches: Switch, New Branch from Here, Rename, Merge, Rebase,
+History, Delete and Copy Name. Tags: Show Commit, Check Out, New Branch from
+Here, Delete Tag and Copy Name. Stash: Show Patch, Apply,
+Pop and Drop. Delete and Drop ask first, as the buttons do. Rename works on
+a local branch, the current one too. New Branch from Here starts a branch at the
+selected branch or tag: Enter creates it and switches to it, the Create only
+button leaves you where you are. Check Out on a tag asks first: it leaves no
+branch checked out (a detached HEAD), so new commits belong to no branch; to
+get back, Switch to a branch. Git refuses when local changes would be lost. An item that cannot
+run now is greyed, and a click on it says why in the status line (for example,
+you cannot switch to the branch you are on). Escape closes the menu and the
+keyboard returns to the list.
 
 **Changes.** The files are grouped as Conflicts, Staged, Changes and Untracked.
 Click the box at the left of a file, or press Space, to stage or unstage it; the
@@ -4532,8 +4762,12 @@ how to add one and names the key.
 
 **Moving with the text.** A bookmark follows its line when lines are inserted
 or deleted above it, as breakpoints do. When an edit deletes the line, the
-bookmark goes and the status line says so. Undoing the deletion does not bring
-it back. When
+bookmark goes and the status line says so. Undo of that edit (also of a
+multi-place edit, a reload from disk and Vim `dd`) puts it back on its line
+with its name, and Redo takes it away again; breakpoints (with their
+condition, counts, log message and enabled state) and folds come back the
+same way. Lines moved with Vim's `:m` take their bookmarks, breakpoints and
+folds along, and Undo moves them back. When
 the file is renamed or moved in the explorer, its bookmarks go with it.
 
 **Kept per project.** The bookmarks of a project are saved in PageZero's
@@ -5347,7 +5581,10 @@ On, Snapshots, Stopwatch and Measure, Profiler, Raster Timeline, VIC-II Frame,
 Code Coverage and Panels. Every command keeps its shortcut and its palette
 entry. Panels and Options stay available without a debug session: a panel
 you open then says that it needs a debug session and has a button that starts
-one (the Toggle Debug Panels command hides it again). The other rows are
+one. That dock closes by itself when the keyboard leaves it (a click or
+Tab into the editor or another area) and on Escape; it stays while you use
+it, and a debug session replaces it with the normal dock. The Toggle Debug
+Panels command hides it as well. The other rows are
 greyed while no session runs, and their tooltips say why.
 
 **The debug group of the toolbar.** While a debug session is active, the
@@ -5763,7 +6000,9 @@ through the text monitor. Some actions taken while stopped in drive code
 (changing breakpoints, reading the computer's memory, switching to the
 computer) still go through the binary monitor and let the drive run on a few
 cycles to a frame; the registers shown are those of the stop until the next
-one. Drive memory cannot be edited. The C64 side and the drive code may not
+one. While stopped in drive code PageZero disables the drive's breakpoints and
+enables them again when the program resumes, so a breakpoint on a tight loop
+(`JMP *`) cannot block the monitor. Drive memory cannot be edited. The C64 side and the drive code may not
 use the same addresses for their own lines in one build: an address belongs
 to one line.
 
@@ -7687,6 +7926,8 @@ The graphics editors take Undo, Redo, Save, Copy and Paste from this file too.
 | Mod+Shift+F | Find in Files |
 | Esc | Close the find bar |
 | Alt+Up, Alt+Down, Esc | Add Cursor Above, Below, Single Cursor |
+| Ctrl+Shift+Up, Ctrl+Shift+Down (Option+Up, Option+Down on a Mac) | Move Line Up, Move Line Down |
+| Ctrl+Shift+D, Ctrl+Shift+K (Option+Shift+Down, Option+Shift+Up on a Mac) | Duplicate Line Down, Duplicate Line Up |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
 | Mod+K then Mod+8 | Fold All Comments |
@@ -7750,7 +7991,24 @@ from the table above:
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+T | Run Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Cursor Above, Below |
+| Option+Up, Option+Down | Ctrl+Shift+Up, Ctrl+Shift+Down | Move Line Up, Move Line Down |
+| Option+Shift+Down, Option+Shift+Up | Ctrl+Shift+D, Ctrl+Shift+K | Duplicate Line Down, Duplicate Line Up |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
+
+**Move and duplicate lines.** The keys are the same in both keymaps and work
+on every line a cursor touches (a selection touches all its lines, but not
+the last one when it ends at the very start of it). Move Line Up and Down
+move the lines by one, the selections go with the text, and at the first or
+last line nothing happens. Their bookmarks, breakpoints and folds go along,
+and Undo puts everything back as one step. Duplicate Line Down copies the
+lines below themselves and the selections move onto the copy; Duplicate Line
+Up puts the copy above and the selections stay on it. Whole lines are copied,
+also when a selection covers only part of a line. The copy gets no bookmarks,
+breakpoints or folds. Ctrl+D stays Add Next Occurrence (and Ctrl+Alt is AltGr
+on Windows), so duplicating is on Ctrl+Shift+D and Ctrl+Shift+K. In Vim mode
+the move and duplicate keys of a Mac and Ctrl+Shift+Up and Down are Vim's;
+use `:m`, `:t` or the menu (Selection). Add Next Occurrence is on Alt+D in Vim
+mode, because Ctrl+Shift+D duplicates.
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
@@ -7922,8 +8180,12 @@ start-up errors there (on Windows there is no console window).
   appended to `crash.log` in the PageZero folder (macOS:
   `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,
   Linux: `~/.config/pagezero`). The file holds only the stack, not your
-  files; it is removed again at a normal exit when empty and started afresh
-  when it grows over 256 KB. Attach it when you report the crash.
+  files. Each running copy writes its own `crash-<number>.log`, removed at a
+  normal exit; after a crash it is added to `crash.log` at the next start,
+  and the window then says that PageZero closed unexpectedly, with **Open
+  crash.log**. An internal error in a background task is added there too,
+  and its message names the task. `crash.log` is started afresh when it
+  grows over 256 KB. Attach it when you report the crash.
 - **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or
@@ -7962,7 +8224,7 @@ These items of the design are not implemented in this version:
   ([section 8.10](#810-commander-x16-projects)). oscar64 and llvm-mos for
   the X16, and 65C02 cycle counts in the gutter.
 - More than one breakpoint, Step Out and line steps when debugging MEGA65
-  programs: Xemu's monitor has one breakpoint and no step over
+  programs: Xemu's monitor has one breakpoint and no step out
   ([Debugging on the MEGA65](#debugging-on-the-mega65)). C and ca65 for the MEGA65, its 28-bit address space and `MAP` banking in
   the memory documentation, and F1 pages for every BASIC 65 word.
 - In the Git panel: moving submodules and interactive rebase (listing,
@@ -7982,6 +8244,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   on a real Windows or Linux desktop by the developers. The AppImages
   (x86_64 and aarch64) were built and ran in the container smoke test, not on
   a desktop.
+- **Shortcuts with Shift on a digit or punctuation key** (for example
+  Cmd+Shift+[ on macOS, Ctrl+Shift+[ and Alt+Shift+1 on Linux) are matched by
+  the key, not by the Shift character. The Linux part was written and tested
+  as a pure function only, without a Linux desktop. On a layout whose key at
+  that place is a dead key (the German key left of Backspace, the French
+  `^`) the shortcut is named by whatever the layout gives, so the macOS
+  table names it as the US key (Cmd+dead acute fires Cmd+=) and Linux leaves
+  the name alone.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC
@@ -8023,6 +8293,12 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
+- The **built-in emulator's NTSC machine** (section 5.1) was checked with the
+  real KERNAL and BASIC of a local VICE installation (boot to READY, `$02A6`
+  is 0 and the KERNAL's 60 Hz timer is $4295) and with synthetic programs
+  (frame length, raster interrupt on line 262, TOD at 60 Hz, a raster split).
+  Its picture was not compared with screenshots of VICE's NTSC machine, and
+  no real NTSC C64 was tried.
 - The **Frame X-ray** (section 12.3) runs on a model of the VIC-II bus timing,
   not on VICE. The model was compared with real VICE 3.x `x64sc` on macOS (PAL
   and NTSC, with `-sounddev dummy`) for the bad line stall, sprite DMA with

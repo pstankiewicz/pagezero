@@ -16,6 +16,9 @@ type Drive struct {
 	*Session
 	// DriveMem is what DriveMemory serves.
 	DriveMem [0x10000]byte
+	// FailSpace makes SetTarget to a space fail with the error (a unit with
+	// no drive).
+	FailSpace map[binmon.MemSpace]error
 
 	target binmon.MemSpace
 	// The positions of both CPUs at the last stop.
@@ -82,6 +85,9 @@ func (d *Drive) stopLocked() *debugger.Stop {
 // for the new target.
 func (d *Drive) SetTarget(_ context.Context, space binmon.MemSpace) error {
 	d.record("SetTarget %d", space)
+	if err := d.FailSpace[space]; err != nil {
+		return err
+	}
 	if d.Fail != nil {
 		return d.Fail
 	}

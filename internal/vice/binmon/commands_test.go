@@ -435,6 +435,28 @@ func TestCallMultiLimits(t *testing.T) {
 	// The connection is still usable for the next call (the reader dropped the rest).
 }
 
+// A list of few but huge messages stops at the byte cap, not at 4 GiB (audit
+// 65B, R65B-R2).
+func TestCallMultiByteCap(t *testing.T) {
+	big := make([]byte, MaxBody)
+	addr := fakeServer(t, func(conn net.Conn) {
+		req, err := readRequest(conn)
+		if err != nil {
+			return
+		}
+		for i := 0; i < maxMultiBytes/MaxBody+4; i++ {
+			if _, err := conn.Write(response(uint8(CmdCheckpointGet), 0, req.id, big)); err != nil {
+				return
+			}
+		}
+	})
+	c := dial(t, addr)
+	_, err := c.CheckpointList(ctxTimeout(t, 20e9))
+	if err == nil || !strings.Contains(err.Error(), "bytes") {
+		t.Fatalf("huge list: %v", err)
+	}
+}
+
 func TestValidateCondition(t *testing.T) {
 	for _, text := range []string{
 		"A == $20", "X > 5", "@io:$d012 == $30", "RL == 100", "(A == $20) && (X == 1)",

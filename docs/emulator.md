@@ -1,7 +1,7 @@
 # Built-in C64 emulator
 
-Status: stage 1 in progress (2026-12-22): the machine core, the pixel
-output and the IDE panel are in; the debugger wiring is next.
+Status: stage 1 done (2026-12-24): the machine core, the pixel output, the
+IDE panel and the debugger on the built-in machine are in.
 
 ## Decisions (owner, 2026-12-22)
 
@@ -45,16 +45,17 @@ output and the IDE panel are in; the debugger wiring is next.
    (no monitor protocol): breakpoints, watchpoints, step, memory and
    registers.
 
-Not in stage 1: true 1541 emulation, tape, cartridges, REU, NTSC output
-polish, light pen, the C128/Plus4/VIC-20 machines.
+Not in stage 1: true 1541 emulation, tape, cartridges, REU, light pen, the
+C128/Plus4/VIC-20 machines. The NTSC machine, a stage 1 leftover, is in
+(see "NTSC" below).
 
 ## Machine core (`internal/c64emu`)
 
 Stage 1 item 1 is in place. The package has no GUI and no goroutine; the
 caller runs it.
 
-- `New(Config{ROMs, Video, Audio})`, `Reset`, `RunFrame` (one PAL frame,
-  312 x 63 cycles) and `RunCycles(n)`; both return a `StopReason` (a hook
+- `New(Config{ROMs, Video, Audio, Standard})`, `Reset`, `RunFrame` (one
+  frame: 312 x 63 cycles on PAL, 263 x 65 on NTSC) and `RunCycles(n)`; both return a `StopReason` (a hook
   stopped the run, or the CPU jammed). Warp is the caller running frames as
   fast as it likes. A frame of the booted BASIC takes about 0.6 ms on an M2
   without video and audio, with no allocations.
@@ -90,7 +91,12 @@ caller runs it.
   without it an existing name answers 63) through a temporary file renamed
   into place; a link, a folder or any non-regular entry of that name is
   never followed or written (status 63), and a folder that was swapped for a
-  link after mounting is refused (25). SAVE to an image mounted from a file
+  link after mounting is refused (25; LOAD and the directory answer 74,
+  DRIVE NOT READY). A name the host cannot store as it is (`/`, `\`, `:`,
+  a device name like CON, spaces or dots at the ends) is saved under the
+  host name `disk.HostName` makes ("HI/LO" is `hi_lo.prg`), and LOAD of the
+  same name finds that file. A file over 65538 bytes answers 52, FILE TOO
+  LARGE; another read error of a folder file 74. SAVE to an image mounted from a file
   (`Drive.MountImageFile`) is written back to that file at once, atomically;
   if that fails (read-only file 26, file gone or other error 25) the image in
   memory is put back and the SAVE fails, so memory and file never differ.
@@ -119,17 +125,18 @@ caller runs it.
   the SID. Warp does not clock the SID (its registers still take writes; OSC3
   and ENV3 stand still) and asks for a redraw at the display rate.
 
-Not in the core yet: the debugger wiring, drive commands, sound and pixels (they come through the interfaces), NTSC.
+Not in the core yet: drive commands, sound and pixels (they come through the interfaces).
 
 ## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
 
 Stage 1 item 3 is in place.
 
 - `emu.Session` owns a `c64emu.Machine` with the `vicii.Renderer` as its
-  Video and reSIDfp (a 6581, `ResampleSinc`, 48 kHz mono) as its Audio. The
+  Video and reSIDfp (a 6581 or an 8580 by `[emulator] sid_model`, `ResampleSinc`, 48 kHz mono) as its Audio. The
   chip is clocked to the cycle of each register access, OSC3/ENV3 reads
   included, and to the end of every frame. A goroutine runs the machine
-  paced to the PAL frame rate (19656 cycles at 985248 Hz, 50.125 Hz): it
+  paced to its frame rate (PAL: 19656 cycles at 985248 Hz, 50.125 Hz; NTSC:
+  17095 cycles at 1022727 Hz, 59.826 Hz): it
   sleeps on one reused timer to the next frame deadline and gives up
   catching up after 5 frames behind. Warp runs without pacing and drops the
   sound. A paused session blocks on a channel: no CPU, no timer. A JAM
@@ -138,6 +145,11 @@ Stage 1 item 3 is in place.
   into the back buffer and swaps under a mutex; the UI converts the front
   one to RGBA only when its number changed. No allocation per frame in the
   session. Input and commands are queued closures run between frames.
+- SID model: `Config.SIDModel` picks the chip the session makes (6581 by
+  default); `Session.SetSIDModel` switches a running chip between two frames
+  and keeps the registers. The panel passes `[emulator] sid_model` ("6581",
+  "8580") at start, and `Settings > Emulator > SID chip` switches the running
+  machine at once.
 - Sound: the output starts once 40 ms are buffered and samples beyond
   80 ms are dropped (the wall clock and the sound card drift apart). Pause
   and warp stop the output (no audio thread is left).
@@ -147,14 +159,45 @@ Stage 1 item 3 is in place.
   `ROMsBadFile`) for a message that says how to fix it. It runs on a
   goroutine when the panel first starts the machine, never at start-up.
 - The panel is under the editor (like the SID panel); it captures keys only
-  while focused and never takes Cmd or Alt. Hiding it pauses the machine;
-  the frame requests come from the session's goroutine only while the panel
-  is visible and the machine runs.
+  while focused and never takes Cmd; Ctrl on Windows and Linux stays the
+  IDE's (Alt is C= there, Ctrl on macOS). A C64 key or joystick direction
+  that is down is released whatever modifiers are down by then, and the
+  window losing the focus releases them all. Hiding it pauses the machine,
+  except under the built-in debugger, which decides when it stops; there the
+  toolbar's Run/Pause are the debugger's Continue/Pause, the toolbar says
+  "Stopped in the debugger" while it holds the machine, and Reset moves the
+  debugger's stop to the reset vector. The frame requests come from the
+  session's goroutine only while the panel is visible and the machine runs.
 - Run target: `Build and Run in Built-in Emulator` builds like Run, mounts
   the output folder as drive 8, resets the machine and autostarts the PRG.
-  A disk image output is mounted; cartridges and tapes are refused.
+  A disk image output (D64, D71, D81) is mounted as drive 8 and its first
+  PRG is loaded as LOAD"name",8,1 loads it and started with RUN or SYS like
+  a PRG output (`disk.Image.FirstProgram`; the project model has no start
+  file, so the first PRG of the directory is the one). An image with no PRG
+  is only mounted. Cartridges and tapes are refused. With a drive
+  mounted the autostart leaves the zero page as that LOAD does
+  (`Machine.AutostartNamed`): 8 in $BA, 1 in $B9, the name at $BB/$BC
+  (length $B7, in BASIC's input buffer at $0202), ST $40 and the end
+  address in $AE/$AF, so a program that loads its next part from "the
+  device it came from" finds drive 8. During a debug session on the
+  built-in machine this command is off ("stop debugging first").
   `[emulator] run_target = "builtin"` makes Run do the same for C64
-  projects (Debug stays on VICE).
+  projects, and Debug too where the built-in debugger can (see below).
+- Keyboard: `[emulator] keyboard` is `"positional"` (the default: the key in
+  the same place as on a US keyboard) or `"symbolic"` (settings dialog,
+  Built-in emulator: Keyboard mapping). Symbolic types the character the
+  host key produces, taken from Gio's text events, so a Polish or German
+  layout works: `c64emu.SymbolicKeys(r)` gives the matrix keys of a
+  character (`"` is SHIFT+2, `:` `;` `=` `+` `-` `*` `@` have no SHIFT
+  whichever Shift the host needed, the backslash, bar, tilde, braces,
+  backtick and non-ASCII letters have no C64 key and are dropped). The keys are queued in `Session.Tap` and worked off
+  on the session goroutine: each chord is down for 2 frames (the KERNAL
+  scans once a frame) and up for 1, so nothing is lost or doubled, up to 64
+  waiting. The host Shift does not press SHIFT in this mode; the special
+  keys (Return, Backspace, Home, cursor keys, F1 to F8, Esc, Tab, Space,
+  Page Up) stay positional, and a host Shift adds SHIFT to them (Shift+Home
+  is CLR). C= with a character key is positional too (C=+1 swaps the colour).
+  C= is Ctrl on macOS and Alt on Windows and Linux (`emuCommodoreFor`); CTRL is Tab everywhere. A Ctrl+Alt event on Windows and Linux is AltGr, not C=: `emuAltGr` drops it so the typed character is not blocked by a held C= (and Ctrl+Alt chords never reach the C64).
 
 Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
 the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about
@@ -164,6 +207,110 @@ The renderer matches VICE 3.x screenshots of three synthetic programs (text,
 a raster bar, an expanded sprite) to the pixel but for 8 pixels of a raster
 bar edge, one row lower (our first row is raster line 15, VICE's 16)
 (`PAGEZERO_VICE_TESTS=1 go test -run VICECompare ./internal/emu`).
+
+## NTSC
+
+The built-in machine is a PAL C64 or an NTSC one (6567R8). The VIC-II timing
+is `vicii.TimingFor(vicii.NTSC)` of the timing model the Frame X-ray already
+had: 65 cycles on 263 lines, the sprite p-access of sprite 0 in cycle 59, the
+vertical compare in cycle 65, the same border comparators.
+
+- Core: `c64emu.Config.Standard` (zero value PAL); `Machine.Timing` gives the
+  table. Frames are 17095 cycles, the CPU clock is 1022727 Hz, the CIAs' TOD
+  gets 60 Hz pulses (PAL: 50 Hz). `Machine.SetStandard` switches the chip at
+  the next `Reset`, like swapping a real C64; a Video or Audio that
+  implements `c64emu.StandardSetter` is told there, before the SID's reset.
+- The KERNAL's own check works as on a real machine: it sets the raster
+  compare to line 311, which an NTSC VIC never reaches, so `$02A6` is 0 and
+  the KERNAL programs CIA 1 timer A with $4295 for its 60 Hz IRQ (tested with
+  the real ROMs of VICE: `TestRealKernalDetectsNTSC`).
+- Session: `emu.Config.Standard`, `Session.SetStandard` (at the next reset),
+  `Session.NTSC`, `Session.Lines`, `Session.Size` (384 x 232 on NTSC, lines
+  31 to 262; 384 x 272 on PAL). The pace is `FrameDurationOf(timing)`:
+  16.715 ms, 59.826 Hz. reSIDfp is clocked at 1022727 Hz (`SetSampling`
+  again when a reset switches the standard). The frame loop stays
+  allocation-free (tested on NTSC too); the frame buffers keep the PAL size.
+- Setting: the existing `[emulator] video` ("pal" or "ntsc"), the PAL/NTSC
+  choice VICE starts with, used by the X-ray, the music tools and the
+  debugger's raster estimates too. Its dialog row moved to the Run category
+  as "Video standard". The panel passes it when it makes the machine; a
+  change (dialog or toolbar machine menu) is handed to a running machine,
+  which takes it at its next reset (Reset, Build and Run, Debug), so a
+  running program is never cut off and nothing has to ask. This is simpler
+  than restarting after a question and matches how VICE takes the setting
+  at its next start; the SID model, which a running chip can take at once,
+  still switches at once.
+- Debugger: Run to Raster Line accepts 0 to 262 on NTSC; the raster position
+  and the cycle counts of a stop come from the machine, so they follow the
+  chip.
+
+Not done: NTSC colours (the Pepto PAL palette is used), the NTSC picture was
+not compared with VICE screenshots, the old 6567R56A (64 cycles, 262 lines).
+Sprite X positions on NTSC are a linear map over the 520 pixels of a line
+(`Renderer.sprites`); the 6567R8's real mapping in the right border is not
+linear, so sprites there may be some pixels off until a VICE comparison of
+a sprite moved through the right border is added (audit 64A, R64A-R3).
+
+## Debugger on the built-in machine (`internal/emu/debug.go`)
+
+Stage 1 item 4 is in place. `emu.Attach(ctx, sess, DebugOptions)` gives an
+`*emu.Debugger`, which is the IDE's `DebugSession` and its `Session` at
+once; the controller takes it through `Job.Builtin` (the UI owns the
+machine, so `internal/ide` does not import the emulator). There is no
+monitor protocol: the debugger drives the machine's hooks.
+
+- Threading: every command is a closure queued with `Session.Do` and
+  waited for (with the call timeout). The hooks (`OnExec`, `OnAccess`) run on
+  the session's goroutine and read bitmaps of the 64 K addresses that only
+  that goroutine writes; a hit looks at the points under the debugger's
+  mutex. A hook that stops returns true, the machine ends the frame early
+  (`StopExec`, `StopAccess`), the session marks itself held and the
+  debugger publishes the stop from its goroutine. A held session blocks on
+  its channel like a paused one: no CPU, no timer. Events go out through a
+  queue that never blocks the machine. No goroutine touches UI state.
+- The hooks are in only while something needs them (points, a goal, the
+  interrupt stops, the wait for the start); none allocates until a point is
+  hit, so the frame loop stays allocation-free (tested).
+- Run control: Continue, Pause (between frames), Step Into (`RunCycles(1)`:
+  one instruction, or the interrupt sequence that is due; a trapped KERNAL
+  entry such as LOAD at $F4A5 is one step that ends at the return address,
+  and it costs the 6 cycles of an RTS, so a LOAD of the virtual drive takes
+  no other time; a breakpoint on such an entry stops before the trap runs), Step Over (a
+  JSR runs to its return with the stack back), Step Out (an RTS or RTI
+  that leaves the stack above where it was), line steps through
+  `debugger.Step` with a JSR run capped at 50 frames and then a run to the
+  next line start, Run to Cursor, Run to Raster Line (it stops at the
+  first instruction start on or after the line, so a line with no
+  instruction start on it is not skipped to the next frame), Step Frame. The first
+  instruction of a run does not hit its own breakpoint. Any stop ends the
+  goal.
+- Points: execution breakpoints by address or line (all addresses of a
+  line), conditions in VICE's expression grammar compiled once by a
+  hand-written linear parser (`cond.go`), ignore counts, logpoints
+  (`debugger.FormatLog`); load, store and exec watchpoints on ranges,
+  stopping after the accessing instruction with `Stop.Access`. An
+  instruction's own fetch bytes and the dummy read after them are not
+  loads; a read-modify-write is one hit. Watchpoints wait for the start
+  address like in VICE. A store watchpoint sees the bytes a LOAD of the
+  virtual drive writes; it stops once the trap has served the call, at the
+  return address, with the trap's entry ($F4A5) as `Access.PC`.
+- Stops: breakpoint, watchpoint, step, run to, raster, pause, program
+  start, IRQ and NMI (from `Machine.Entered`), BRK (with the BRK's
+  address), JAM; each with the registers, the processor port, the raster
+  position, the source line and the exact cycle count since the last stop.
+- Memory: the banks `cpu` (as the CPU sees it, no side effects), `ram`,
+  `rom` and `io`, read in pages with changed bytes marked against earlier
+  stops; writes as the CPU writes (the ROM is refused). Registers A, X, Y,
+  SP, PC, P and the port can be written. `WithHalted` runs on the machine's
+  goroutine (Apply Changes). The call stack uses `debugger.WalkCallStack`,
+  shared with the VICE session.
+- Off with a reason (`debugger.ErrNotBuiltin`, also `ErrUnsupported`; the
+  UI disables the commands with "Only VICE has this"): rewind, snapshots,
+  the execution history, the profiler and coverage, the VIC frame capture
+  and the timeline, function timing, write counts, drive debugging (no
+  1541 CPU) and BASIC debugging. A BASIC program, an extension, a guest
+  language or a non-PRG output is refused by the controller, or sent to
+  VICE when Debug follows the run target.
 
 ## Budgets
 

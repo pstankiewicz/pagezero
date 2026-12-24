@@ -80,11 +80,17 @@ type debugUI struct {
 	// retained: the debug session has ended and the dock only keeps the
 	// profiler tabs with the last results.
 	retained bool
+	// restarts is the count of program restarts the dock has seen (see
+	// ide.DebugStatus.Restarts).
+	restarts uint64
 	// idle: the user opened a panel from the Debug menu with no session; the
 	// dock shows the panel's "needs a debug session" state and stays until a
-	// session starts or the user hides it.
+	// session starts, the user hides it, or the keyboard leaves it.
 	idle bool
-	tab  dockTab
+	// hadFocus: the keyboard has been in the idle dock, so leaving it closes
+	// it; closeReq: Escape in the idle dock asked for it to close.
+	hadFocus, closeReq bool
+	tab                dockTab
 
 	gen   uint64 // Gen of the status last seen
 	state int    // debugger state last seen
@@ -433,6 +439,7 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 		if ke, ok := ev.(key.Event); ok {
 			if ke.State == key.Press && (ke.Name == key.NameEscape || ke.Name == key.NameTab) {
 				s.focus = true
+				d.closeReq = d.closeReq || d.idle && ke.Name == key.NameEscape
 				gtx.Execute(op.InvalidateCmd{})
 				continue
 			}

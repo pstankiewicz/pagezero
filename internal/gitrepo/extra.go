@@ -10,14 +10,26 @@ import (
 	"strings"
 )
 
-// Merge joins the branch name into the current one (a merge commit when it is
-// not a fast-forward). A conflict is an error; the repository is then in the
-// middle of a merge (Status.Operation) and Abort or Continue finish it.
-func (c *Client) Merge(ctx context.Context, name string) error {
-	if err := ValidRef(name); err != nil {
+// Merge joins the branch name (a local or a remote-tracking one, by kind)
+// into the current one (a merge commit when it is not a fast-forward). The
+// branch goes to git as a full ref: with a plain name git would take a tag
+// of the same name first. A conflict is an error; the repository is then in
+// the middle of a merge (Status.Operation) and Abort or Continue finish it.
+func (c *Client) Merge(ctx context.Context, kind StartKind, name string) error {
+	ref, err := startRef(kind, name)
+	if err != nil {
 		return err
 	}
-	_, err := c.Run(ctx, RunOpts{}, "merge", "--no-edit", name)
+	// The message git would write for the plain name; for the full ref it
+	// would say "Merge branch 'refs/heads/x'".
+	msg := "Merge branch '" + name + "'"
+	switch kind {
+	case StartRemote:
+		msg = "Merge remote-tracking branch '" + name + "'"
+	case StartTag:
+		msg = "Merge tag '" + name + "'"
+	}
+	_, err = c.Run(ctx, RunOpts{}, "merge", "--no-edit", "-m", msg, ref)
 	return err
 }
 
@@ -34,7 +46,9 @@ type Tag struct {
 	Subject   string // the message of an annotated tag, the commit subject of a lightweight one
 }
 
-const tagFormat = "%(refname:short)%1f%(objecttype)%1f%(objectname:short)%1f%(contents:subject)"
+// tagFormat reads the name with lstrip=2: %(refname:short) gives
+// "tags/x" when a branch "x" exists.
+const tagFormat = "%(refname:lstrip=2)%1f%(objecttype)%1f%(objectname:short)%1f%(contents:subject)"
 
 // ParseTags parses for-each-ref output made with tagFormat.
 func ParseTags(data []byte) []Tag {
@@ -119,31 +133,39 @@ const MaxStashes = 500
 type Stash struct {
 	Index   int
 	Message string // "WIP on main: abc1234 subject" or the message given
+	// Hash is the commit of the entry. The index moves when an entry is
+	// added or dropped; StashVerify tells whether stash@{Index} still is
+	// this entry.
+	Hash string
 }
 
-// ParseStashes parses `git stash list --format=%gd%x1f%s`.
+// stashFormat is the format of the stash list ParseStashes reads.
+const stashFormat = "--format=%gd%x1f%H%x1f%s"
+
+// ParseStashes parses `git stash list` made with stashFormat.
 func ParseStashes(data []byte) []Stash {
 	var out []Stash
 	for _, line := range strings.Split(string(data), "\n") {
 		if len(out) >= MaxStashes {
 			break
 		}
-		ref, msg, ok := strings.Cut(line, "\x1f")
-		if !ok || !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") {
+		ref, rest, ok := strings.Cut(line, "\x1f")
+		hash, msg, ok2 := strings.Cut(rest, "\x1f")
+		if !ok || !ok2 || !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") || ValidHash(hash) != nil {
 			continue
 		}
 		n, err := strconv.Atoi(ref[len("stash@{") : len(ref)-1])
 		if err != nil || n < 0 || n >= MaxStashes {
 			continue
 		}
-		out = append(out, Stash{Index: n, Message: Printable(msg)})
+		out = append(out, Stash{Index: n, Message: Printable(msg), Hash: hash})
 	}
 	return out
 }
 
 // Stashes lists the stash, the newest first.
 func (c *Client) Stashes(ctx context.Context) ([]Stash, error) {
-	res, err := c.Run(ctx, RunOpts{Limit: 1 << 20, ReadOnly: true}, "stash", "list", "--format=%gd%x1f%s")
+	res, err := c.Run(ctx, RunOpts{Limit: 1 << 20, ReadOnly: true}, "stash", "list", stashFormat)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +187,35 @@ func (c *Client) StashPush(ctx context.Context, message string, untracked bool) 
 	}
 	_, err := c.Run(ctx, RunOpts{}, args...)
 	return err
+}
+
+// StashChangedReason is the Reason of the error of StashVerify: the entry
+// at the index is not the one the list showed.
+const StashChangedReason = "stash_changed"
+
+// StashVerify checks that stash@{s.Index} still is the entry s (by its
+// commit), so an Apply, Pop or Drop does not act on another entry after the
+// stash list changed (a stash made in a terminal moves every index).
+func (c *Client) StashVerify(ctx context.Context, s Stash) error {
+	ref, err := stashRef("stash", s.Index)
+	if err != nil {
+		return err
+	}
+	changed := &Error{Op: "stash", Kind: KindUsage, Code: -1, Reason: StashChangedReason, Msg: "the stash list changed"}
+	if ValidHash(s.Hash) != nil {
+		return changed
+	}
+	res, err := c.Run(ctx, RunOpts{ReadOnly: true, Limit: 1 << 10}, "rev-parse", "--verify", "--quiet", ref)
+	if err != nil {
+		if IsKind(err, KindCanceled) || IsKind(err, KindTimeout) {
+			return err
+		}
+		return changed // no such entry any more
+	}
+	if strings.TrimSpace(string(res.Stdout)) != s.Hash {
+		return changed
+	}
+	return nil
 }
 
 func stashRef(op string, i int) (string, error) {
@@ -435,12 +486,14 @@ func (c *Client) ApplyPatch(ctx context.Context, patch string, mode PatchMode) e
 }
 
 // Rebase replays the commits of the current branch on top of the branch
-// onto. A conflict is an error; the repository is then in the middle of a
-// rebase (Status.Operation) and Continue or Abort finish it.
-func (c *Client) Rebase(ctx context.Context, onto string) error {
-	if err := ValidRef(onto); err != nil {
+// onto (local or remote-tracking, by kind; a full ref, so a tag of the same
+// name is not taken). A conflict is an error; the repository is then in the
+// middle of a rebase (Status.Operation) and Continue or Abort finish it.
+func (c *Client) Rebase(ctx context.Context, kind StartKind, onto string) error {
+	ref, err := startRef(kind, onto)
+	if err != nil {
 		return err
 	}
-	_, err := c.Run(ctx, RunOpts{}, "rebase", onto)
+	_, err = c.Run(ctx, RunOpts{}, "rebase", ref)
 	return err
 }

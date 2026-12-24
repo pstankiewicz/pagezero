@@ -162,12 +162,28 @@ func (d *Document) SaveAs(path string) error {
 		d.Path = old
 		return err
 	}
-	if l := lang.ForPath(path); l.Name != d.Lang.Name {
-		d.Lang = l
-		d.HL = nil
-		if l.Lexer != nil {
-			d.HL = syntax.NewHighlighter(l.Lexer)
-		}
-	}
+	d.follow(path)
 	return nil
+}
+
+// Moved records that the file of the document was renamed or moved to path.
+// The language follows the new extension as in SaveAs; it reports whether
+// it changed (HL was replaced, the caller gives it to the views).
+func (d *Document) Moved(path string) bool {
+	d.Path = path
+	return d.follow(path)
+}
+
+// follow sets the language of path, with a new HL when it changes.
+func (d *Document) follow(path string) bool {
+	l := lang.ForPath(path)
+	if l.Name == d.Lang.Name {
+		return false
+	}
+	d.Lang = l
+	d.HL = nil
+	if l.Lexer != nil {
+		d.HL = syntax.NewHighlighter(l.Lexer)
+	}
+	return true
 }

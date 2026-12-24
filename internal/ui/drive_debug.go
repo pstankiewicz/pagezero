@@ -53,13 +53,22 @@ func (s *state) switchDebugTarget() {
 	s.setDebugTarget(d, next)
 }
 
-// setDebugTarget switches in the background; a missing drive 9 falls back
-// to the computer, a drive without true drive emulation brings the offer.
+// setDebugTarget switches in the background; a missing drive 8 goes on to
+// drive 9, a missing drive 9 falls back to the computer, a drive without
+// true drive emulation brings the offer.
 func (s *state) setDebugTarget(d *ide.Debug, unit int) {
 	s.bg(func() func() {
 		ch := make(chan error, 1)
 		d.SetTarget(unit, func(err error) { ch <- err })
 		err := <-ch
+		if errors.Is(err, debugger.ErrNoDrive) && unit == 8 {
+			// A setup with only drive 9: the cycle must still reach it. With
+			// no drive 9 either, the message names drive 8.
+			d.SetTarget(9, func(err error) { ch <- err })
+			if err9 := <-ch; !errors.Is(err9, debugger.ErrNoDrive) {
+				unit, err = 9, err9
+			}
+		}
 		if errors.Is(err, debugger.ErrNoDrive) && unit == 9 {
 			unit = 0
 			d.SetTarget(0, func(err error) { ch <- err })

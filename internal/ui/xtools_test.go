@@ -101,11 +101,15 @@ func TestToolsConfirmText(t *testing.T) {
 		}
 	}
 	got = s.xtConfirmText(vice, dl)
-	for _, want := range []string{dl.URL, dl.SHA256, filepath.Join("/home/u/tools", "vice-3.10"), "45.1 MB", "vice.c64",
+	for _, want := range []string{dl.URL, dl.SHA256, filepath.Join("/home/u/tools", "vice-3.10"), "45.1 MB",
 		filepath.Join("/home/u/tools", "vice-3.10", "GTK3VICE-3.10-win64", "bin", "x64sc.exe")} {
 		if !strings.Contains(got, want) {
 			t.Errorf("download confirm lacks %q:\n%s", want, got)
 		}
+	}
+	// The question names the tool, not a settings key (audit 65B, R65B-R3).
+	if strings.Contains(got, "vice.c64") || !strings.Contains(got, s.toolName(vice)) {
+		t.Errorf("download confirm names a settings key or no tool:\n%s", got)
 	}
 	got = s.xtConfirmText(vice, apt)
 	for _, want := range []string{"sudo apt install vice", "does not run it", "without the Commodore ROMs"} {

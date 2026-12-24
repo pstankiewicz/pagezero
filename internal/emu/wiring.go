@@ -1,8 +1,8 @@
 // Package emu runs the built-in C64 emulator for the IDE: it joins the
 // machine core (internal/c64emu) with the VIC-II renderer (internal/vicii)
 // and the reSIDfp SID (internal/sid) and runs the machine on a goroutine of
-// its own, paced to the PAL frame rate, with the sound going to
-// internal/audio. See docs/emulator.md.
+// its own, paced to the frame rate of its video standard (PAL or NTSC), with
+// the sound going to internal/audio. See docs/emulator.md.
 //
 // Nothing exists before NewSession: no goroutine, no timer, no ROM read, no
 // audio device. A paused session's goroutine blocks on a channel; it uses no
@@ -15,19 +15,43 @@ import (
 	"pagezero/internal/vicii"
 )
 
-// Frame size in pixels (PAL, the visible area VICE shows by default).
+// Frame size in pixels: the visible area VICE shows by default. Height is the
+// PAL height, the tallest frame; an NTSC frame has NTSCHeight rows (see
+// Session.Size).
 const (
-	Width  = vicii.FrameWidth
-	Height = vicii.PALHeight
+	Width      = vicii.FrameWidth
+	Height     = vicii.PALHeight
+	NTSCHeight = vicii.NTSCHeight
 )
 
 // video adapts the renderer to the machine's Video interface.
 type video struct {
 	r   *vicii.Renderer
-	bus vicii.VideoBus // the machine's bus, converted once
+	rs  [2]*vicii.Renderer // the renderer of each standard, made when first used
+	bus vicii.VideoBus     // the machine's bus, converted once
 }
 
-func newVideo() *video { return &video{r: vicii.NewRenderer(vicii.PAL)} }
+func newVideo(v vicii.Variant) *video {
+	vd := &video{}
+	vd.use(v)
+	return vd
+}
+
+// use makes the renderer of a standard the current one.
+func (v *video) use(std vicii.Variant) {
+	i := 0
+	if std == vicii.NTSC {
+		i = 1
+	}
+	if v.rs[i] == nil {
+		v.rs[i] = vicii.NewRenderer(std)
+	}
+	v.r = v.rs[i]
+	v.r.Reset()
+}
+
+// SetStandard follows a machine Reset that switched the VIC-II.
+func (v *video) SetStandard(t vicii.Timing) { v.use(t.Variant) }
 
 func (v *video) Step(c vicii.Cycle, regs *[0x40]byte, bus c64emu.VideoBus) {
 	if v.bus == nil {
@@ -50,6 +74,22 @@ type sound struct {
 	buf  []int16
 	err  error // the first error of the chip
 	skip bool  // warp: the chip is not clocked (register writes still reach it)
+}
+
+// SetStandard follows a machine Reset that switched the VIC-II: the chip is
+// clocked at the new processor clock (the machine resets it next).
+func (a *sound) SetStandard(t vicii.Timing) {
+	if err := a.chip.SetSampling(float64(t.ClockHz), sid.ResampleSinc, SampleRate); err != nil && a.err == nil {
+		a.err = err
+	}
+}
+
+// sidClock is the processor clock of a standard for the SID.
+func sidClock(v vicii.Variant) float64 {
+	if v == vicii.NTSC {
+		return sid.ClockNTSC
+	}
+	return sid.ClockPAL
 }
 
 func newSound(chip sid.Chip, start uint64) *sound {

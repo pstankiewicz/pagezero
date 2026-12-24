@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/widget"
 
@@ -117,7 +118,8 @@ type gitPanel struct {
 	branchesRead bool
 	bsel, btop   int
 	commits      []gitrepo.Commit
-	histRef      string // the branch the history shows; "" is the current one
+	histRef      string            // the branch the history shows; "" is the current one
+	histKind     gitrepo.StartKind // whether histRef is a local or a remote-tracking branch
 	csel, ctop   int
 	moreCommits  bool
 	tags         []gitrepo.Tag
@@ -224,7 +226,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
-	gp.histRef = ""
+	gp.histRef, gp.histKind = "", gitrepo.StartBranch
 	gp.hd = histDetail{}
 	gp.note, gp.errText = "", ""
 	gp.diverged = false
@@ -277,7 +279,7 @@ func (s *state) gitRefresh() {
 	}
 	gen, tab := gp.gen, gp.tab
 	keep := max(len(gp.commits), gitrepo.PageSize)
-	histRef := gp.histRef
+	histRef, histKind := gp.histRef, gp.histKind
 	s.gitWorker().Submit(&gitrepo.Job{Name: "status", Key: "status", Run: func(ctx context.Context) (any, error) {
 		prog := s.gitProgram()
 		if prog == "" {
@@ -304,7 +306,7 @@ func (s *state) gitRefresh() {
 			}
 		case gitTabHistory:
 			for len(d.commits) < keep {
-				page, err := c.LogRef(ctx, histRef, len(d.commits), gitrepo.PageSize)
+				page, err := c.LogRef(ctx, histKind, histRef, len(d.commits), gitrepo.PageSize)
 				if err != nil {
 					return nil, err
 				}
@@ -359,26 +361,53 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	}
 	gp.st = d.st
 	gp.buildRows()
+	// The selection follows its branch, tag or stash entry (by name or
+	// commit), not its index: a row added above would move it otherwise.
 	if tab == gitTabBranches {
+		old := gitSelected(gp.branches, gp.bsel)
 		gp.branches, gp.branchesRead = d.branches, true
-		gp.bsel = min(gp.bsel, max(len(gp.branches)-1, 0))
+		gp.bsel = gitKeepSel(gp.branches, gp.bsel, func(b gitrepo.Branch) bool {
+			return old != nil && b.Name == old.Name && b.Remote == old.Remote
+		})
 	}
 	if tab == gitTabHistory {
 		gp.commits, gp.moreCommits = d.commits, d.more
 		gp.csel = min(gp.csel, max(len(gp.commits)-1, 0))
 	}
 	if tab == gitTabTags {
+		old := gitSelected(gp.tags, gp.tsel)
 		gp.tags = d.tags
-		gp.tsel = min(gp.tsel, max(len(gp.tags)-1, 0))
+		gp.tsel = gitKeepSel(gp.tags, gp.tsel, func(t gitrepo.Tag) bool { return old != nil && t.Name == old.Name })
 	}
 	if tab == gitTabStash {
+		old := gitSelected(gp.stashes, gp.ssel)
 		gp.stashes = d.stashes
-		gp.ssel = min(gp.ssel, max(len(gp.stashes)-1, 0))
+		gp.ssel = gitKeepSel(gp.stashes, gp.ssel, func(st gitrepo.Stash) bool { return old != nil && st.Hash == old.Hash })
 	}
 	if tab == gitTabModules {
 		gp.mods = d.mods
 		gp.msel = min(gp.msel, max(len(gp.mods)-1, 0))
 	}
+}
+
+// gitSelected returns a copy of the selected element of list, or nil.
+func gitSelected[T any](list []T, sel int) *T {
+	if sel < 0 || sel >= len(list) {
+		return nil
+	}
+	v := list[sel]
+	return &v
+}
+
+// gitKeepSel returns the index of the first element of list that same
+// accepts, or sel clamped to the list when none does.
+func gitKeepSel[T any](list []T, sel int, same func(T) bool) int {
+	for i, v := range list {
+		if same(v) {
+			return i
+		}
+	}
+	return min(sel, max(len(list)-1, 0))
 }
 
 // buildRows flattens the groups, keeping the selection on the same file.
@@ -492,6 +521,8 @@ func (s *state) gitErrText(err error) string {
 			return s.tr.T("git_err_exists")
 		case "submodule":
 			return s.tr.T("git_err_not_submodule")
+		case gitrepo.StashChangedReason:
+			return s.tr.T("git_err_stash_changed")
 		}
 	}
 	if ge.Msg == "" {
@@ -510,9 +541,19 @@ func (s *state) gitNote(msg string, bad bool) {
 	s.status = line
 }
 
+// gitTreeJobs are the jobs that can change the files of the work tree. After
+// one of them, on success and on error (a conflict is an error and still
+// writes files), the open tabs and the explorer look at the disk again.
+var gitTreeJobs = map[string]bool{
+	"switch": true, "branch": true, "checkout": true, "merge": true, "rebase": true,
+	"pull": true, "stash": true, "apply": true, "cherry-pick": true, "revert": true,
+	"submodule": true,
+}
+
 // gitJob runs fn on the repository in the worker. ok is the message of
 // success; after runs on the UI goroutine when it worked. The panel
-// refreshes in both cases.
+// refreshes in both cases, and so do the open files after a job in
+// gitTreeJobs.
 func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c *gitrepo.Client) (any, error), after func(v any)) {
 	gp := &s.gp
 	c := gp.client
@@ -526,6 +567,9 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 	}, Done: func(v any, err error) {
 		if gen == gp.gen {
 			gp.dirty = true
+			if gitTreeJobs[name] {
+				s.gitReloadOpen()
+			}
 		}
 		switch name {
 		case "pull":
@@ -637,17 +681,24 @@ func (s *state) gitDiscard(r gitRow) {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
 				}
 				return noValue(c.Discard(ctx, []string{e.Path}))
-			}, func(any) { s.gitReloadOpen(e.Path) })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
 
-// gitReloadOpen is called after a file changed under the editor: open
-// documents notice on the next focus; nothing to do but the markers.
-func (s *state) gitReloadOpen(string) {
+// gitReloadOpen is called after git changed files under the editor (gitJob
+// calls it for every job in gitTreeJobs): the change markers are read again,
+// the open tabs take the new text through the outside-change check (a tab
+// with unsaved edits keeps them and asks), and the explorer lists the
+// folders again. The window keeping the focus would otherwise leave all of
+// them on the old text.
+func (s *state) gitReloadOpen() {
 	for _, od := range s.docs {
 		od.gitStale = true
 	}
+	s.extCheck(true)
+	s.exp.lastRefresh = time.Time{}
+	s.expRefresh()
 }
 
 // gitOpenDiff shows the diff of a file in a read-only tab.
@@ -942,7 +993,7 @@ func (s *state) gitPullWith(mode gitrepo.PullMode) {
 			}
 		}
 		return noValue(err)
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }
 
 // gitReason is the Reason of a git error, "" for any other error.
@@ -1072,7 +1123,7 @@ func (s *state) gitAbort() {
 					}
 				}
 				return noValue(c.Abort(ctx, op))
-			}, func(any) { s.gitReloadOpen("") })
+			}, nil)
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
@@ -1095,13 +1146,14 @@ func (s *state) gitContinue() {
 func (s *state) gitNewBranch() {
 	s.showGitTab(gitTabBranches)
 	s.ask(s.tr.T("git_new_branch_prompt"), "", nil, func(name string) {
+		name = strings.TrimSpace(name)
 		if err := gitrepo.ValidRef(name); err != nil {
 			s.gitNote(s.gitErrText(err), true)
 			return
 		}
 		s.gitJob("switch", s.tr.TF("git_ok_switch", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 			return noValue(c.CreateBranch(ctx, name))
-		}, func(any) { s.gitReloadOpen("") })
+		}, nil)
 	})
 }
 
@@ -1111,7 +1163,7 @@ func (s *state) gitSwitch(b gitrepo.Branch) {
 	}
 	s.gitJob("switch", s.tr.TF("git_ok_switch", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 		return noValue(c.SwitchBranch(ctx, b.Name, b.Remote))
-	}, func(any) { s.gitReloadOpen("") })
+	}, nil)
 }
 
 func (s *state) gitDeleteBranch(b gitrepo.Branch) {
@@ -1166,16 +1218,16 @@ func (s *state) gitShowCommit(cm gitrepo.Commit) {
 
 func (s *state) gitMoreCommits() {
 	gp := &s.gp
-	skip, ref := len(gp.commits), gp.histRef
+	skip, ref, kind := len(gp.commits), gp.histRef, gp.histKind
 	gen := gp.gen
 	c := gp.client
 	if c == nil {
 		return
 	}
 	s.gitWorker().Submit(&gitrepo.Job{Name: "log", Run: func(ctx context.Context) (any, error) {
-		return c.LogRef(ctx, ref, skip, gitrepo.PageSize)
+		return c.LogRef(ctx, kind, ref, skip, gitrepo.PageSize)
 	}, Done: func(v any, err error) {
-		if gen != gp.gen || ref != gp.histRef || err != nil {
+		if gen != gp.gen || ref != gp.histRef || kind != gp.histKind || err != nil {
 			if err != nil {
 				s.gitNote(s.gitErrText(err), true)
 			}
@@ -1226,6 +1278,7 @@ func (s *state) gitInit() {
 // opens it as the project.
 func (s *state) gitClone() {
 	s.ask(s.tr.T("git_clone_prompt"), "", nil, func(url string) {
+		url = strings.TrimSpace(url)
 		if err := gitrepo.ValidURL(url); err != nil {
 			s.gitNote(s.gitErrText(err), true)
 			return

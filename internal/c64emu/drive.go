@@ -201,6 +201,9 @@ func (d *Drive) files() ([]file, error) {
 		}
 		return out, err
 	}
+	if err := d.folderHeld(); err != nil {
+		return nil, err
+	}
 	ents, err := os.ReadDir(d.folder)
 	if err != nil {
 		return nil, err
@@ -231,6 +234,20 @@ func (d *Drive) files() ([]file, error) {
 		out = append(out, file{name: name, typ: typ, blocks: blocks, closed: true, path: filepath.Join(d.folder, host)})
 	}
 	return out, nil
+}
+
+// errFolderSwapped: the mounted folder is no longer the one mounted (it was
+// swapped for a link to somewhere else).
+var errFolderSwapped = errors.New("c64emu: the mounted folder was replaced")
+
+// folderHeld checks that the mounted folder still resolves to the folder that
+// was mounted, so a folder swapped for a link after the mount is never read
+// or written through.
+func (d *Drive) folderHeld() error {
+	if real, err := filepath.EvalSymlinks(d.folder); err != nil || real != d.root {
+		return errFolderSwapped
+	}
+	return nil
 }
 
 // splitName takes the drive prefix, the replace flag and the options off a
@@ -314,16 +331,33 @@ func (d *Drive) load(raw []byte) ([]byte, bool) {
 		return b, true
 	}
 	name, _ := splitName(raw)
-	files, _ := d.files()
+	files, err := d.files()
+	if err != nil && d.img == nil {
+		d.setStatus(74, "DRIVE NOT READY")
+		return nil, false
+	}
+	// A folder also finds a file by the host name SAVE gives a name the host
+	// cannot store as it is ("HI/LO" is hi_lo.prg), so what SAVE wrote LOAD
+	// reads back.
+	wild := indexByte(name, '*') >= 0 || indexByte(name, '?') >= 0
 	for _, f := range files {
 		if !f.closed || f.typ == disk.DEL || f.typ == disk.REL || f.typ == disk.CBM {
 			continue
 		}
-		if !match(name, f.name, d.img == nil) {
+		if !match(name, f.name, d.img == nil) &&
+			(d.img != nil || wild || len(name) == 0 || !strings.EqualFold(filepath.Base(f.path), disk.HostName(name, f.typ))) {
 			continue
 		}
 		b, err := d.read(f)
-		if err != nil {
+		switch {
+		case err == nil:
+		case errors.Is(err, fsutil.ErrTooBig):
+			d.setStatus(52, "FILE TOO LARGE")
+			return nil, false
+		case d.img == nil:
+			d.setStatus(74, "DRIVE NOT READY")
+			return nil, false
+		default:
 			d.setStatus(66, "ILLEGAL TRACK OR SECTOR")
 			return nil, false
 		}
@@ -337,6 +371,17 @@ func (d *Drive) load(raw []byte) ([]byte, bool) {
 func (d *Drive) read(f file) ([]byte, error) {
 	if d.img != nil {
 		return d.img.ReadFile(f.index)
+	}
+	// The listing skips links, but a file can be swapped for one after it:
+	// every link is refused here too, and the folder must still be the one
+	// mounted.
+	if err := d.folderHeld(); err != nil {
+		return nil, err
+	}
+	if st, err := os.Lstat(f.path); err != nil {
+		return nil, err
+	} else if !st.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "open", Path: f.path, Err: fsutil.ErrNotRegular}
 	}
 	return fsutil.ReadCapped(f.path, maxFileSize)
 }
@@ -376,7 +421,7 @@ func (d *Drive) saveFolder(name []byte, replace bool, prg []byte) int {
 		return saveSyntax
 	}
 	// The folder must still be the one mounted (not swapped for a link).
-	if real, err := filepath.EvalSymlinks(d.folder); err != nil || real != d.root {
+	if d.folderHeld() != nil {
 		d.setStatus(25, "WRITE ERROR")
 		return saveWriteError
 	}

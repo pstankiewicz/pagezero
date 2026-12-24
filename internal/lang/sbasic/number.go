@@ -134,10 +134,10 @@ func (c *compiler) number() {
 	size := 0
 	for k, it := range c.items {
 		_, length := measure(c.dialect, c.render(it.toks, nil, nil))
-		newLine := len(groups) == 0 || c.opts.NoPack
+		newLine := len(groups) == 0 || c.opts.NoPack || it.alone
 		if !newLine {
 			last := c.items[groups[len(groups)-1].items[len(groups[len(groups)-1].items)-1]]
-			newLine = last.endsLine || refWidth+1+size+1+length > screenLine
+			newLine = last.endsLine || last.alone || refWidth+1+size+1+length > screenLine
 			for _, l := range it.labels {
 				if c.landing(l) {
 					newLine = true

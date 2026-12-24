@@ -18,7 +18,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.9](#new-in-19) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -76,6 +76,17 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.9
+
+- AI agents get more eyes and hands over the MCP server: `screen` and `wait_for_screen` read the text screen, `type` types keys into the running program, `listing` returns the BASIC listing, and `game_test` replays game tests in VICE.
+- `#pack off` and `#pack on` in structured BASIC control line packing.
+- Move Line Up and Down and Duplicate Line in the editor; bookmarks, breakpoints and folds follow moved lines and undo.
+- The window opens at the size and place it had when closed.
+- New Git panel operations: rename a branch, new branch from here, check out a tag, and right-click menus on branches, tags and stashes.
+- Debug in the built-in emulator, and several debugger fixes.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## New in 1.8
 
@@ -200,8 +211,11 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.8.0** (2026-12-24); see the
-[changelog](CHANGELOG.md). 1.8 is a visual review of 1.7: consistent buttons,
+Version **1.9.0** (2026-12-24); see the
+[changelog](CHANGELOG.md). 1.9 gives AI agents screen, typing and listing
+tools, adds Move Line and Duplicate Line, a `#pack` directive for structured
+BASIC, a window that remembers its size and place, more Git operations and
+debugger fixes. 1.8 is a visual review of 1.7: consistent buttons,
 icons and tooltips, one Variables tab, bottom panels that collapse instead of
 closing, a New Project filter and tidier menus. 1.7 adds a built-in C64 emulator next to VICE: run
 a program in a panel under the editor, with sound, keyboard, joystick and a
@@ -216,7 +230,7 @@ the IDE to other tools and added new ways to look at your code: a command line
 and an agent interface, bookmarks, snippets, macros and local history, Frame
 X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
 builds, a zero page allocator, and sending programs to real hardware. See
-[New in 1.8](#new-in-18).
+[New in 1.9](#new-in-19).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,

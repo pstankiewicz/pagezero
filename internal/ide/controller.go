@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/debugger"
+	"pagezero/internal/disk"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
@@ -359,6 +360,13 @@ type Job struct {
 	// 127.0.0.1 rule the owner approved, with a warning at every start).
 	// A MEGA65 debug job on Windows without it is refused.
 	MEGA65Network bool
+	// Builtin, with Debug, debugs the program on the built-in emulator's
+	// machine instead of VICE (see builtinrun.go); the UI gives the attach.
+	Builtin BuiltinAttach
+	// BuiltinFallback, with Builtin, debugs in VICE what the built-in
+	// machine cannot (BASIC, extensions, disk images) instead of refusing:
+	// Debug follows the run target "builtin" only where it can.
+	BuiltinFallback bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -515,6 +523,13 @@ type Status struct {
 	// then speak of xmega65, KindNoDialect of the MEGA65 ROM, and
 	// KindC64Only of what xmega65 does not do.
 	MEGA65 bool
+	// Builtin is set when the last debug run went to the built-in
+	// emulator: KindLaunching and KindRunning then speak of it.
+	Builtin bool
+	// BuiltinWhy is set when a Debug that follows the run target went to
+	// VICE because the built-in emulator cannot debug the program: one of the
+	// ErrBuiltin errors.
+	BuiltinWhy error
 	// MEGA65Onboarding is set while a MEGA65 debug run waits in the
 	// MEGA65's onboarding utility (a fresh Xemu setup): the program does
 	// not start until the user finishes it in Xemu's window once.
@@ -924,6 +939,16 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if !ok {
 		return fail(&RunError{Err: fmt.Errorf("unknown machine %q", job.Project.Machine)})
 	}
+	// A debug start that follows the run target and goes to VICE for what the
+	// built-in machine refuses says why (Status.BuiltinWhy).
+	var builtinWhy error
+	if job.Debug && job.Builtin != nil && job.BuiltinFallback {
+		builtinWhy = builtinRefusal(res, mach)
+	}
+	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	if job.Debug && job.Builtin != nil && builtinWhy == nil {
+		return c.runBuiltin(ctx, job, set, res, mach)
+	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
 		// ROM hooks.
@@ -1052,6 +1077,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.publish(func(st *Status) {
 		st.Kind = KindLaunching
 		st.X16, st.MEGA65 = false, false
+		st.Builtin = false
 		st.Runtime = nil
 		st.RuntimeSeq++
 		st.SysStarted, st.NoStart, st.SysUnder, st.SysWaiting = false, false, false, false
@@ -1363,6 +1389,19 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.sess = l
 	if reused != nil {
 		l.byUs.Store(false)
+		select {
+		case <-l.sess.Exited():
+			// The emulator ended during the reused run, while the watch of its
+			// first launch stayed quiet because this run owned it: say so
+			// here instead of showing "Running" for a dead session.
+			c.sess = nil
+			c.mu.Unlock()
+			if l.dbg != nil {
+				l.dbg.Close()
+			}
+			return c.goneStatus(l.sess)
+		default:
+		}
 	}
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
@@ -1502,8 +1541,19 @@ func startOptions(res *build.Result, mach machine.Profile) debugger.AutostartOpt
 	}
 	defer f.Close()
 	head := make([]byte, 64)
-	n, _ := io.ReadFull(f, head)
-	addr, ok := basic.SysAddressAt(head[:n], mach.BasicStart)
+	if _, isDisk := disk.FormatForPath(res.Output); isDisk {
+		// The program is the first PRG of the image, which is what the
+		// built-in machine starts.
+		_, prg, err := disk.ReadProgram(res.Output)
+		if err != nil {
+			return debugger.AutostartOptions{}
+		}
+		head = prg
+	} else {
+		n, _ := io.ReadFull(f, head)
+		head = head[:n]
+	}
+	addr, ok := basic.SysAddressAt(head, mach.BasicStart)
 	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
 }
 

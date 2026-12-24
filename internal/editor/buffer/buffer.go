@@ -59,6 +59,8 @@ type Buffer struct {
 	batchOpen  bool
 	now        func() time.Time
 	readOnly   bool
+	stashing   bool    // the edit listeners are running: Stash takes stashes
+	stashes    []Stash // what they stashed
 }
 
 // EOL is a line-ending style.
@@ -334,6 +336,21 @@ type Edit struct {
 	Inserted  int  // newlines in the inserted text
 	LineStart bool // the change starts at the beginning of a line that it does not empty
 
+	// WholeLines says the change removed whole lines: it starts at the
+	// beginning of a line, the removed text ends with a line break and the
+	// inserted text is empty or ends with one too. The Removed lines from
+	// Line on are the ones taken out (or rewritten); the line after them is
+	// untouched and only moves. LineStart and WholeLines never both hold.
+	WholeLines bool
+
+	// Moved says the change only moved lines (see [Buffer.MoveLines]): the
+	// MoveN lines that began at line MoveFrom now begin at line MoveTo, and
+	// the lines they went past moved the other way. Line, Removed and
+	// Inserted describe the rewritten lines for listeners that do not look at
+	// Moved. [Edit.MovedLine] maps a line.
+	Moved                   bool
+	MoveFrom, MoveN, MoveTo int
+
 	// Start, Deleted and Added describe the change in bytes: the Deleted
 	// bytes at offset Start were replaced by Added bytes. Other views of
 	// the buffer use them to keep their carets in place.
@@ -379,18 +396,27 @@ func (b *Buffer) addListener(f func(Edit), all bool) func() {
 	}
 }
 
-// replace replaces [start, end) with text without touching undo history.
-func (b *Buffer) replace(start, end int, text []byte) {
+// replace replaces [start, end) with text without touching undo history. mv
+// is the line move it makes, if any. It returns what the listeners stashed.
+func (b *Buffer) replace(start, end int, text []byte, mv lineMove) []Stash {
 	var ed Edit
 	notify := (b.onEdit != nil || len(b.listeners) > 0) && (end > start || len(text) > 0)
 	if notify {
 		ed.Line, ed.Col = b.LineOf(start)
-		ed.Removed = bytes.Count(b.Slice(start, end, nil), []byte{'\n'})
+		removed := b.Slice(start, end, nil)
+		ed.Removed = bytes.Count(removed, []byte{'\n'})
 		ed.Inserted = bytes.Count(text, []byte{'\n'})
 		ed.Start, ed.Deleted, ed.Added = start, end-start, len(text)
 		// Pushing a line down: text ending in a newline typed at the start of
 		// a line, with the line's own text after it.
 		ed.LineStart = ed.Col == 0 && end == start && ed.Inserted > 0 && text[len(text)-1] == '\n'
+		// Taking whole lines out (Vim dd, a selected full line and Delete):
+		// the line after them keeps its identity.
+		ed.WholeLines = ed.Col == 0 && ed.Removed > 0 && removed[len(removed)-1] == '\n' &&
+			(len(text) == 0 || text[len(text)-1] == '\n')
+		if mv.n > 0 {
+			ed.Moved, ed.MoveFrom, ed.MoveN, ed.MoveTo = true, mv.from, mv.n, mv.to
+		}
 	}
 	b.remove(start, end)
 	b.insert(start, text)
@@ -398,17 +424,21 @@ func (b *Buffer) replace(start, end int, text []byte) {
 	if len(b.pieces) > maxPieces || len(b.add) > 2*b.size+addSlack {
 		b.compact()
 	}
-	if notify {
-		lines := ed.Removed > 0 || ed.Inserted > 0
-		if lines && b.onEdit != nil {
-			b.onEdit(ed)
-		}
-		for _, l := range b.listeners {
-			if lines || l.all {
-				l.f(ed)
-			}
+	if !notify {
+		return nil
+	}
+	b.stashing, b.stashes = true, nil
+	lines := ed.Removed > 0 || ed.Inserted > 0
+	if lines && b.onEdit != nil {
+		b.onEdit(ed)
+	}
+	for _, l := range b.listeners {
+		if lines || l.all {
+			l.f(ed)
 		}
 	}
+	b.stashing = false
+	return b.takeStashes()
 }
 
 func (b *Buffer) remove(start, end int) {

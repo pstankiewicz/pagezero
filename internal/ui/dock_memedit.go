@@ -292,20 +292,41 @@ func (s *state) memUndo(redo bool) {
 		hex = append(hex, fmt.Sprintf("$%02X", b))
 	}
 	args := map[string]any{"Addr": fmt.Sprintf("$%04X", st.addr), "Val": strings.Join(hex, " ")}
-	msg := s.tr.TF("dbg_mem_undone", args)
-	if redo {
+	// Registers do not always read back what they hold, so the bytes written
+	// back in the I/O area may not restore the register: a template of its
+	// own says so.
+	io := s.memTouchesIO(st.addr, len(data))
+	var msg string
+	switch {
+	case redo && io:
+		msg = s.tr.TF("dbg_mem_redone_io", args)
+	case redo:
 		msg = s.tr.TF("dbg_mem_redone", args)
-	}
-	if st.addr <= 0xDFFF && int(st.addr)+len(data) > 0xD000 {
-		// Registers do not always read back what they hold, so the bytes
-		// written back may not restore the register.
-		msg += s.tr.T("dbg_mem_io_note")
+	case io:
+		msg = s.tr.TF("dbg_mem_undone_io", args)
+	default:
+		msg = s.tr.TF("dbg_mem_undone", args)
 	}
 	s.memSay(msg)
 	e.half = false
 	if e.on {
 		s.memMove(int(st.addr))
 	}
+}
+
+// memTouchesIO reports whether the n bytes at addr reach a register of an I/O
+// chip of the project's machine (the processor port excluded, it is RAM-like).
+func (s *state) memTouchesIO(addr uint16, n int) bool {
+	end := int(addr) + n - 1
+	for _, c := range s.machineProfile().IO {
+		if c.Base == 0 && c.Last == 1 {
+			continue
+		}
+		if int(addr) <= int(c.Last) && end >= int(c.Base) {
+			return true
+		}
+	}
+	return false
 }
 
 // memEditBlock returns why the memory cannot be edited now, or "" when it

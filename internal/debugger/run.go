@@ -14,6 +14,7 @@ import (
 // lets the CPU go. The caller holds opMu. If the command fails the session
 // goes back to Stopped.
 func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx context.Context, c *binmon.Client) error) error {
+	s.unparkBeforeResume(ctx)
 	s.mu.Lock()
 	if s.state != Stopped {
 		st := s.state
@@ -53,6 +54,19 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 	return nil
 }
 
+// unparkBeforeResume enables the drive checkpoints parked at a stop in drive
+// code again; every command that lets a stopped CPU go calls it first.
+func (s *Session) unparkBeforeResume(ctx context.Context) {
+	s.mu.Lock()
+	parked := len(s.parked) > 0
+	s.mu.Unlock()
+	if parked {
+		uctx, ucancel := s.callCtx(ctx)
+		s.unparkDriveCPs(uctx)
+		ucancel()
+	}
+}
+
 // beforeRun does what has to be done while the CPU is still stopped: delete
 // leftovers of an earlier operation and re-read the interrupt vectors.
 func (s *Session) beforeRun(ctx context.Context, c *binmon.Client) {
@@ -81,12 +95,12 @@ func (s *Session) stoppedClient() (*binmon.Client, *Stop, error) {
 func (s *Session) Continue(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	return s.resumeWith(ctx, &operation{kind: opRun}, func(ctx context.Context, c *binmon.Client) error { return c.Resume(ctx) })
+	return s.resumeWith(ctx, resumeOp(opRun, st), func(ctx context.Context, c *binmon.Client) error { return c.Resume(ctx) })
 }
 
 // Pause stops a running program; it returns when the program is stopped. A
@@ -140,12 +154,33 @@ func (s *Session) Pause(ctx context.Context) error {
 func (s *Session) StepInto(ctx context.Context) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+	return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+}
+
+// intoOp is the operation of a one-instruction step from the stop st.
+func intoOp(st *Stop) *operation {
+	op := &operation{kind: opInto}
+	if st != nil {
+		op.pc0, op.pcSet = st.Registers.PC, true
+	}
+	return op
+}
+
+// resumeOp is an operation that lets the CPU run from the stop st. Like a
+// step (see operation.pc0) it may stop again at once at an exec checkpoint
+// at that PC, unless that checkpoint stopped the CPU there already (VICE does
+// not report it twice then).
+func resumeOp(kind opKind, st *Stop) *operation {
+	op := &operation{kind: kind}
+	if st != nil && !(st.Reason == ReasonBreakpoint && !st.HasDrive && st.PC == st.Registers.PC) {
+		op.pc0, op.pcSet = st.Registers.PC, true
+	}
+	return op
 }
 
 // tempCheckpoint sets an internal checkpoint that the operation deletes when
@@ -209,9 +244,10 @@ func (s *Session) StepOver(ctx context.Context) error {
 	}
 	size := s.opt.Decoder.Len(code)
 	if code != 0x20 || size < 2 || size > 3 || int(regs.PC)+size > 0xFFFF {
-		return s.resumeWith(ctx, &operation{kind: opInto}, func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
+		return s.resumeWith(ctx, intoOp(st), func(ctx context.Context, c *binmon.Client) error { return c.Advance(ctx, false, 1) })
 	}
-	op := &operation{kind: opOver, sp0: regs.SP}
+	op := resumeOp(opOver, st)
+	op.sp0 = regs.SP
 	ret := regs.PC + uint16(size)
 	return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 		return s.tempCheckpoint(ctx, c, op, ret, ret, fmt.Sprintf("SP == $%02x", regs.SP), tagTemp)
@@ -257,14 +293,16 @@ func (s *Session) StepOut(ctx context.Context) error {
 		}
 		cancel()
 		if err == nil && jsr == 0x20 {
-			op := &operation{kind: opOut, sp0: regs.SP}
+			op := resumeOp(opOut, st)
+			op.sp0 = regs.SP
 			ret := w + 1
 			return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 				return s.tempCheckpoint(ctx, c, op, ret, ret, fmt.Sprintf("SP == $%02x", regs.SP+2), tagTemp)
 			})
 		}
 	}
-	op := &operation{kind: opOutNative, sp0: regs.SP}
+	op := resumeOp(opOutNative, st)
+	op.sp0 = regs.SP
 	return s.resumeWith(ctx, op, func(ctx context.Context, c *binmon.Client) error { return c.ExecuteUntilReturn(ctx) })
 }
 
@@ -282,12 +320,12 @@ func (s *Session) cachedSpan(ctx context.Context, c *binmon.Client, addr uint16,
 func (s *Session) RunTo(ctx context.Context, addr uint16) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
-	c, _, err := s.stoppedClient()
+	c, st, err := s.stoppedClient()
 	if err != nil {
 		return err
 	}
 	s.beforeRun(ctx, c)
-	op := &operation{kind: opRunTo}
+	op := resumeOp(opRunTo, st)
 	return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
 		return s.tempCheckpoint(ctx, c, op, addr, addr, "", tagTemp)
 	})
@@ -416,6 +454,7 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 			s.uninstall(ctx, c, p)
 		}
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c)
 	_, err = c.Call(cctx, binmon.CmdAutostart, body)
@@ -443,6 +482,7 @@ func (s *Session) startInjected(ctx context.Context, path string) error {
 		release()
 		return err
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c)
 	err = basicload.Inject(cctx, c, prg)
@@ -488,6 +528,7 @@ func (s *Session) Reset(ctx context.Context, hard bool) error {
 	if hard {
 		kind = binmon.ResetHard
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
 	s.rwClear(cctx, c)
@@ -556,6 +597,7 @@ func (s *Session) LoadSnapshot(ctx context.Context, path string) error {
 		release()
 		return err
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c) // the newest history item before the restore is the marker
 	err = c.Undump(cctx, path)
@@ -606,6 +648,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
 	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
 	s.driveCPs = map[uint32]bool{}
+	s.parked = map[uint32]bool{}
 	s.cache = memCache{pages: map[cacheKey][]byte{}}
 	s.exitErr = nil
 	s.staleTemps = nil
