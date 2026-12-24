@@ -55,6 +55,17 @@ const resultTabMin = 2
 // asked for it).
 func (s *state) showResult(k resultKind) { s.res.want = int(k) + 1 }
 
+// revealResult is showResult for a command that opens the panel: a collapsed
+// result area expands, as its tab may be the active one already, which the
+// area's stamp would not notice. Stepping through matches keeps showResult, so
+// it does not take back room the user gave up.
+func (s *state) revealResult(k resultKind) {
+	s.showResult(k)
+	if s.capst.collapsed["results"] {
+		s.capst.raise("results")
+	}
+}
+
 // resultOpen says whether the result panel k is open.
 func (s *state) resultOpen(k resultKind) bool {
 	switch k {

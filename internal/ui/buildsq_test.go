@@ -57,3 +57,36 @@ func TestBuildErrorsAreUnderlined(t *testing.T) {
 		t.Fatalf("underline stays after an edit: %+v", q)
 	}
 }
+
+// Closing a file after a failed build drops its underlines, so the map does
+// not keep the closed document alive.
+func TestClosedDocumentIsReleasedByBuildUnderlines(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"m\"\n[[targets]]\nname = \"main\"\nassembler = \"zpasm\"\nsources = [\"main.asm\"]\n",
+		"main.asm":      "* = $0801\nstart lda #1\n  sta $d020\n  bogus $1234\n  rts\n",
+	})
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, size: image.Pt(1100, 640)}
+	h.s = newState(Options{Tr: tr, Path: root}, func() {})
+	h.ensureFlush()
+	h.frame()
+	h.waitFor("main.asm shown", func() bool { return h.s.doc != nil && strings.HasSuffix(h.s.doc.Path, "main.asm") })
+	s := h.s
+	s.disp.Do(ide.CmdBuild)
+	h.waitFor("failed", func() bool { return s.ctl.Status().Kind == ide.KindBuildFailed && !s.ctl.Status().Busy })
+	h.frame()
+	h.frame()
+	if len(s.buildSq.docs) == 0 {
+		t.Fatal("no underlines to release")
+	}
+	g := s.groups()[0]
+	for i := len(g.tabs) - 1; i >= 0; i-- {
+		s.dropTab(g, i)
+	}
+	if n := len(s.buildSq.docs); n != 0 {
+		t.Errorf("%d closed documents are still held by the build underlines", n)
+	}
+}

@@ -51,6 +51,9 @@ func (s *state) tabAvailable(t dockTab) bool {
 
 // dbgMessage is the text at the bottom of the dock when no prompt is open.
 func (s *state) dbgMessage() string {
+	if s.dbg.idle {
+		return s.tutKeys(s.tr.T("dbg_idle"))
+	}
 	if s.dbg.retained {
 		return s.tr.T("dbg_retained")
 	}

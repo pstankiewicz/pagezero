@@ -40,8 +40,7 @@ first. User-facing facts are in the [manual](manual.md) and the
   night batches, so run `go run ./tools/verify` before the next release.
   Owner decisions (2026-12-23): the Problems panel stays outside the result
   tabs; the debug dock keeps its 18 dp rows (smaller profiler buttons are
-  accepted). Open, needing the owner: menu reorganisation items 60A R5-R7. Open, larger: 60B R2/R4-R7, 60C P15-P18,
-  New Project filter field.
+  accepted). Open, needing the owner: menu reorganisation items 60A R5-R7. Open, larger: 60B R2/R4-R7, 60C P15-P18.
 - **1.7.0 is released 2026-12-22**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.7.0` and `CHANGELOG.md` has the
   `[1.7.0] - 2026-12-22` section. Headline: the built-in C64 emulator

@@ -5268,9 +5268,9 @@ ends. They are hidden where the line has no room left, and they need the debug
 dock to be shown, like the registers after the stop line. `Debug > Options >
 Inline Values at Stop` (also in the command palette and under Settings >
 Debugger; `inline_values` under `[debug]`, on by default) turns them on and
-off; it is disabled without a debug session. The command has no default key.
+off; it can also be used without a debug session. The command has no default key.
 Only assembly and BASIC are covered; values of a C or Prog8 line are in the
-Locals tab. Drive code shows no values. A debugger of another machine shows
+Variables tab (the Locals scope). Drive code shows no values. A debugger of another machine shows
 them when it reads registers and memory the same way; this was only tried with
 the fake debugger in tests, not with a real VICE.
 

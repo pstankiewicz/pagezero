@@ -89,6 +89,13 @@ func (s *state) registerScratchpadCommands() {
 func (s *state) toggleScratchpad() {
 	p := &s.pad
 	p.init()
+	if p.visible && s.capst.collapsed["pad"] {
+		// The command that opens a collapsed panel expands it.
+		s.capst.raise("pad")
+		p.focusReq = true
+		s.closeMenus()
+		return
+	}
 	p.visible = !p.visible
 	if p.visible {
 		p.focusReq = true

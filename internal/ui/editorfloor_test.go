@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -224,8 +225,11 @@ func TestCollapsedStripExpandsFromKeyboardAndCollapsesTheOther(t *testing.T) {
 		t.Errorf("editors %d px", got)
 	}
 	// Opening a result tab by its command expands the area again.
-	s.showResult(resBookmarks)
-	s.capst.raise("results")
+	s.capst.collapse("results", 300)
+	s.runCommand(ide.CmdViewBookmarks)
+	if s.capst.collapsed["results"] || !s.bm.focusReq {
+		t.Errorf("the command did not expand the area: collapsed %v focusReq %v", s.capst.collapsed, s.bm.focusReq)
+	}
 	for range 4 {
 		h.frame()
 	}
@@ -366,5 +370,63 @@ func TestCollapsedPanelReopensWhenWindowGrows(t *testing.T) {
 	}
 	if len(h.s.capst.collapsed) != 0 {
 		t.Errorf("still collapsed in a tall window: %v", h.s.capst.collapsed)
+	}
+}
+
+// The command that opens a collapsed panel expands it and asks for focus; it
+// does not close the panel.
+func TestCommandsExpandCollapsedPanels(t *testing.T) {
+	h := bmProject(t, "en")
+	s := h.s
+	h.frame()
+	// Scratchpad.
+	s.runCommand(ide.CmdViewScratchpad)
+	s.pad.focusReq = false
+	s.capst.collapse("pad", 300)
+	s.runCommand(ide.CmdViewScratchpad)
+	if !s.pad.visible || s.capst.collapsed["pad"] || !s.pad.focusReq {
+		t.Errorf("scratchpad: visible %v collapsed %v focusReq %v", s.pad.visible, s.capst.collapsed, s.pad.focusReq)
+	}
+	s.runCommand(ide.CmdViewScratchpad) // expanded: toggles off
+	if s.pad.visible {
+		t.Error("scratchpad did not close when expanded")
+	}
+	// Git: the toggle and a tab.
+	s.runCommand(ide.CmdGitToggle)
+	for _, show := range []func(){
+		func() { s.runCommand(ide.CmdGitToggle) },
+		func() { s.showGitTab(gitTabHistory) },
+	} {
+		s.gp.focusReq = false
+		s.capst.collapse("git", 300)
+		show()
+		if !s.gp.visible || s.capst.collapsed["git"] || !s.gp.focusReq {
+			t.Errorf("git: visible %v collapsed %v focusReq %v", s.gp.visible, s.capst.collapsed, s.gp.focusReq)
+		}
+	}
+	// Result tabs whose tab is the active one already.
+	s.runCommand(ide.CmdViewBookmarks)
+	s.syncResults()
+	s.capst.collapse("results", 300)
+	s.runCommand(ide.CmdViewBookmarks)
+	if s.capst.collapsed["results"] {
+		t.Error("Bookmarks left the result area collapsed")
+	}
+}
+
+// A dock opened by a panel command without a session says so; it does not
+// claim kept profiler results.
+func TestIdleDockFooterHasNoRetainedText(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := bmProject(t, lang)
+		s := h.s
+		s.runCommand(ide.CmdPanelWatch)
+		if s.dbg == nil || !s.dbg.idle {
+			t.Fatalf("%s: no idle dock", lang)
+		}
+		got := s.dbgMessage()
+		if got == s.tr.T("dbg_retained") || got == "" || strings.Contains(got, "{key:") {
+			t.Errorf("%s: footer %q", lang, got)
+		}
 	}
 }

@@ -79,7 +79,7 @@ func (s *state) showRefs(title, own string, items []palItem) {
 		items = items[:maxRefRows]
 	}
 	r.visible, r.title, r.items, r.own = true, title, items, own
-	s.showResult(resRefs)
+	s.revealResult(resRefs)
 	r.build()
 	r.top, r.activated, r.focusReq, r.closeReq = 0, -1, true, false
 	s.closeMenus()

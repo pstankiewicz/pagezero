@@ -1725,6 +1725,7 @@ prof_prior = "from the last debug session"
 prof_stale = "from an older build: the code moved, the heat map is off"
 tl_prior = "from the last debug session"
 tl_stale = "from an older build: the code moved, line numbers may be wrong"
+dbg_idle = "No debug session. Start one ({key:debug}) to fill these panels."
 dbg_retained = "No debug session. The last profiler results stay here until cleared."
 
 # The VIC lines tab

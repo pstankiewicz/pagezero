@@ -888,6 +888,7 @@ func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
 			keep = append(keep, od)
 		} else {
 			od.free()
+			s.buildSq.forget(od)
 		}
 	}
 	s.docs = keep
