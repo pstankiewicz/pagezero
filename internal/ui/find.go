@@ -158,7 +158,7 @@ func (s *state) openFind(replace, files bool) {
 	}
 	b.open, b.repl, b.files = true, replace, files
 	if files {
-		s.showResult(resFind)
+		s.revealResult(resFind)
 	}
 	b.ring.reset()
 	b.focusFind = true

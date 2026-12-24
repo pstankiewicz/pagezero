@@ -233,6 +233,12 @@ func (gp *gitPanel) reset(root string) {
 // toggleGit shows or hides the panel.
 func (s *state) toggleGit() {
 	gp := &s.gp
+	if gp.visible && s.capst.collapsed["git"] {
+		// The command that opens a collapsed panel expands it.
+		s.capst.raise("git")
+		gp.focusReq = true
+		return
+	}
 	if gp.visible {
 		gp.visible = false
 		s.focus = true
@@ -246,6 +252,9 @@ func (s *state) showGitTab(t gitTab) {
 	gp := &s.gp
 	if !gp.visible {
 		gp.visible, gp.focusReq = true, true
+	} else if s.capst.collapsed["git"] {
+		s.capst.raise("git")
+		gp.focusReq = true
 	}
 	if gp.tab != t {
 		gp.tab = t
