@@ -590,8 +590,16 @@ func (s *state) layoutToasts(gtx layout.Context) {
 		u.hover, u.hidden, u.compact, u.rect = false, false, false, image.Rectangle{}
 		return
 	}
-	if next := u.tick(gtx.Now, u.hover || u.focused || u.hidden || u.compact); !next.IsZero() {
+	// A popup the user is reading (the hover card, the completion list) is
+	// drawn by the editor, under the toasts: the stack waits, clocks stopped,
+	// and shows again when the popup closes.
+	popup := s.ed.HoverShown() || s.ed.CompletionOpen()
+	if next := u.tick(gtx.Now, u.hover || u.focused || u.hidden || u.compact || popup); !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
+	}
+	if popup {
+		u.hover, u.compact, u.hidden, u.rect = false, false, true, image.Rectangle{}
+		return
 	}
 	shown := u.shown()
 	if len(shown) == 0 {
