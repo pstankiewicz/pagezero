@@ -34,6 +34,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- MCP `listing`: a RETURN byte inside a BASIC line (in a string) is listed as `{return}` (`{$0d}` outside quotes) and no longer splits the line into a made-up one; `stale` compares the tokenised bytes, so `{white}` and `{CLR}` no longer raise a false warning.
+- MCP `screen`: `png` is refused on the VIC-20 (its colours are not the C64's), the VIC-20's reversed ROM character sets are named right, and `build/` is matched with the file system's case rule.
+- MCP: the stop at READY is per run (`stop` or a plain `run` removes it, your own breakpoint at $A84B is never changed) and C64 only, as BASIC debugging is. `game_test` stops after 10 minutes with the rows so far.
+- Git: a cancelled or failed Clone removes the folder it made, Clone trims the pasted address, and renaming a branch to its own name says so.
 - Editor: Undo puts back the bookmarks (with names), breakpoints (condition, counts, log, enabled state) and folds of the lines an edit deleted, also after a multi-place edit, a reload from disk and Vim `dd`; Redo takes them away again.
 - Vim `:m` moves the lines as one undo step and their bookmarks, breakpoints and folds go with them; Undo moves them back.
 - Debugger: native Step Out (a routine that pushed something) no longer ends inside the routine after an ignored breakpoint, a logpoint or a skipped IRQ; after a skipped interrupt it waits at the interrupted instruction. Restart inside a debug session drops the memory Undo and Redo history.

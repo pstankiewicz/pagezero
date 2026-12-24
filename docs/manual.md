@@ -587,6 +587,8 @@ never trusts a folder by itself, and the agent has no tool for it.
   it (up to `timeout_seconds`), and the result says how many keys were
   typed and how many are left. A program that reads the keyboard matrix
   itself (most games) does not see these keys; use a game test for those.
+  In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
+  one key of a long text can be lost; check the screen when it matters.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
