@@ -2,6 +2,7 @@ package debugger
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -50,11 +51,9 @@ func TestRealDriveTightLoopBreakpoint(t *testing.T) {
 	if _, err := c.RegistersSet(ctx, binmon.MemDrive8, []binmon.RegisterValue{{ID: 3, Value: 0x0500}}); err != nil {
 		t.Fatal(err)
 	}
-	if s.State() == Stopped {
-		if err := s.Continue(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// The RegistersSet halts the computer; that stop may be published at any
+	// time, before or during the wait (R67B-R1). Each computer stop is let go
+	// again, so the next wait is for a new stop.
 	var st *Stop
 	for i := 0; i < 20; i++ {
 		if st, err = s.WaitStopped(ctx); err != nil {
@@ -63,7 +62,9 @@ func TestRealDriveTightLoopBreakpoint(t *testing.T) {
 		if st.HasDrive {
 			break
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := s.Continue(ctx); err != nil && !errors.Is(err, ErrNotStopped) {
+			t.Fatal(err)
+		}
 	}
 	if !st.HasDrive || st.Drive.PC != 0x0500 {
 		t.Fatalf("stop %+v", st)
