@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/sfx"
+	"pagezero/internal/toolchain"
 )
 
 // tunePSID makes a PSID file: n bytes of NOPs at load, init at load, play 3
@@ -637,5 +639,50 @@ func TestMusicJobResultOfAnotherProjectIsOnlyANote(t *testing.T) {
 	}
 	if k := h.s.ctl.Status().Kind; k != ide.KindNone {
 		t.Errorf("a job was started: %v", k)
+	}
+}
+
+// R65C-P2: the reasons of a failed relocation or export are worded by the UI
+// in the language of the UI, not taken from the English text of the package.
+func TestMusicFailureReasonsAreTranslated(t *testing.T) {
+	h := musicRig(t, nil)
+	runErr := errors.New("start failed")
+	rels := []*music.RelocFailed{
+		{Kind: music.RelocBadPage, Page: 2, Reason: "ENGLISH page"},
+		{Kind: music.RelocExists, File: "a-2000.sid", Reason: "ENGLISH exists"},
+		{Kind: music.RelocRun, Err: runErr, Reason: "ENGLISH run"},
+		{Kind: music.RelocRun, Err: toolchain.ErrTimeout, Reason: "ENGLISH timeout"},
+		{Kind: music.RelocBadResult, Reason: "ENGLISH result"},
+		{Kind: music.RelocWrongPage, Page: 0x20, Load: 0x1000, Reason: "ENGLISH wrong"},
+	}
+	for code := 1; code <= 14; code++ {
+		rels = append(rels, &music.RelocFailed{Kind: music.RelocExit, Code: code, Reason: "ENGLISH exit"})
+	}
+	exps := []*music.ExportError{
+		{Kind: music.ExportNoSong, Reason: "ENGLISH song"},
+		{Kind: music.ExportRun, Err: runErr, Reason: "ENGLISH run"},
+		{Kind: music.ExportRun, Err: toolchain.ErrTimeout, Reason: "ENGLISH timeout"},
+		{Kind: music.ExportFailed, Reason: "ENGLISH failed"},
+		{Kind: music.ExportBadResult, Reason: "ENGLISH result"},
+		{Kind: music.ExportNoFile, Reason: "ENGLISH nofile"},
+	}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.s.tr = tr
+		var all []string
+		for _, rf := range rels {
+			all = append(all, h.s.relocReason(rf))
+		}
+		for _, ee := range exps {
+			all = append(all, h.s.exportReason(ee))
+		}
+		for _, got := range all {
+			if got == "" || strings.Contains(got, "ENGLISH") || strings.Contains(got, "music_") || strings.Contains(got, "{{") || strings.Contains(got, "<no value>") {
+				t.Errorf("%s: %q", lang, got)
+			}
+		}
 	}
 }

@@ -35,6 +35,7 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/theme"
+	"pagezero/internal/toolchain"
 	"pagezero/internal/ui/icons"
 )
 
@@ -845,7 +846,7 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		if r.err != nil {
 			var rf *music.RelocFailed
 			if errors.As(r.err, &rf) {
-				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": rf.Reason + detail})
+				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": s.relocReason(rf) + detail})
 			} else {
 				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": s.osErrText(r.err)})
 			}
@@ -877,7 +878,7 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 				return
 			}
 			if errors.As(r.err, &ee) {
-				reason = ee.Reason + detail
+				reason = s.exportReason(ee) + detail
 			} else if errors.Is(r.err, music.ErrNoExportArgs) {
 				reason = s.tr.T("music_no_export_args")
 			}
@@ -894,6 +895,87 @@ func (s *state) musicJobDone(job *musicJob, r musicResult) {
 		s.reloadProject()
 		s.startJob(jobBuild)
 	}
+}
+
+// musicRunReason words the cause of a program that could not run or was
+// stopped.
+func (s *state) musicRunReason(err error) string {
+	switch {
+	case errors.Is(err, toolchain.ErrTimeout):
+		return s.tr.T("music_err_timeout")
+	case errors.Is(err, context.Canceled):
+		return s.tr.T("music_err_cancelled")
+	}
+	return s.osErrText(err)
+}
+
+// relocReason is the reason a relocation failed, in the UI's language.
+func (s *state) relocReason(rf *music.RelocFailed) string {
+	switch rf.Kind {
+	case music.RelocBadPage:
+		return s.tr.TF("music_reloc_err_page", map[string]any{"Page": fmt.Sprintf("%02X", rf.Page)})
+	case music.RelocExists:
+		return s.tr.TF("music_reloc_err_exists", map[string]any{"File": rf.File})
+	case music.RelocRun:
+		return s.musicRunReason(rf.Err)
+	case music.RelocExit:
+		return s.relocExitReason(rf.Code)
+	case music.RelocWrongPage:
+		return s.tr.TF("music_reloc_err_wrongpage", map[string]any{"Load": fmt.Sprintf("%04X", rf.Load), "Page": fmt.Sprintf("%02X", rf.Page)})
+	}
+	return s.tr.T("music_reloc_err_result")
+}
+
+// relocExitReason words an exit status of sidreloc (1 to 13 are failures; the
+// bits 32 and 64 are warnings that can come with them).
+func (s *state) relocExitReason(code int) string {
+	if code < 0 {
+		return s.tr.TF("music_reloc_exit_other", map[string]any{"Code": code})
+	}
+	switch code &^ 96 {
+	case 1:
+		return s.tr.T("music_reloc_exit_1")
+	case 2:
+		return s.tr.T("music_reloc_exit_2")
+	case 3:
+		return s.tr.T("music_reloc_exit_3")
+	case 4:
+		return s.tr.T("music_reloc_exit_4")
+	case 5:
+		return s.tr.T("music_reloc_exit_5")
+	case 6:
+		return s.tr.T("music_reloc_exit_6")
+	case 7:
+		return s.tr.T("music_reloc_exit_7")
+	case 8:
+		return s.tr.T("music_reloc_exit_8")
+	case 9:
+		return s.tr.T("music_reloc_exit_9")
+	case 10:
+		return s.tr.T("music_reloc_exit_10")
+	case 11:
+		return s.tr.T("music_reloc_exit_11")
+	case 12:
+		return s.tr.T("music_reloc_exit_12")
+	case 13:
+		return s.tr.T("music_reloc_exit_13")
+	}
+	return s.tr.TF("music_reloc_exit_other", map[string]any{"Code": code})
+}
+
+// exportReason is the reason an export failed, in the UI's language.
+func (s *state) exportReason(ee *music.ExportError) string {
+	switch ee.Kind {
+	case music.ExportNoSong:
+		return s.tr.T("music_export_err_nosong")
+	case music.ExportRun:
+		return s.musicRunReason(ee.Err)
+	case music.ExportFailed:
+		return s.tr.T("music_export_err_failed")
+	case music.ExportNoFile:
+		return s.tr.T("music_export_err_nofile")
+	}
+	return s.tr.T("music_export_err_result")
 }
 
 func outputLine(t string) string {

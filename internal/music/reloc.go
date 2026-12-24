@@ -33,11 +33,33 @@ type RelocResult struct {
 // RelocFailed is the error of a run that did not give a usable file. Output
 // is what the program printed.
 type RelocFailed struct {
-	Reason string
+	Reason string // English, for logs; the UI words Kind itself
 	Output string
+	Kind   RelocKind
+	Code   int    // the exit status (RelocExit)
+	Page   byte   // the page asked for (RelocBadPage, RelocWrongPage)
+	Load   uint32 // the load address of the result (RelocWrongPage)
+	File   string // the file name (RelocExists)
+	Err    error  // the cause (RelocRun), for the UI to word
 }
 
 func (e *RelocFailed) Error() string { return "music: sidreloc: " + e.Reason }
+
+// Unwrap gives the cause of a run that could not be done, so that a timeout
+// or a cancel can be told from the rest.
+func (e *RelocFailed) Unwrap() error { return e.Err }
+
+// RelocKind says why a relocation failed.
+type RelocKind int
+
+const (
+	RelocBadPage   RelocKind = iota // the page is not a usable address
+	RelocExists                     // the target file exists
+	RelocRun                        // the program could not run or was stopped (Err)
+	RelocExit                       // the program failed with exit status Code
+	RelocBadResult                  // the result is not a usable tune
+	RelocWrongPage                  // the result loads at another page
+)
 
 // Sidreloc finds the program of the user's settings.
 func Sidreloc(s settings.Settings) (string, error) {
@@ -58,10 +80,10 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 		return nil, errors.New("music: relocation needs absolute paths")
 	}
 	if page < 0x04 {
-		return nil, &RelocFailed{Reason: fmt.Sprintf("page $%02X is not a usable address", page)}
+		return nil, &RelocFailed{Kind: RelocBadPage, Page: page, Reason: fmt.Sprintf("page $%02X is not a usable address", page)}
 	}
 	if _, err := os.Lstat(out); err == nil {
-		return nil, &RelocFailed{Reason: "the file " + filepath.Base(out) + " exists"}
+		return nil, &RelocFailed{Kind: RelocExists, File: filepath.Base(out), Reason: "the file " + filepath.Base(out) + " exists"}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(out), ".reloc-*.sid")
 	if err != nil {
@@ -79,7 +101,7 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 		toolchain.RunOptions{Timeout: RelocTimeout, MaxOutput: 16 << 10})
 	text := strings.TrimSpace(res.Output())
 	if err != nil {
-		return nil, &RelocFailed{Reason: err.Error(), Output: text}
+		return nil, &RelocFailed{Kind: RelocRun, Err: err, Reason: err.Error(), Output: text}
 	}
 	if !res.OK {
 		code := -1
@@ -87,15 +109,15 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 			code = res.Steps[n-1].ExitCode
 		}
 		if !relocSucceeded(code) {
-			return nil, &RelocFailed{Reason: relocReason(code), Output: text}
+			return nil, &RelocFailed{Kind: RelocExit, Code: code, Reason: relocReason(code), Output: text}
 		}
 	}
 	info, err := Read(tmpName)
 	if err != nil {
-		return nil, &RelocFailed{Reason: "the result is not a usable tune: " + err.Error(), Output: text}
+		return nil, &RelocFailed{Kind: RelocBadResult, Reason: "the result is not a usable tune: " + err.Error(), Output: text}
 	}
 	if byte(info.Load>>8) != page {
-		return nil, &RelocFailed{Reason: fmt.Sprintf("the result loads at $%04X, not at page $%02X", info.Load, page), Output: text}
+		return nil, &RelocFailed{Kind: RelocWrongPage, Page: page, Load: info.Load, Reason: fmt.Sprintf("the result loads at $%04X, not at page $%02X", info.Load, page), Output: text}
 	}
 	if err := os.Link(tmpName, out); err != nil {
 		// No hard links here (some file systems): copy is not atomic, but the
