@@ -79,7 +79,7 @@ func TestInlineValuesShowAndMarkChanges(t *testing.T) {
 	r.startDebugging()
 	r.fake.Mem[0xD020] = 0x06
 	r.stopWith(7, debugger.Registers{A: 0x05, X: 0x03})
-	if got := segTexts(r.s.inl.segs[6]); got != "A=$05 border=$06" {
+	if got := segTexts(r.s.inl.segs[6]); got != "border=$06" {
 		t.Fatalf("sta line: %q", got)
 	}
 	if got := segTexts(r.s.inl.segs[7]); got != "X=$03" {
@@ -101,7 +101,7 @@ func TestInlineValuesShowAndMarkChanges(t *testing.T) {
 	r.fake.Mem[0xD020] = 0x07
 	r.stopWith(7, debugger.Registers{A: 0x05, X: 0x03})
 	r.waitFor("second stop", func() bool { return strings.Contains(segTexts(r.s.inl.segs[6]), "border=$07") })
-	if got := segTexts(r.s.inl.segs[6]); got != "A=$05 border=$07!" {
+	if got := segTexts(r.s.inl.segs[6]); got != "border=$07!" {
 		t.Fatalf("second stop: %q", got)
 	}
 	// A frame at a narrow width draws without trouble.
