@@ -179,6 +179,7 @@ type Debug struct {
 	timing     machine.Timing
 	mach       machine.Profile // the project's machine: its I/O chips for the I/O panel
 	guest      bool            // a guest language: no drive debugging
+	builtin    bool            // the built-in emulator's machine, not VICE
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
@@ -268,6 +269,10 @@ func (d *Debug) LogsSince(n uint64) ([]string, uint64) {
 func (d *Debug) Info() *debuginfo.Info { return d.dinfo() }
 
 func (d *Debug) dinfo() *debuginfo.Info { return d.infoP.Load() }
+
+// Builtin reports whether the session debugs the built-in emulator's
+// machine (not VICE).
+func (d *Debug) Builtin() bool { return d.builtin }
 
 // Basic reports whether the program is a BASIC program.
 func (d *Debug) Basic() bool { return d.basic }
