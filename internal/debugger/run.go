@@ -14,14 +14,7 @@ import (
 // lets the CPU go. The caller holds opMu. If the command fails the session
 // goes back to Stopped.
 func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx context.Context, c *binmon.Client) error) error {
-	s.mu.Lock()
-	parked := len(s.parked) > 0
-	s.mu.Unlock()
-	if parked {
-		uctx, ucancel := s.callCtx(ctx)
-		s.unparkDriveCPs(uctx)
-		ucancel()
-	}
+	s.unparkBeforeResume(ctx)
 	s.mu.Lock()
 	if s.state != Stopped {
 		st := s.state
@@ -59,6 +52,19 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 		return err
 	}
 	return nil
+}
+
+// unparkBeforeResume enables the drive checkpoints parked at a stop in drive
+// code again; every command that lets a stopped CPU go calls it first.
+func (s *Session) unparkBeforeResume(ctx context.Context) {
+	s.mu.Lock()
+	parked := len(s.parked) > 0
+	s.mu.Unlock()
+	if parked {
+		uctx, ucancel := s.callCtx(ctx)
+		s.unparkDriveCPs(uctx)
+		ucancel()
+	}
 }
 
 // beforeRun does what has to be done while the CPU is still stopped: delete
@@ -448,6 +454,7 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 			s.uninstall(ctx, c, p)
 		}
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c)
 	_, err = c.Call(cctx, binmon.CmdAutostart, body)
@@ -475,6 +482,7 @@ func (s *Session) startInjected(ctx context.Context, path string) error {
 		release()
 		return err
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c)
 	err = basicload.Inject(cctx, c, prg)
@@ -520,6 +528,7 @@ func (s *Session) Reset(ctx context.Context, hard bool) error {
 	if hard {
 		kind = binmon.ResetHard
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
 	s.rwClear(cctx, c)
@@ -588,6 +597,7 @@ func (s *Session) LoadSnapshot(ctx context.Context, path string) error {
 		release()
 		return err
 	}
+	s.unparkBeforeResume(ctx)
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c) // the newest history item before the restore is the marker
 	err = c.Undump(cctx, path)
