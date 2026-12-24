@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Debug in Built-in Emulator (`Build > Built-in Emulator`, palette `debug.builtin`): the debugger drives the built-in C64 directly, with the same dock and debug bar as VICE: breakpoints with VICE-style conditions, ignore counts and logpoints, load/store/exec watchpoints, Step Into/Over/Out, line steps, Run to Cursor, Run to Raster Line, Step Frame, IRQ/NMI/BRK and JAM stops, registers and memory banks, call stack, exact cycle counts, Apply Changes and Restart. With the run target set to the built-in emulator, Debug uses it too and falls back to VICE for BASIC, extensions, disk images and cartridges. Rewind, snapshots, the profiler, coverage, the timeline, the VIC capture, function timing, write counts, history and drive debugging stay VICE only and say so.
+
 ### Changed
 
 - Debug > Panels without a debug session: the empty dock it opens now closes by itself when the keyboard leaves it or on Escape, and the keyboard goes back to the editor; a session dock and kept profiler results are not closed.

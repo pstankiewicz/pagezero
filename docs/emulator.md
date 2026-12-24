@@ -1,7 +1,7 @@
 # Built-in C64 emulator
 
-Status: stage 1 in progress (2026-12-22): the machine core, the pixel
-output and the IDE panel are in; the debugger wiring is next.
+Status: stage 1 done (2026-12-24): the machine core, the pixel output, the
+IDE panel and the debugger on the built-in machine are in.
 
 ## Decisions (owner, 2026-12-22)
 
@@ -119,7 +119,7 @@ caller runs it.
   the SID. Warp does not clock the SID (its registers still take writes; OSC3
   and ENV3 stand still) and asks for a redraw at the display rate.
 
-Not in the core yet: the debugger wiring, drive commands, sound and pixels (they come through the interfaces), NTSC.
+Not in the core yet: drive commands, sound and pixels (they come through the interfaces), NTSC.
 
 ## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
 
@@ -154,7 +154,7 @@ Stage 1 item 3 is in place.
   the output folder as drive 8, resets the machine and autostarts the PRG.
   A disk image output is mounted; cartridges and tapes are refused.
   `[emulator] run_target = "builtin"` makes Run do the same for C64
-  projects (Debug stays on VICE).
+  projects, and Debug too where the built-in debugger can (see below).
 
 Measured on an M2 (`PAGEZERO_EMU_CPU=1 go test -run CPU ./internal/emu`):
 the booted BASIC running a POKE loop at 100 % speed with reSIDfp takes about
@@ -164,6 +164,60 @@ The renderer matches VICE 3.x screenshots of three synthetic programs (text,
 a raster bar, an expanded sprite) to the pixel but for 8 pixels of a raster
 bar edge, one row lower (our first row is raster line 15, VICE's 16)
 (`PAGEZERO_VICE_TESTS=1 go test -run VICECompare ./internal/emu`).
+
+## Debugger on the built-in machine (`internal/emu/debug.go`)
+
+Stage 1 item 4 is in place. `emu.Attach(ctx, sess, DebugOptions)` gives an
+`*emu.Debugger`, which is the IDE's `DebugSession` and its `Session` at
+once; the controller takes it through `Job.Builtin` (the UI owns the
+machine, so `internal/ide` does not import the emulator). There is no
+monitor protocol: the debugger drives the machine's hooks.
+
+- Threading: every command is a closure queued with `Session.Do` and
+  waited for (with the call timeout). The hooks (`OnExec`, `OnAccess`) run on
+  the session's goroutine and read bitmaps of the 64 K addresses that only
+  that goroutine writes; a hit looks at the points under the debugger's
+  mutex. A hook that stops returns true, the machine ends the frame early
+  (`StopExec`, `StopAccess`), the session marks itself held and the
+  debugger publishes the stop from its goroutine. A held session blocks on
+  its channel like a paused one: no CPU, no timer. Events go out through a
+  queue that never blocks the machine. No goroutine touches UI state.
+- The hooks are in only while something needs them (points, a goal, the
+  interrupt stops, the wait for the start); none allocates until a point is
+  hit, so the frame loop stays allocation-free (tested).
+- Run control: Continue, Pause (between frames), Step Into (`RunCycles(1)`:
+  one instruction, or the interrupt sequence that is due), Step Over (a
+  JSR runs to its return with the stack back), Step Out (an RTS or RTI
+  that leaves the stack above where it was), line steps through
+  `debugger.Step` with a JSR run capped at 50 frames and then a run to the
+  next line start, Run to Cursor, Run to Raster Line, Step Frame. The first
+  instruction of a run does not hit its own breakpoint. Any stop ends the
+  goal.
+- Points: execution breakpoints by address or line (all addresses of a
+  line), conditions in VICE's expression grammar compiled once by a
+  hand-written linear parser (`cond.go`), ignore counts, logpoints
+  (`debugger.FormatLog`); load, store and exec watchpoints on ranges,
+  stopping after the accessing instruction with `Stop.Access`. An
+  instruction's own fetch bytes and the dummy read after them are not
+  loads; a read-modify-write is one hit. Watchpoints wait for the start
+  address like in VICE.
+- Stops: breakpoint, watchpoint, step, run to, raster, pause, program
+  start, IRQ and NMI (from `Machine.Entered`), BRK (with the BRK's
+  address), JAM; each with the registers, the processor port, the raster
+  position, the source line and the exact cycle count since the last stop.
+- Memory: the banks `cpu` (as the CPU sees it, no side effects), `ram`,
+  `rom` and `io`, read in pages with changed bytes marked against earlier
+  stops; writes as the CPU writes (the ROM is refused). Registers A, X, Y,
+  SP, PC, P and the port can be written. `WithHalted` runs on the machine's
+  goroutine (Apply Changes). The call stack uses `debugger.WalkCallStack`,
+  shared with the VICE session.
+- Off with a reason (`debugger.ErrNotBuiltin`, also `ErrUnsupported`; the
+  UI disables the commands with "Only VICE has this"): rewind, snapshots,
+  the execution history, the profiler and coverage, the VIC frame capture
+  and the timeline, function timing, write counts, drive debugging (no
+  1541 CPU) and BASIC debugging. A BASIC program, an extension, a guest
+  language or a non-PRG output is refused by the controller, or sent to
+  VICE when Debug follows the run target.
 
 ## Budgets
 
