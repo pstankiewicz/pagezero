@@ -29,6 +29,7 @@ Contents:
     - 3.5 [AI agents (MCP)](#35-ai-agents-mcp)
     - 3.6 [Other editors (language server)](#36-other-editors-language-server)
     - 3.7 [Debugging from other editors (DAP)](#37-debugging-from-other-editors-dap)
+    - 3.8 [Version history](#38-version-history)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
     - 5.1 [The built-in emulator](#51-the-built-in-emulator)
@@ -363,7 +364,8 @@ window as `pagezero ./build`. `pagezero -h` lists the commands too, and
   Tests that call into the BASIC or KERNAL need the ROMs of your VICE
   ([section 5](#5-vice-and-the-roms)); without them such a test is a warning,
   not a failure. A project without tests is not an error: the command says
-  "No tests found". The game tests of the IDE need VICE and are not run here.
+  "No tests found". The game tests of the IDE need VICE and are not run here
+  (the MCP tool `game_test` runs them, [section 3.5](#35-ai-agents-mcp)).
 - `run` builds, starts VICE for the project's machine the way `Build > Build
   and Run` does (a BASIC or machine code program is watched for run time
   errors by the same code) and waits until the emulator ends, because the
@@ -547,6 +549,57 @@ never trusts a folder by itself, and the agent has no tool for it.
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
+- Knowing when a BASIC program has finished: `run` with `stop_at_ready`
+  true, or `wait_stop` with `until_ready` true, stops a BASIC V2 program on
+  the C64 or the VIC-20 when it ends (END, STOP, its last line, RUN/STOP, or
+  a run time error) and lets BASIC go on to READY, so the screen shows
+  `READY.` (and the error message). `wait_stop` then reports the reason
+  `BASIC ready`, `ended` (`END`, `BREAK` or `error`), `basic_line` and the
+  error text. It is a breakpoint on BASIC's common end of END and STOP
+  ($A84B, $C84B on the VIC-20) with the condition `@cpu:$3a != $ff`, which
+  holds only while a program runs, so a command typed at READY never
+  stops there. Arm it with `run` when the program may end quickly: one that
+  ended before `until_ready` was called is not seen. It needs the debugger
+  and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
+- `screen`: the text screen of the running program (it pauses the program
+  for a moment, or reads a stopped one). On the C64 it is 40x25 from the
+  screen the VIC shows now (the VIC bank in $DD00 and the screen base in
+  $D018), not always $0400; on the VIC-20 the size and place come from the
+  VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
+  or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
+  cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
+  and `png` writes a picture of the display to a `.png` file in the build
+  folder (`build/...`; any other place is refused).
+- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+  screen, in any letter case, also when it wraps to the next row; it reads
+  the screen about five times a second.
+- `type`: types keys into the running program through the KERNAL keyboard
+  buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
+  of either case are the plain letter keys (capitals on the default
+  screen), a new line is RETURN, and `{name}` is a key by its petcat name:
+  `{return}`, `{up}`, `{down}`, `{left}`, `{right}` (or `{rght}`), `{home}`,
+  `{clr}`, `{del}`, `{inst}`, `{f1}` to `{f8}`, `{rvon}`, colours; `{$xx}`
+  or `{147}` is any PETSCII code and `{3 down}` repeats one. At most 512
+  keys; the buffer holds ten, so a longer text is fed as the program reads
+  it (up to `timeout_seconds`), and the result says how many keys were
+  typed and how many are left. A program that reads the keyboard matrix
+  itself (most games) does not see these keys; use a game test for those.
+- `game_test`: builds the target and replays the game tests
+  (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
+  in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
+  the IDE: passed and failed counts, and per file the frames, the
+  assertions and each failed one (frame, what, got, want), or the error.
+  C64 programs only; call `stop` first, as the tests start VICE themselves.
+- `listing`: builds a BASIC or structured BASIC target and returns the
+  numbered BASIC listing read back from the built PRG (PageZero's own
+  detokeniser, petcat's text: lower case keywords, `{control codes}`), with
+  each line's LIST length (the number, a space and the text, a control code
+  counting as one) and `over_screen_line` past the 80 characters of the C64's
+  screen editor. For structured BASIC it adds `source_lines` (every `.sbas`
+  line with the BASIC line it went into) and `variables` (every long name
+  with its two-letter BASIC name; PROC and FUNCTION locals as
+  `proc.name`), from the same compiler run as the build; `stale` says the
+  sources changed after the build.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
@@ -556,8 +609,9 @@ capped (1 MB per message; long results are cut).
 
 **What was and was not verified.** The protocol, every tool, the path and trust
 rules and the end of the emulator when the server ends are tested with a fake
-emulator and debugger. Running against a real VICE and a real MCP client was not
-tried on this machine.
+emulator and debugger. The owner used it with Claude Code and a real VICE
+(x64sc) on macOS: `project_info`, `build`, `test`, `write_file`, `run`,
+`pause`, `read_memory` and `stop` work there.
 
 ### 3.6 Other editors (language server)
 
@@ -763,6 +817,26 @@ path and trust rules and the end of VICE on disconnect and on the end of the
 input are tested with a fake debugger. One session was run against a real VICE
 (break on a line, step, read registers, terminate). No real editor was tried:
 the nvim-dap, Zed, Helix and VS Code settings above are not tested.
+
+
+### 3.8 Version history
+
+Which version brought what, for notes and specs written against an older
+PageZero. The full list is in `CHANGELOG.md`.
+
+- 1.0.0 (2026-12-07): the first stable release: the IDE (editor, build,
+  run and debugger in VICE).
+- 1.3.0 (2026-12-12): game tests (recorded input, `tests/*.gametest.toml`)
+  in the IDE.
+- 1.5.0 (2026-12-19): the command line, `pagezero build`, `pagezero test`
+  and `pagezero run` ([section 3.4](#34-command-line)); the MCP server
+  `pagezero mcp` ([section 3.5](#35-ai-agents-mcp)); `pagezero lsp` and
+  `pagezero dap` ([sections 3.6](#36-other-editors-language-server) and
+  [3.7](#37-debugging-from-other-editors-dap)).
+- 1.7.0 (2026-12-22): the built-in emulator ([section 5.1](#51-the-built-in-emulator)).
+- After 1.8.0 (next release): the MCP tools `screen`, `wait_for_screen`,
+  `type`, `game_test` and `listing`, `run` and `wait_stop` that stop when
+  a BASIC program is back at READY, and `#pack off` in structured BASIC.
 
 
 ## 4. A first session
@@ -1589,6 +1663,43 @@ the dialect's words. `include` must name a file inside the project folder.
 The design, with the name mangling and the stack, is in
 `docs/basic-dialects.md`; the structured BASIC template has an example,
 `src/procs.sbas`, with its own build target.
+
+**How structured BASIC fills its numbered lines.** The compiler packs the
+statements of several source lines onto one numbered line, joined with `:`,
+as long as the line stays within the 80 characters the C64's screen editor
+takes when it is LISTed (a jump target is counted as five digits, whatever
+its number). The rules:
+
+- The statements written on one source line (`x = 1 : y = 2`) always stay
+  together.
+- A new numbered line starts at a label that is used (by `goto`, `gosub`,
+  `then`, `on ... goto`, `run`, `restore` or a `call`), and wherever a block
+  needs a jump target (the top of a loop, the line after an `if` block).
+- Nothing is packed after a line with `if` (the rest of a BASIC line belongs
+  to its THEN), nor after `goto`, `return`, `end`, `run`, `stop` or `rem`.
+- `data` is packed like any other statement: `data 1,2,3,6`, `data 4,5,9`
+  and `x = 1` on three source lines become
+  `20 data 1,2,3,6:data 4,5,9:x=1`. READ takes the items in the same order,
+  so the program does not change, only its listing. A `data` line with a
+  label (for `restore label`) starts a new line. The DATA lines of an `asm`
+  block each have a line of their own.
+- A single statement longer than that gets a line of its own anyway, and an
+  info note says its LIST length (it runs, but cannot be edited on the C64).
+
+`#pack off` on a line of its own stops the packing: from there every source
+line gets a numbered line of its own (several statements written on one
+source line still share it). `#pack on` packs again. The setting holds to the
+end of the file it is in: an `include`d file starts with the setting of the
+file that includes it, and a `#pack` inside it does not change the includer.
+A comment may follow (`#pack off ' one DATA per line`). Use it for type-in
+listings with checksummed DATA, where one DATA statement per line is the norm:
+
+    #pack off
+    data 169,0,141,32,208,96
+    data 162,0,189,0,4,157
+    #pack on
+
+A `#dialect` line must still come before every other line, `#pack` included.
 
 ### 7.5 Other external programs
 

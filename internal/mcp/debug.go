@@ -18,6 +18,8 @@ import (
 type runState struct {
 	ctl  *ide.Controller
 	wake chan struct{}
+	// readyAt are the hooks of the stop at READY once armed (zero: not).
+	readyAt readyHooks
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
@@ -121,16 +123,23 @@ var toolRun = &tool{
 	schema: obj(map[string]any{
 		"target": strProp("Target name. Default: the first target.", 100),
 		"debug":  boolProp("Run under the debugger. Default true."),
+		"stop_at_ready": boolProp("BASIC V2 programs on the C64 and VIC-20 (needs debug): stop when the program ends " +
+			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
+			"reason \"BASIC ready\"."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target string `json:"target"`
-			Debug  *bool  `json:"debug"`
+			Target      string `json:"target"`
+			Debug       *bool  `json:"debug"`
+			StopAtReady bool   `json:"stop_at_ready"`
 		}{}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
 		debug := a.Debug == nil || *a.Debug
+		if a.StopAtReady && !debug {
+			return errResult("stop_at_ready needs the debugger: leave debug true.")
+		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
 			return r
@@ -138,6 +147,11 @@ var toolRun = &tool{
 		ctl := s.controller()
 		if st := ctl.Status(); st.Busy || st.Running {
 			return errResult("A program is already running or being built. Call stop first.")
+		}
+		if a.StopAtReady {
+			if r := s.armReady(ws); r != nil {
+				return r
+			}
 		}
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
 		if err := ctl.Start(job); err != nil {
@@ -430,11 +444,18 @@ var toolStep = &tool{
 var toolWaitStop = &tool{
 	name: "wait_stop", title: "Wait for the program to stop", readOnly: true,
 	description: "Wait until the running program stops (a breakpoint, a run time error) or the timeout passes (at most 30 s). " +
-		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted).",
-	schema: obj(map[string]any{"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30)}),
+		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted). " +
+		"With until_ready (or after run with stop_at_ready) a BASIC program that ends is let on to READY: the result has " +
+		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error.",
+	schema: obj(map[string]any{
+		"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30),
+		"until_ready": boolProp("BASIC V2 programs on the C64 and VIC-20: also stop when the program ends and BASIC is back " +
+			"at READY (as run's stop_at_ready; arm it at run when the program may end quickly)."),
+	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Timeout int `json:"timeout_seconds"`
+			Timeout    int  `json:"timeout_seconds"`
+			UntilReady bool `json:"until_ready"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -449,6 +470,15 @@ var toolWaitStop = &tool{
 		if r != nil {
 			return r
 		}
+		if a.UntilReady {
+			ws, r := s.open("")
+			if r != nil {
+				return r
+			}
+			if r := s.armReady(ws); r != nil {
+				return r
+			}
+		}
 		seen := s.intr.Load()
 		interrupted := false
 		got := s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
@@ -459,7 +489,17 @@ var toolWaitStop = &tool{
 			}
 			return st.Stopped() || !st.Active || st.State == debugger.Exited
 		})
+		var ready map[string]any
+		if got && !interrupted {
+			ready, _ = s.settleReady(ctx, d)
+		}
 		m := stateJSON(d)
+		for k, v := range ready {
+			m[k] = v
+		}
+		if ready != nil {
+			m["reason"] = "BASIC ready"
+		}
 		m["timed_out"] = !got
 		if interrupted {
 			m["interrupted"] = true

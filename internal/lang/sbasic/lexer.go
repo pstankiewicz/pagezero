@@ -58,6 +58,10 @@ func (lx Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.
 		}
 		return dst, in
 	}
+	if isPackDirective(trim) {
+		i := len(s) - len(trim)
+		return append(dst, syntax.Token{Start: i, End: i + len(packWord), Kind: syntax.Keyword}), in
+	}
 	if wordAt(trim, 0, "asm") && asmHeadOK(trim[3:]) {
 		return lexWords(s, dst, 1), dstate | stateAsm
 	}

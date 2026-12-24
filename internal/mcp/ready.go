@@ -1,0 +1,108 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"pagezero/internal/cli"
+	"pagezero/internal/debugger"
+	"pagezero/internal/ide"
+)
+
+// The stop at READY: run's stop_at_ready and wait_stop's until_ready stop a
+// BASIC program when it ends and let BASIC go on to READY.
+
+// errNoReadyMachine is the refusal of the READY stop for a machine whose
+// BASIC ROM the server does not know.
+var errNoReadyMachine = errors.New("the stop at READY knows the BASIC V2 ROM of the C64 and the VIC-20 only")
+
+// readyHooks are the BASIC V2 ROM addresses of the stop at READY: the common
+// end of END and STOP (entered also when the program runs off its last
+// line), and the direct mode loop BASIC goes on to after READY. printed.
+// The VIC-20's BASIC is the C64's, $2000 higher.
+type readyHooks struct{ end, loop uint16 }
+
+func readyHooksFor(machineID string) (readyHooks, error) {
+	switch machineID {
+	case "c64":
+		return readyHooks{end: 0xA84B, loop: 0xA480}, nil
+	case "vic20":
+		return readyHooks{end: 0xC84B, loop: 0xC480}, nil
+	}
+	return readyHooks{}, errNoReadyMachine
+}
+
+// readyCondition holds while a program runs: CURLIN's high byte is $FF in
+// direct mode, so the end hook never stops for a command typed at READY.
+const readyCondition = "@cpu:$3a != $ff"
+
+// armReady puts the stop at READY in: a breakpoint with the condition on
+// the end hook. It works before run too (the breakpoint is applied when the
+// program starts).
+func (s *Server) armReady(ws *cli.Workspace) *toolResult {
+	m, ok := ws.Project().MachineProfile()
+	if !ok {
+		return errResult("The project names no machine PageZero knows.")
+	}
+	h, err := readyHooksFor(m.ID)
+	if err != nil {
+		return errResult("Cannot stop at READY: " + err.Error() + ".")
+	}
+	ctl := s.controller()
+	ctl.Breakpoints.SetProject(ws.Project())
+	b, exists := ctl.Breakpoints.GetAddr(h.end)
+	if !exists {
+		if ctl.Breakpoints.Len() >= maxBreakpoints {
+			return errResult(fmt.Sprintf("Too many breakpoints (the limit is %d). Clear some with clear_breakpoint first.", maxBreakpoints))
+		}
+		ctl.Breakpoints.ToggleAddr(h.end)
+		b, _ = ctl.Breakpoints.GetAddr(h.end)
+	}
+	if b.Condition != readyCondition {
+		ctl.Breakpoints.UpdateID(b.ID, func(x *ide.Breakpoint) { x.Condition = readyCondition })
+	}
+	ctl.BreakpointsChanged()
+	s.cmu.Lock()
+	s.readyAt = h
+	s.cmu.Unlock()
+	return nil
+}
+
+// settleReady is called when the program stopped while the stop at READY is
+// armed. At the end hook, or at a BASIC run time error, it lets BASIC go on
+// to its direct mode loop (READY. and the error message are printed) and
+// says how the program ended. ok is false for any other stop.
+func (s *Server) settleReady(ctx context.Context, d *ide.Debug) (map[string]any, bool) {
+	s.cmu.Lock()
+	h := s.readyAt
+	s.cmu.Unlock()
+	st := d.Status()
+	if h.end == 0 || !st.Stopped() || st.Stop == nil {
+		return nil, false
+	}
+	sp := st.Stop
+	info := map[string]any{}
+	switch {
+	case sp.PC == h.end:
+		info["ended"] = "END"
+		if sp.Registers.P&debugger.FlagC != 0 {
+			info["ended"] = "BREAK"
+		}
+		if b, err := d.ReadMemory(0x39, 2); err == nil {
+			info["basic_line"] = int(b[0]) | int(b[1])<<8
+		}
+	case sp.Reason == debugger.ReasonBasicError:
+		info["ended"] = "error"
+		info["error"] = sp.BasicText
+		info["basic_line"] = sp.BasicLine
+	default:
+		return nil, false
+	}
+	prev := sp.Seq
+	d.RunToAddr(h.loop)
+	s.wait(ctx, 10*time.Second, func() bool { st := d.Status(); return st.Stopped() && stopSeq(d) != prev || !st.Active })
+	info["ready"] = d.Status().Stopped() && d.Status().Stop != nil && d.Status().Stop.PC == h.loop
+	return info, true
+}
