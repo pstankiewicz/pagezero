@@ -45,16 +45,17 @@ IDE panel and the debugger on the built-in machine are in.
    (no monitor protocol): breakpoints, watchpoints, step, memory and
    registers.
 
-Not in stage 1: true 1541 emulation, tape, cartridges, REU, NTSC output
-polish, light pen, the C128/Plus4/VIC-20 machines.
+Not in stage 1: true 1541 emulation, tape, cartridges, REU, light pen, the
+C128/Plus4/VIC-20 machines. The NTSC machine, a stage 1 leftover, is in
+(see "NTSC" below).
 
 ## Machine core (`internal/c64emu`)
 
 Stage 1 item 1 is in place. The package has no GUI and no goroutine; the
 caller runs it.
 
-- `New(Config{ROMs, Video, Audio})`, `Reset`, `RunFrame` (one PAL frame,
-  312 x 63 cycles) and `RunCycles(n)`; both return a `StopReason` (a hook
+- `New(Config{ROMs, Video, Audio, Standard})`, `Reset`, `RunFrame` (one
+  frame: 312 x 63 cycles on PAL, 263 x 65 on NTSC) and `RunCycles(n)`; both return a `StopReason` (a hook
   stopped the run, or the CPU jammed). Warp is the caller running frames as
   fast as it likes. A frame of the booted BASIC takes about 0.6 ms on an M2
   without video and audio, with no allocations.
@@ -119,7 +120,7 @@ caller runs it.
   the SID. Warp does not clock the SID (its registers still take writes; OSC3
   and ENV3 stand still) and asks for a redraw at the display rate.
 
-Not in the core yet: drive commands, sound and pixels (they come through the interfaces), NTSC.
+Not in the core yet: drive commands, sound and pixels (they come through the interfaces).
 
 ## IDE panel and session (`internal/emu`, `internal/ui/emu_panel.go`)
 
@@ -129,7 +130,8 @@ Stage 1 item 3 is in place.
   Video and reSIDfp (a 6581 or an 8580 by `[emulator] sid_model`, `ResampleSinc`, 48 kHz mono) as its Audio. The
   chip is clocked to the cycle of each register access, OSC3/ENV3 reads
   included, and to the end of every frame. A goroutine runs the machine
-  paced to the PAL frame rate (19656 cycles at 985248 Hz, 50.125 Hz): it
+  paced to its frame rate (PAL: 19656 cycles at 985248 Hz, 50.125 Hz; NTSC:
+  17095 cycles at 1022727 Hz, 59.826 Hz): it
   sleeps on one reused timer to the next frame deadline and gives up
   catching up after 5 frames behind. Warp runs without pacing and drops the
   sound. A paused session blocks on a channel: no CPU, no timer. A JAM
@@ -187,6 +189,45 @@ The renderer matches VICE 3.x screenshots of three synthetic programs (text,
 a raster bar, an expanded sprite) to the pixel but for 8 pixels of a raster
 bar edge, one row lower (our first row is raster line 15, VICE's 16)
 (`PAGEZERO_VICE_TESTS=1 go test -run VICECompare ./internal/emu`).
+
+## NTSC
+
+The built-in machine is a PAL C64 or an NTSC one (6567R8). The VIC-II timing
+is `vicii.TimingFor(vicii.NTSC)` of the timing model the Frame X-ray already
+had: 65 cycles on 263 lines, the sprite p-access of sprite 0 in cycle 59, the
+vertical compare in cycle 65, the same border comparators.
+
+- Core: `c64emu.Config.Standard` (zero value PAL); `Machine.Timing` gives the
+  table. Frames are 17095 cycles, the CPU clock is 1022727 Hz, the CIAs' TOD
+  gets 60 Hz pulses (PAL: 50 Hz). `Machine.SetStandard` switches the chip at
+  the next `Reset`, like swapping a real C64; a Video or Audio that
+  implements `c64emu.StandardSetter` is told there, before the SID's reset.
+- The KERNAL's own check works as on a real machine: it sets the raster
+  compare to line 311, which an NTSC VIC never reaches, so `$02A6` is 0 and
+  the KERNAL programs CIA 1 timer A with $4295 for its 60 Hz IRQ (tested with
+  the real ROMs of VICE: `TestRealKernalDetectsNTSC`).
+- Session: `emu.Config.Standard`, `Session.SetStandard` (at the next reset),
+  `Session.NTSC`, `Session.Lines`, `Session.Size` (384 x 232 on NTSC, lines
+  31 to 262; 384 x 272 on PAL). The pace is `FrameDurationOf(timing)`:
+  16.715 ms, 59.826 Hz. reSIDfp is clocked at 1022727 Hz (`SetSampling`
+  again when a reset switches the standard). The frame loop stays
+  allocation-free (tested on NTSC too); the frame buffers keep the PAL size.
+- Setting: the existing `[emulator] video` ("pal" or "ntsc"), the PAL/NTSC
+  choice VICE starts with, used by the X-ray, the music tools and the
+  debugger's raster estimates too. Its dialog row moved to the Run category
+  as "Video standard". The panel passes it when it makes the machine; a
+  change (dialog or toolbar machine menu) is handed to a running machine,
+  which takes it at its next reset (Reset, Build and Run, Debug), so a
+  running program is never cut off and nothing has to ask. This is simpler
+  than restarting after a question and matches how VICE takes the setting
+  at its next start; the SID model, which a running chip can take at once,
+  still switches at once.
+- Debugger: Run to Raster Line accepts 0 to 262 on NTSC; the raster position
+  and the cycle counts of a stop come from the machine, so they follow the
+  chip.
+
+Not done: NTSC colours (the Pepto PAL palette is used), the NTSC picture was
+not compared with VICE screenshots, the old 6567R56A (64 cycles, 262 lines).
 
 ## Debugger on the built-in machine (`internal/emu/debug.go`)
 

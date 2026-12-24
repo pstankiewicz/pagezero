@@ -988,9 +988,21 @@ a ROM file in the settings, the running machine ends: with the panel open it
 starts again at once with the new ROMs, otherwise the next open of the panel
 does. No restart of PageZero is needed.
 
+PAL or NTSC. The built-in C64 is a PAL machine (6569 VIC-II, 63 cycles on 312
+lines, 50.125 frames a second) or an NTSC one (6567R8, 65 cycles on 263
+lines, 59.826 frames a second, the CIA clocks fed with 60 Hz, the SID clocked
+at 1022727 Hz). The same video standard setting as for VICE chooses it:
+`Settings > Run > Video standard`, the toolbar's machine menu or `[emulator]
+video = "ntsc"`. A machine that is running keeps its chip until its next
+reset: the Reset button, Build and Run or Debug in Built-in Emulator (a
+program that runs is not cut off); a machine started later starts on the new
+standard. The KERNAL sees the chip as on a real C64: `PEEK(678)` ($02A6) is 1
+on PAL and 0 on NTSC. Run to Raster Line takes lines 0 to 311 on PAL and 0 to
+262 on NTSC.
+
 The panel. The screen is shown at the largest whole-number scale that fits,
 with square pixels and the Pepto palette; it shows the 384 x 272 PAL picture
-VICE shows by default. The toolbar has Run/Pause, Reset, Warp (as fast as
+VICE shows by default, or 384 x 232 on NTSC. The toolbar has Run/Pause, Reset, Warp (as fast as
 it goes, without sound), the joystick on the keys (off, port 2, port 1),
 Mount Disk Image (D64, D71 or D81 as drive 8) and Mount Project Folder.
 Close (or the command again) hides the panel and pauses the machine; nothing
@@ -1044,7 +1056,7 @@ folder replaces the file LOAD finds (`@0:NAME`; letter case does not matter)
 and never follows a link. A SAVE to a disk image is written to the image
 file at once; if that fails (the file is read-only or gone) the SAVE ends
 with an error and the image is unchanged. A failed SAVE prints an error in
-BASIC. No cartridges, tapes, REU, light pen or NTSC
+BASIC. No cartridges, tapes, REU or light pen
 yet. The picture follows the
 VIC-II timing model of the debugger; a few rare tricks (mid-cycle colour
 changes, the sprite crunch, "late BA") are simplified.
@@ -1131,7 +1143,7 @@ plus4 = "/path/to/xplus4"     # the emulator for the machine "plus4" (section 8.
 c128 = "/path/to/x128"        # the emulator for the machine "c128" (section 8.9)
 
 [emulator]
-video = "pal"                 # "pal" (default) or "ntsc"
+video = "pal"                 # "pal" (default) or "ntsc", for VICE and the built-in emulator
 warp_until_start = false      # run at full speed until the program has started
 confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
@@ -1267,9 +1279,11 @@ The rows come in categories, each with a title:
   markers, the C64 pixel font, PETSCII glyphs in strings and automatic BASIC
   line numbers.
 - **Run**: "Run target" (VICE or the built-in emulator, also a choice in the
-  menu of the toolbar's machine chip), "Run reuses the running VICE" and fast
-  boot of the guest languages.
-- **VICE**: the VICE video standard (PAL or NTSC), warp at start, sound at
+  menu of the toolbar's machine chip), "Video standard" (PAL or NTSC, for VICE
+  and the built-in emulator; VICE takes it when it starts next, a running
+  built-in machine at its next reset or Run), "Run reuses the running VICE"
+  and fast boot of the guest languages.
+- **VICE**: warp at start, sound at
   start, remember the VICE window and "VICE asks before it quits".
 - **Built-in emulator**: the KERNAL, BASIC and character ROM files, and the
   SID chip (6581 or 8580; a running machine switches at once).
@@ -8092,6 +8106,12 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
+- The **built-in emulator's NTSC machine** (section 5.1) was checked with the
+  real KERNAL and BASIC of a local VICE installation (boot to READY, `$02A6`
+  is 0 and the KERNAL's 60 Hz timer is $4295) and with synthetic programs
+  (frame length, raster interrupt on line 262, TOD at 60 Hz, a raster split).
+  Its picture was not compared with screenshots of VICE's NTSC machine, and
+  no real NTSC C64 was tried.
 - The **Frame X-ray** (section 12.3) runs on a model of the VIC-II bus timing,
   not on VICE. The model was compared with real VICE 3.x `x64sc` on macOS (PAL
   and NTSC, with `-sounddev dummy`) for the bad line stall, sprite DMA with
