@@ -372,6 +372,17 @@ func (d *Drive) read(f file) ([]byte, error) {
 	if d.img != nil {
 		return d.img.ReadFile(f.index)
 	}
+	// The listing skips links, but a file can be swapped for one after it:
+	// every link is refused here too, and the folder must still be the one
+	// mounted.
+	if err := d.folderHeld(); err != nil {
+		return nil, err
+	}
+	if st, err := os.Lstat(f.path); err != nil {
+		return nil, err
+	} else if !st.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "open", Path: f.path, Err: fsutil.ErrNotRegular}
+	}
 	return fsutil.ReadCapped(f.path, maxFileSize)
 }
 
