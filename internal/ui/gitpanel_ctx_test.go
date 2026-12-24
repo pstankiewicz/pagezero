@@ -95,7 +95,7 @@ func TestGitBranchContextMenu(t *testing.T) {
 	if gp.bsel != cur {
 		t.Fatalf("right click selected %d, want %d", gp.bsel, cur)
 	}
-	if got, want := h.ctxLabels(), "Switch|Merge…|Rebase…|History|"+"|Delete…||Copy name"; got != want {
+	if got, want := h.ctxLabels(), "Switch|New branch from here…|Rename…||Merge…|Rebase…|History||Delete…||Copy name"; got != want {
 		t.Fatalf("items %q, want %q", got, want)
 	}
 	for _, l := range []string{"Switch", "Merge…", "Rebase…", "Delete…"} {
@@ -114,7 +114,7 @@ func TestGitBranchContextMenu(t *testing.T) {
 	if gp.bsel != other {
 		t.Fatalf("right click selected %d, want %d", gp.bsel, other)
 	}
-	for _, l := range []string{"Switch", "Merge…", "Rebase…", "History", "Delete…", "Copy name"} {
+	for _, l := range []string{"Switch", "New branch from here…", "Rename…", "Merge…", "Rebase…", "History", "Delete…", "Copy name"} {
 		if it := h.ctxItem(l); !s.enabledItem(it) {
 			t.Errorf("%s is greyed", l)
 		}
@@ -167,7 +167,7 @@ func TestGitTagContextMenu(t *testing.T) {
 	if gp.tsel != 1 {
 		t.Fatalf("selected %d", gp.tsel)
 	}
-	if got, want := h.ctxLabels(), "Show commit||Delete tag…||Copy name"; got != want {
+	if got, want := h.ctxLabels(), "Show commit||Check out…|New branch from here…||Delete tag…||Copy name"; got != want {
 		t.Fatalf("items %q, want %q", got, want)
 	}
 	tabs := s.totalTabs()

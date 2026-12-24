@@ -126,3 +126,70 @@ func (c *Client) DeleteBranch(ctx context.Context, name string, force bool) erro
 	_, err := c.Run(ctx, RunOpts{}, "branch", flag, name)
 	return err
 }
+
+// StartKind says what a start point names.
+type StartKind int
+
+const (
+	StartBranch StartKind = iota // a local branch
+	StartRemote                  // a remote-tracking branch ("origin/x")
+	StartTag
+)
+
+// startRef returns the full name of a start point, so a branch and a tag of
+// the same name cannot be mixed up.
+func startRef(kind StartKind, name string) (string, error) {
+	if err := ValidRef(name); err != nil {
+		return "", err
+	}
+	switch kind {
+	case StartBranch:
+		return "refs/heads/" + name, nil
+	case StartRemote:
+		return "refs/remotes/" + name, nil
+	case StartTag:
+		return "refs/tags/" + name, nil
+	}
+	return "", usage("ref", "unknown kind of start point")
+}
+
+// CreateBranchFrom makes a branch at a branch or a tag; switchTo also
+// checks it out.
+func (c *Client) CreateBranchFrom(ctx context.Context, name string, kind StartKind, start string, switchTo bool) error {
+	if err := ValidRef(name); err != nil {
+		return err
+	}
+	ref, err := startRef(kind, start)
+	if err != nil {
+		return err
+	}
+	if switchTo {
+		_, err = c.Run(ctx, RunOpts{}, "switch", "-c", name, ref)
+	} else {
+		_, err = c.Run(ctx, RunOpts{}, "branch", name, ref)
+	}
+	return err
+}
+
+// RenameBranch renames a local branch, the current one too.
+func (c *Client) RenameBranch(ctx context.Context, oldName, newName string) error {
+	if err := ValidRef(oldName); err != nil {
+		return err
+	}
+	if err := ValidRef(newName); err != nil {
+		return err
+	}
+	_, err := c.Run(ctx, RunOpts{}, "branch", "-m", oldName, newName)
+	return err
+}
+
+// CheckoutTag checks a tag out with a detached HEAD: no branch is checked
+// out afterwards. Git refuses when local changes would be lost.
+func (c *Client) CheckoutTag(ctx context.Context, name string) error {
+	ref, err := startRef(StartTag, name)
+	if err != nil {
+		return err
+	}
+	_, err = c.Run(ctx, RunOpts{}, "switch", "--detach", ref)
+	return err
+}

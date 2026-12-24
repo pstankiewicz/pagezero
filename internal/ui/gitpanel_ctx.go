@@ -38,8 +38,15 @@ func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 	merge, mergeWhy := other(s.tr.T("git_merge_what"))
 	rebase, rebaseWhy := other(s.tr.T("git_rebase_what"))
 	del := b.Remote || b.Current
+	kind := gitrepo.StartBranch
+	if b.Remote {
+		kind = gitrepo.StartRemote
+	}
 	return []menuItem{
 		{label: s.tr.T("git_btn_switch"), disabled: b.Current, why: s.tr.T("git_ctx_why_current"), act: func() { s.gitSwitch(b) }},
+		{label: s.tr.T("git_btn_branch_from"), disabled: !ready, why: s.tr.T("git_not_ready"), act: func() { s.gitBranchFrom(kind, b.Name) }},
+		{label: s.tr.T("git_btn_rename_branch"), disabled: b.Remote || !ready, why: s.gitRenameWhy(b, ready), act: func() { s.gitRenameBranch(b) }},
+		{sep: true},
 		{label: s.tr.T("git_btn_merge"), disabled: merge, why: mergeWhy, act: s.gitMergeSelected},
 		{label: s.tr.T("git_btn_rebase"), disabled: rebase, why: rebaseWhy, act: s.gitRebaseSelected},
 		{label: s.tr.T("git_btn_history_of"), act: s.gitHistoryOf},
@@ -50,10 +57,25 @@ func (s *state) gitBranchMenu(b gitrepo.Branch) []menuItem {
 	}
 }
 
+// gitRenameWhy says why Rename cannot run.
+func (s *state) gitRenameWhy(b gitrepo.Branch, ready bool) string {
+	if b.Remote {
+		return s.tr.T("git_rename_what")
+	}
+	if !ready {
+		return s.tr.T("git_not_ready")
+	}
+	return ""
+}
+
 // gitTagMenu lists what a tag can do.
 func (s *state) gitTagMenu(t gitrepo.Tag) []menuItem {
+	ready := s.gp.state == gpsOK && s.gp.st != nil
 	return []menuItem{
 		{label: s.tr.T("git_ctx_show_commit"), disabled: gitrepo.ValidHash(t.Hash) != nil, why: s.tr.T("git_ctx_why_hash"), act: s.gitTagShow},
+		{sep: true},
+		{label: s.tr.T("git_btn_checkout_tag"), disabled: !ready, why: s.tr.T("git_not_ready"), act: func() { s.gitCheckoutTag(t) }},
+		{label: s.tr.T("git_btn_branch_from"), disabled: !ready, why: s.tr.T("git_not_ready"), act: func() { s.gitBranchFrom(gitrepo.StartTag, t.Name) }},
 		{sep: true},
 		{label: s.tr.T("git_btn_delete_tag"), act: s.gitDeleteTag},
 		{sep: true},
