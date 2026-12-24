@@ -114,6 +114,20 @@ func (s *state) builtinRefusalText(err error) string {
 	return ""
 }
 
+// builtinFallbackText says why Debug went to VICE although the run target is
+// the built-in emulator, or "".
+func (s *state) builtinFallbackText(err error) string {
+	switch {
+	case errors.Is(err, ide.ErrBuiltinBasic):
+		return s.tr.T("status_builtin_fb_basic")
+	case errors.Is(err, ide.ErrBuiltinNotPRG):
+		return s.tr.T("status_builtin_fb_not_prg")
+	case errors.Is(err, ide.ErrBuiltinExtension):
+		return s.tr.T("status_builtin_fb_extension")
+	}
+	return ""
+}
+
 // rewindOffText is why the debug bar's Step Back does nothing.
 func (s *state) rewindOffText(d *ide.Debug) string {
 	if d.Builtin() {

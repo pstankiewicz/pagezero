@@ -525,6 +525,10 @@ type Status struct {
 	// Builtin is set when the last debug run went to the built-in
 	// emulator: KindLaunching and KindRunning then speak of it.
 	Builtin bool
+	// BuiltinWhy is set when a Debug that follows the run target went to
+	// VICE because the built-in emulator cannot debug the program: one of the
+	// ErrBuiltin errors.
+	BuiltinWhy error
 	// MEGA65Onboarding is set while a MEGA65 debug run waits in the
 	// MEGA65's onboarding utility (a fresh Xemu setup): the program does
 	// not start until the user finishes it in Xemu's window once.
@@ -934,7 +938,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if !ok {
 		return fail(&RunError{Err: fmt.Errorf("unknown machine %q", job.Project.Machine)})
 	}
-	if job.Debug && job.Builtin != nil && (!job.BuiltinFallback || builtinRefusal(res, mach) == nil) {
+	// A debug start that follows the run target and goes to VICE for what the
+	// built-in machine refuses says why (Status.BuiltinWhy).
+	var builtinWhy error
+	if job.Debug && job.Builtin != nil && job.BuiltinFallback {
+		builtinWhy = builtinRefusal(res, mach)
+	}
+	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	if job.Debug && job.Builtin != nil && builtinWhy == nil {
 		return c.runBuiltin(ctx, job, set, res, mach)
 	}
 	if !mach.IsC64() {
