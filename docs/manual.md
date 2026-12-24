@@ -1757,6 +1757,54 @@ listings with checksummed DATA, where one DATA statement per line is the norm:
 
 A `#dialect` line must still come before every other line, `#pack` included.
 
+**Keeping debug code out of a release listing.** An `if` whose condition is a
+constant costs nothing: the compiler decides it and emits no test. With
+`const debug = 0` the block below leaves no trace in the numbered listing; with
+`const debug = 1` the block stays and the `if` line goes:
+
+    const debug = 0
+    if debug then
+      print "frame "; fr
+    end if
+
+The condition may use numbers, strings, consts, `+ - * /`, the comparisons
+and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2, so
+`not 1` is -2, which counts as true). A false `if` drops its block and keeps
+the `else`; a true one keeps the block and drops the `else`; `elseif`
+conditions that are constants are folded the same way, and the first one that
+is not goes back to a normal test. The one-line `if debug then print x` at
+the start of a line works too (it is dropped, or kept as the plain
+statement). A condition with a variable, a function call or `^` is a normal
+test. The dropped code is not compiled at all, so its mistakes and warnings
+are not reported either. A label inside a dropped block that other code jumps
+to is an error ("label ... is inside an IF block that its constant condition
+removes"), and a `sub`, `proc` or `function` defined there is an error too:
+define those outside the block.
+
+**Constant expressions.** A `const` may be an expression of numbers, strings
+and earlier consts: `const cursor = screen_base + 40 + 6 * 40 + 5`. It can use
+`+ - * /`, parentheses, comparisons, `and`, `or` and `not`, and strings can be
+joined with `+`. Every step must give a whole number (within 2 to the power
+31, and a division must be exact), so the compiler gets exactly what the C64
+would; anything else (a variable, a function, `^`, `1/3`) is an error that
+points at the part that is not constant. Constant arithmetic in normal
+expressions is folded too: `peek(data_line + 1)` becomes `peek(64)` and
+`map_a + 20 + o` becomes `49172+o`. Only a constant start of an expression
+and constant products after `+` or `-` are folded, so the order of evaluation
+(and every result) stays as BASIC V2 would compute it; `y + 1 + 2` is left
+alone.
+
+**Shorter code.** `if c then exit do`, `exit for` and other jumps compile to
+`if c then 120` (no `goto`). A loop that tests a single comparison (`loop until
+key$ <> ""`) gets the opposite comparison (`if key$="" then 70`), strings and
+numbers alike; a condition that is a plain number expression becomes `x=0`.
+A condition with `and`, `or`, `not` or several comparisons keeps the `(...)=0`
+form, because those operators work on the bits of -1 and 0 in BASIC V2. No
+jump-over line is written before a `sub`, `proc` or `function` when the code
+before it ends with `end`, `goto`, `return` or `run`; the jump over a routine
+at the very end of the program is an `end`, and a chain of jump-overs
+(`goto 190` to a line that is only `goto 320`) is cut to one jump.
+
 ### 7.5 Other external programs
 
 All of these are listed, with their state, in `Tools > Tools and Emulators…`

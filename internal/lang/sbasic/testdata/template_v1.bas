@@ -7,5 +7,5 @@
 70 for ai=0 to 3:read ab:poke 49152+ai,ab:next:poke 65,as:poke 66,am:sys 49152
 80 data 238,32,208,96
 90 n=20:gosub 20
-100 if(ke$="q")=0 then 50
+100 if ke$<>"q"then 50
 110 poke 53280,14

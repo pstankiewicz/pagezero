@@ -42,7 +42,7 @@ var english = map[string]string{
 	"sb_label_end":       "a label cannot end with %s",
 	"sb_const_label":     "%s is a const and a label",
 	"sb_label_again":     "label %s again (first on line %s)",
-	"sb_const_syntax":    "const NAME = a number or a string",
+	"sb_const_syntax":    "const NAME = a number, a string or an expression of constants",
 	"sb_const_again":     "const %s again",
 	"sb_sub_syntax":      "sub NAME(parameters)",
 	"sb_sub_parens":      "sub NAME(parameters): the parameters go in parentheses",
@@ -90,6 +90,9 @@ var english = map[string]string{
 	"sb_select_value":    "SELECT CASE needs a value",
 	"sb_inc_outside":     "%s is outside the project folder",
 	"sb_pack_arg":        "#pack takes on or off",
+	"sb_const_expr":      "const %s is not a constant expression: use numbers, strings and earlier consts with + - * /, parentheses, AND, OR, NOT and comparisons; every step must give a whole number (this part does not)",
+	"sb_label_dropped":   "label %s is inside an IF block that its constant condition removes",
+	"sb_def_dropped":     "%s is defined inside an IF block that its constant condition removes: define it outside",
 }
 
 // MessageKeys lists the keys of every message the compiler reports itself.
