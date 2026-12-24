@@ -102,3 +102,29 @@ func TestMemUndoIONoteFollowsTheMachine(t *testing.T) {
 	}
 	r.s.ws.Project.Machine = "c64"
 }
+
+// R65D-R3: the picture list says it is still looking until the scan ends;
+// an empty result ends it too.
+func TestImportScanStaysScanningUntilTheWalkEnds(t *testing.T) {
+	r := newDockRig(t, image.Pt(800, 600))
+	d := &importDlg{scanning: true}
+	r.s.pollImport(d)
+	if !d.scanning {
+		t.Fatal("the scan was taken for finished before it ended")
+	}
+	d.mu.Lock()
+	d.scanDone = true
+	d.mu.Unlock()
+	r.s.pollImport(d)
+	if d.scanning || len(d.files) != 0 {
+		t.Fatalf("scanning %v files %v after an empty scan", d.scanning, d.files)
+	}
+	d.scanning = true
+	d.mu.Lock()
+	d.scanned, d.scanDone = []string{"a.png"}, true
+	d.mu.Unlock()
+	r.s.pollImport(d)
+	if d.scanning || len(d.files) != 1 {
+		t.Fatalf("scanning %v files %v", d.scanning, d.files)
+	}
+}
