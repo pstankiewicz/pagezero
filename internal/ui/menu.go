@@ -319,6 +319,7 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 		return gate(s.canStep(true), whyGeneric)
 	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
+		ide.CmdEditMoveLineUp, ide.CmdEditMoveLineDown, ide.CmdEditDuplicateLineUp, ide.CmdEditDuplicateLineDown,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
 		ide.CmdEditFindSelectAll, ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindInSelection, ide.CmdEditFindPreserveCase,
 		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewWordWrap:
@@ -503,7 +504,8 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_selection"), func() []menuItem {
 			return join(cmds(ide.CmdEditSelectAll), sepItem,
 				cmds(ide.CmdEditFindSelectAll, ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove,
-					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
+					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets), sepItem,
+				cmds(ide.CmdEditMoveLineUp, ide.CmdEditMoveLineDown, ide.CmdEditDuplicateLineDown, ide.CmdEditDuplicateLineUp))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
 			// Panels, editor toggles and the split are submenus, so the menu
