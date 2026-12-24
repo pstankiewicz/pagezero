@@ -574,6 +574,17 @@ func (s *state) emuPauseToggle() {
 	if u.sess == nil {
 		return
 	}
+	if s.builtinDebugging() {
+		// The debugger holds the machine or lets it run: the panel's
+		// Run and Pause are its Continue and Pause, so both agree.
+		if u.sess.Held() {
+			s.disp.Do(ide.CmdContinue)
+		} else {
+			s.disp.Do(ide.CmdPause)
+		}
+		s.touch()
+		return
+	}
 	p := !u.sess.Paused()
 	if !p && !u.visible {
 		s.emuShow()
@@ -1236,7 +1247,7 @@ func (s *state) layoutEmu(gtx layout.Context) layout.Dimensions {
 	stripH := pu.rowH + gtx.Dp(2)
 	p.fill(image.Rect(0, 0, size.X, stripH+top), tok().Chrome)
 	x := gtx.Dp(6)
-	running := u.sess != nil && !u.sess.Paused()
+	running := u.sess != nil && !u.sess.Paused() && !u.sess.Held()
 	playIc, playTip := icons.Play, s.tr.T("emu_run")
 	if running {
 		playIc, playTip = icons.Pause, s.tr.T("emu_pause")
@@ -1347,6 +1358,8 @@ func (s *state) emuStateText() string {
 		return ""
 	case u.sess.Jammed():
 		return s.tr.T("emu_jammed")
+	case u.sess.Held():
+		return s.tr.T("emu_held")
 	case u.sess.Paused():
 		return s.tr.T("emu_paused")
 	case u.sess.Warp():

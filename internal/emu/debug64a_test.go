@@ -82,6 +82,25 @@ func TestBuiltinSessionResetRepublishesTheStop(t *testing.T) {
 	}
 }
 
+// R64A-B2: Continue in the debugger runs the machine even when the panel's
+// pause flag was set: there is one "machine stopped" under a debug session.
+func TestBuiltinContinueRunsAPausedMachine(t *testing.T) {
+	s, d := debugSetup(t, DebugOptions{})
+	ctx := ctxT(t)
+	if !s.Held() {
+		t.Fatal("the debugger does not hold the machine")
+	}
+	s.SetPaused(true)
+	if err := d.Continue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f0 := s.Frames()
+	waitFor(t, "frames after Continue", 2*time.Second, func() bool { return s.Frames() > f0+2 })
+	if d.State() != debugger.Running || s.Paused() || s.Held() {
+		t.Fatalf("state %v paused %v held %v", d.State(), s.Paused(), s.Held())
+	}
+}
+
 // R64A-R5: Reset drops the typed keys still queued.
 func TestSessionResetDropsTypedKeys(t *testing.T) {
 	s, err := NewSession(Config{ROMs: synthROMs(t)}, true)

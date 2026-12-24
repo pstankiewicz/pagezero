@@ -447,6 +447,10 @@ func (h *hooks) letGo(g goal) {
 	h.lastOp = 0xEA
 	h.pend = pending{ids: h.pend.ids[:0]}
 	h.refresh()
+	// The debugger's Continue runs the machine whoever stopped it: the
+	// panel's Pause is the debugger's under a debug session, so no second
+	// flag keeps it stopped.
+	h.d.s.paused.Store(false)
 	h.d.s.held.Store(false)
 }
 
