@@ -517,6 +517,8 @@ func newState(opts Options, wake func()) *state {
 		}
 		if sess, err := ide.LoadSession(s.cfg.SessionPath()); err == nil {
 			s.sess = sess
+		} else {
+			s.sessionUnreadable(err)
 		}
 	}
 	s.setFilters()

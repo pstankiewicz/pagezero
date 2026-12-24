@@ -824,6 +824,25 @@ func (s *state) saveSession() {
 	}
 }
 
+// sessionUnreadable keeps a session file that does not load as
+// session-damaged.json, so the next save does not overwrite it unseen, and
+// says so (R65E-P5).
+func (s *state) sessionUnreadable(err error) {
+	path := s.cfg.SessionPath()
+	keep := filepath.Join(filepath.Dir(path), "session-damaged.json")
+	if os.Rename(path, keep) != nil {
+		keep = ""
+	}
+	n := notice{kind: toastWarning, key: "session-unreadable", sticky: true}
+	if keep != "" {
+		n.text = s.tr.TF("session_unreadable_kept", map[string]any{"Name": filepath.Base(keep)})
+		n.acts = []toastAct{{label: s.tr.T("cap_show"), primary: true, act: func() { s.revealPath(keep) }}}
+	} else {
+		n.text = s.tr.TF("session_unreadable", map[string]any{"Err": s.osErrText(err)})
+	}
+	s.notify(n)
+}
+
 // restoreTabs opens the tabs of a remembered session in the layout it had.
 // Files that are gone are skipped. It reports false and changes nothing when
 // no tab can be restored.
