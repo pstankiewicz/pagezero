@@ -63,6 +63,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Closing a document releases what the assistant (BASIC and assembly checks) kept for it, so a long session with many opened and closed files no longer holds their texts.
 - Notifications: a toast waits while the editor shows a hover card or the completion list, so it no longer covers the last rows of the popup; it returns when the popup closes.
 - Hint toasts ("Build it with...") wait while a dialog or the Git panel is open and come back after; they no longer sit over the Routines or Settings dialogs.
 - Tutorial chooser: the first row no longer has a focus frame when the panel opens; the frame appears after the first key (Tab, arrows).
