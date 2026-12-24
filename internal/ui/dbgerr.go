@@ -48,6 +48,8 @@ func (s *state) errKeySentence(key string) (string, bool) {
 		return s.tr.T("dbgerr_measuring"), true
 	case "dbgerr_unsupported":
 		return s.tr.T("dbgerr_unsupported"), true
+	case "dbgerr_builtin":
+		return s.tr.T("dbgerr_builtin"), true
 	case "toolerr_coverage_running":
 		return s.tr.T("toolerr_coverage_running"), true
 	case "toolerr_no_text_monitor":

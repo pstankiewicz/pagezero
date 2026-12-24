@@ -134,6 +134,9 @@ const (
 	whyC64     = "c64"
 	// whyRecording: a game test is being recorded in its own VICE.
 	whyRecording = "recording"
+	// whyBuiltin: the debug session is on the built-in emulator, which
+	// does not have this VICE tool.
+	whyBuiltin = "builtin"
 )
 
 // gate is the answer of cmdState: on, or off with a reason.
@@ -184,6 +187,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	}
 	if on, why, ok := s.emuCmdState(c); ok {
 		return gate(on, why)
+	}
+	if builtinOff(c) && s.builtinDebugging() {
+		return false, whyBuiltin
 	}
 	switch c {
 	case ide.CmdMachineMenu:

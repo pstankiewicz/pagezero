@@ -972,7 +972,8 @@ the project like Run does, puts the folder of the built program in drive 8
 and starts the program with RUN (a program at $0801) or SYS (any other load
 address). To make Run itself use it, set `Settings > Emulator > Run starts
 programs in` to `Built-in emulator` (`[emulator] run_target = "builtin"`);
-Debug always uses VICE.
+Debug then uses it too, where it can (see "Debugging on the built-in
+machine" below).
 
 The ROMs. PageZero ships no ROM data. The built-in C64 reads the KERNAL,
 BASIC and character ROMs from your VICE installation (the C64 VICE that Run
@@ -1035,9 +1036,46 @@ and never follows a link. A SAVE to a disk image is written to the image
 file at once; if that fails (the file is read-only or gone) the SAVE ends
 with an error and the image is unchanged. A failed SAVE prints an error in
 BASIC. No cartridges, tapes, REU, light pen or NTSC
-yet, and the debugger does not attach to it yet. The picture follows the
+yet. The picture follows the
 VIC-II timing model of the debugger; a few rare tricks (mid-cycle colour
 changes, the sprite crunch, "late BA") are simplified.
+
+Debugging on the built-in machine. `Build > Built-in Emulator > Debug in
+Built-in Emulator` (also in the command palette; no key of its own) builds
+the project with the debug profile like Debug, shows the panel, attaches the
+debugger to the panel's machine, puts the breakpoints in, resets the machine
+and starts the program (RUN or SYS, as Build and Run in Built-in Emulator
+does). With the run target set to the built-in emulator, Debug (F5) does the
+same for C64 projects, and still uses VICE for a program the built-in machine
+cannot debug (BASIC, a BASIC extension, a disk image or a cartridge), so F5
+always works. The debug dock, the debug bar, the editor's breakpoints and
+the status line are the same as with VICE, and so are:
+
+- breakpoints on lines and addresses, with conditions in VICE's syntax
+  (`(X == 5) && (@cpu:$d012 > $80)`: registers A X Y SP PC FL, RL for the
+  raster line and CY for its cycle, `@cpu:`, `@ram:`, `@rom:`, `@io:`
+  memory, a plain number is hexadecimal), ignore counts and logpoints;
+- watchpoints on loads, stores and execution of a range, with conditions,
+  stopping after the instruction that made the access (the instruction's
+  own fetches are not loads); like in VICE they wait until the program
+  reaches its start, so the KERNAL's start-up does not stop on them;
+- Step Into, Step Over, Step Out, stepping by source lines (C and other
+  languages with a line map), Run to Cursor, Run to Raster Line and Step
+  Frame, Pause and Continue;
+- stops at IRQ, NMI and BRK, and on a JAM;
+- the registers (A, X, Y, SP, PC, the flags and the processor port $00 and
+  $01 can be edited), memory in the CPU's view, the RAM below the ROMs, the
+  ROMs and the I/O area, with changed bytes marked; the call stack; the
+  cycle count between stops (exact, no text monitor needed) and Reset
+  Stopwatch; Apply Changes and Restart Program.
+
+A paused or stopped machine uses no CPU. Hiding the panel does not pause a
+machine under the debugger; Stop ends the debug session and pauses the
+machine. What only VICE has is off in such a session and says so ("Only
+VICE has this"): rewind (Step Back and the Rewind tab), snapshots, the
+profiler and coverage, the raster timeline and the VIC frame capture,
+function timing, write counts, the execution history and drive debugging
+(there is no 1541 CPU). BASIC debugging is not there either.
 
 ## 6. Settings
 

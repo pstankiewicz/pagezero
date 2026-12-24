@@ -32,6 +32,8 @@ func debugErrKey(err error) string {
 		return "dbgerr_no_answer"
 	case errors.Is(err, debugger.ErrMeasuring):
 		return "dbgerr_measuring"
+	case errors.Is(err, debugger.ErrNotBuiltin):
+		return "dbgerr_builtin"
 	case errors.Is(err, debugger.ErrUnsupported):
 		return "dbgerr_unsupported"
 	}
@@ -75,7 +77,7 @@ func toolErr(err error, unsupported string) (key, raw string) {
 		return "", ""
 	}
 	key = ErrKey(err)
-	if unsupported != "" && errors.Is(err, debugger.ErrUnsupported) {
+	if unsupported != "" && errors.Is(err, debugger.ErrUnsupported) && !errors.Is(err, debugger.ErrNotBuiltin) {
 		key = unsupported
 	}
 	return key, clip(err.Error())

@@ -522,14 +522,26 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 		v, err := s.cachedRead(cctx, c, id, MemoryView{Addr: a}, n)
 		return v.Data, err == nil
 	}
-	regs := st.Registers
+	frames, ok := WalkCallStack(st.Registers, read, s.srcLines())
+	if !ok {
+		return nil, ErrNotStopped
+	}
+	return frames, nil
+}
+
+// WalkCallStack rebuilds the call stack from the registers of a stop and
+// the machine's memory as [Session.CallStack] describes; read gives n bytes
+// of the CPU's view at an address (false: the memory could not be read).
+// lines, when not nil, gives the source positions. It reports false when a
+// read failed.
+func WalkCallStack(regs Registers, read func(addr uint16, n int) ([]byte, bool), lines Lines) ([]Frame, bool) {
 	var calls []Frame // innermost first; PC = return address, Entry = JSR target
 	sp := int(regs.SP) + 1
 	lookups := 0
 	for sp+1 <= 0xFF && len(calls) < maxFrames && lookups < 128 {
 		pair, ok := read(0x0100+uint16(sp), 2)
 		if !ok {
-			return nil, ErrNotStopped
+			return nil, false
 		}
 		w := uint16(pair[0]) | uint16(pair[1])<<8
 		if w < 2 || w >= 0xFFFF { // JSR at w-2 needs room; ra = w+1 must exist
@@ -539,7 +551,7 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 		lookups++
 		code, ok := read(w-2, 3)
 		if !ok {
-			return nil, ErrNotStopped
+			return nil, false
 		}
 		if code[0] != 0x20 {
 			sp++
@@ -564,7 +576,7 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 		}
 		frames = append(frames, fr)
 	}
-	if l := s.srcLines(); l != nil {
+	if l := lines; l != nil {
 		for i := range frames {
 			a := frames[i].CallSite
 			if i == 0 {
@@ -575,7 +587,7 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 			}
 		}
 	}
-	return frames, nil
+	return frames, true
 }
 
 // LineAt maps an address to a source line through the session's Lines.

@@ -93,6 +93,13 @@ type Session struct {
 
 	resetDone bool      // goroutine only: a Reset ran and no frame was published since
 	lastDraw  time.Time // goroutine only: the last OnFrame call in warp
+
+	// held: a debugger holds the CPU (see debug.go); the machine does not
+	// run, like paused, but the user's pause is a separate flag. onHalt is
+	// called on the goroutine when a hook of the machine stopped a frame or
+	// the CPU jammed; it is set and cleared on the goroutine only.
+	held   atomic.Bool
+	onHalt func(r c64emu.StopReason)
 }
 
 // Errors of writing a SAVE back to a mounted disk image file (see
@@ -236,6 +243,9 @@ func (s *Session) Close() {
 	<-s.done
 	s.closeSound()
 }
+
+// Done is closed when the session's goroutine has ended (Close).
+func (s *Session) Done() <-chan struct{} { return s.done }
 
 // Do queues f to run on the machine between frames; it never blocks. It
 // reports false when the session is closed.
@@ -473,9 +483,10 @@ func (s *Session) loop() {
 		}
 		if s.resetDone {
 			s.resetDone = false
-			if s.paused.Load() {
+			if s.paused.Load() && s.onHalt == nil {
 				// A Reset while paused: run one frame so the picture is the
-				// reset machine's and not the one from before.
+				// reset machine's and not the one from before. Not under the
+				// debugger: its hooks must see every instruction it runs.
 				s.m.RunFrame()
 				if s.snd != nil {
 					s.snd.take()
@@ -483,7 +494,7 @@ func (s *Session) loop() {
 				s.publish()
 			}
 		}
-		if s.paused.Load() {
+		if s.paused.Load() || s.held.Load() {
 			s.stopSound()
 			select {
 			case <-s.quit:
@@ -496,10 +507,27 @@ func (s *Session) loop() {
 		if s.snd != nil {
 			s.snd.skip = s.warp.Load() // warp does not clock the chip
 		}
-		if s.m.RunFrame() == c64emu.StopJam {
+		switch r := s.m.RunFrame(); r {
+		case c64emu.StopJam:
 			s.jammed.Store(true)
-			s.paused.Store(true)
-		} else {
+			if s.onHalt != nil {
+				// The debugger holds the CPU and says why; Reset lets it go.
+				s.held.Store(true)
+				s.onHalt(r)
+			} else {
+				s.paused.Store(true)
+			}
+		case c64emu.StopExec, c64emu.StopAccess:
+			// A hook of the debugger stopped the frame: the picture so far
+			// is shown and the rest of the frame runs when it lets go.
+			s.held.Store(true)
+			if s.onHalt != nil {
+				s.onHalt(r)
+			}
+			s.publish()
+			s.stopSound()
+			continue
+		default:
 			s.jammed.Store(false) // the CPU runs: a JAM seen before is over
 		}
 		s.publish()
@@ -543,7 +571,7 @@ func (s *Session) sleepUntil(timer *time.Timer, at time.Time) bool {
 		case <-s.wake:
 			timer.Stop()
 			s.drain()
-			if s.paused.Load() || s.fast() {
+			if s.paused.Load() || s.held.Load() || s.fast() {
 				return true
 			}
 		}

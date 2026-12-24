@@ -227,6 +227,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_emu_toggle")
 	case ide.CmdRunBuiltin:
 		return s.tr.T("cmd_run_builtin")
+	case ide.CmdDebugBuiltin:
+		return s.tr.T("cmd_debug_builtin")
 	case ide.CmdEmuPause:
 		return s.tr.T("cmd_emu_pause")
 	case ide.CmdEmuReset:

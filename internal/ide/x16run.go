@@ -103,6 +103,7 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 	c.publish(func(st *Status) {
 		st.Kind = KindLaunching
 		st.X16, st.MEGA65 = true, false
+		st.Builtin = false
 		st.Runtime = nil
 		st.RuntimeSeq++
 	}, false)
@@ -135,6 +136,7 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 	return func(st *Status) {
 		st.Kind = KindRunning
 		st.X16, st.MEGA65 = true, false
+		st.Builtin = false
 		st.X16Debug = job.Debug
 		st.X16DebugAt, st.X16HasAt = debugAt, hasAt
 	}

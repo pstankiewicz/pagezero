@@ -13,6 +13,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - Git panel: right-click menus (and Shift+F10) on the rows of the Branches, Tags and Stash tabs: switch, merge, rebase, history, delete and copy name for a branch; show commit, delete and copy name for a tag; show patch, apply, pop and drop for a stash. They run the same actions as the buttons, ask the same questions before deleting, and a greyed item says why when clicked.
+- Debug in Built-in Emulator (`Build > Built-in Emulator`, palette `debug.builtin`): the debugger drives the built-in C64 directly, with the same dock and debug bar as VICE: breakpoints with VICE-style conditions, ignore counts and logpoints, load/store/exec watchpoints, Step Into/Over/Out, line steps, Run to Cursor, Run to Raster Line, Step Frame, IRQ/NMI/BRK and JAM stops, registers and memory banks, call stack, exact cycle counts, Apply Changes and Restart. With the run target set to the built-in emulator, Debug uses it too and falls back to VICE for BASIC, extensions, disk images and cartridges. Rewind, snapshots, the profiler, coverage, the timeline, the VIC capture, function timing, write counts, history and drive debugging stay VICE only and say so.
 
 ### Changed
 

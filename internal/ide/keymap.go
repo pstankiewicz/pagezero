@@ -1050,8 +1050,8 @@ preset = "vscode"
 # Commands (all of them; the command palette shows their names):
 # build, rebuild, rebuildAll, run, prg.exportListing, build.comparePackers,
 # prg.exportSource, stop, run.ultimate, ultimate.test, ultimate.check,
-# run.builtin, emu.toggle, emu.pause, emu.reset, emu.warp, emu.joyPort,
-# emu.mountDisk, emu.mountFolder,
+# run.builtin, debug.builtin, emu.toggle, emu.pause, emu.reset, emu.warp,
+# emu.joyPort, emu.mountDisk, emu.mountFolder,
 # problems.toggle, hardware.teensyrom, hardware.sdcard, hardware.disk1541,
 # hardware.teensyromTest, hardware.driveTest, problems.testsOnly, lsp.restart,
 # preview.toggle, preview.optimize, problems.next, memmap.toggle, sid.toggle,

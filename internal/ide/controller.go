@@ -359,6 +359,13 @@ type Job struct {
 	// 127.0.0.1 rule the owner approved, with a warning at every start).
 	// A MEGA65 debug job on Windows without it is refused.
 	MEGA65Network bool
+	// Builtin, with Debug, debugs the program on the built-in emulator's
+	// machine instead of VICE (see builtinrun.go); the UI gives the attach.
+	Builtin BuiltinAttach
+	// BuiltinFallback, with Builtin, debugs in VICE what the built-in
+	// machine cannot (BASIC, extensions, disk images) instead of refusing:
+	// Debug follows the run target "builtin" only where it can.
+	BuiltinFallback bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -515,6 +522,9 @@ type Status struct {
 	// then speak of xmega65, KindNoDialect of the MEGA65 ROM, and
 	// KindC64Only of what xmega65 does not do.
 	MEGA65 bool
+	// Builtin is set when the last debug run went to the built-in
+	// emulator: KindLaunching and KindRunning then speak of it.
+	Builtin bool
 	// MEGA65Onboarding is set while a MEGA65 debug run waits in the
 	// MEGA65's onboarding utility (a fresh Xemu setup): the program does
 	// not start until the user finishes it in Xemu's window once.
@@ -924,6 +934,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if !ok {
 		return fail(&RunError{Err: fmt.Errorf("unknown machine %q", job.Project.Machine)})
 	}
+	if job.Debug && job.Builtin != nil && (!job.BuiltinFallback || builtinRefusal(res, mach) == nil) {
+		return c.runBuiltin(ctx, job, set, res, mach)
+	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
 		// ROM hooks.
@@ -1052,6 +1065,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	c.publish(func(st *Status) {
 		st.Kind = KindLaunching
 		st.X16, st.MEGA65 = false, false
+		st.Builtin = false
 		st.Runtime = nil
 		st.RuntimeSeq++
 		st.SysStarted, st.NoStart, st.SysUnder, st.SysWaiting = false, false, false, false
