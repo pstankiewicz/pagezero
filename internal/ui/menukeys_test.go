@@ -201,3 +201,79 @@ func vimShadows(km *ide.Keymap, b ide.Binding) bool {
 	}
 	return false
 }
+
+// In a text field outside the code editors (the find field, the Git commit
+// message, the scratchpad) Option with a key types its character and runs no
+// command, as in a native Mac field (R64B-B5).
+func TestOptionChordTypesInTextFields(t *testing.T) {
+	old := optionTypesOS
+	optionTypesOS = true
+	defer func() { optionTypesOS = old }()
+	h, _, _ := vimWindow(t, "")
+	s := h.s
+	km, _ := ide.PresetFor(ide.PresetVSCode, true)
+	s.keymap, s.filters = km, km.Filters()
+	var ran []ide.Command
+	s.disp = ide.Dispatcher{}
+	for _, c := range ide.AllCommands {
+		s.disp.On(c, func() { ran = append(ran, c) })
+	}
+	s.setFilters()
+	h.frame()
+	s.openFind(false, false)
+	h.frame()
+	h.frame()
+	if !h.focused(&s.fb.find) {
+		t.Fatal("the find field has no keyboard")
+	}
+	h.router.Queue(key.EditEvent{Text: "Ï"})
+	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModAlt | key.ModShift, State: key.Press})
+	h.frame()
+	h.frame()
+	if len(ran) != 0 {
+		t.Fatalf("Option+Shift+F in the find field ran %v", ran)
+	}
+	if got := s.fb.find.Text(); got != "Ï" {
+		t.Fatalf("the find field holds %q, want Ï", got)
+	}
+	// Cmd chords still run in the field.
+	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModShortcut, State: key.Press})
+	h.frame()
+	h.frame()
+	if len(ran) == 0 {
+		t.Fatal("a Cmd chord no longer runs in the find field")
+	}
+}
+
+// The Git commit message is a text field too (R64B-B5).
+func TestOptionChordTypesInCommitMessage(t *testing.T) {
+	old := optionTypesOS
+	optionTypesOS = true
+	defer func() { optionTypesOS = old }()
+	gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	h.showGit(cfg, root)
+	s := h.s
+	km, _ := ide.PresetFor(ide.PresetVSCode, true)
+	s.keymap = km
+	s.setFilters()
+	var ran []ide.Command
+	s.disp = ide.Dispatcher{}
+	for _, c := range ide.AllCommands {
+		s.disp.On(c, func() { ran = append(ran, c) })
+	}
+	h.frame()
+	h.frame()
+	h.press(key.NameTab, 0)
+	if !h.focused(&s.gp.msg) {
+		t.Fatal("the message box has no keyboard")
+	}
+	h.router.Queue(key.EditEvent{Text: "Ï"})
+	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModAlt | key.ModShift, State: key.Press})
+	h.frame()
+	h.frame()
+	if len(ran) != 0 || s.gp.msg.Text() != "Ï" {
+		t.Fatalf("ran %v, message %q", ran, s.gp.msg.Text())
+	}
+}

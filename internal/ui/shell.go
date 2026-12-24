@@ -636,7 +636,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}))
 		}
 		if s.pad.visible {
-			children = append(children, capped(cappedPanel{key: "pad", focus: func() { s.pad.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "pad", has: func(gtx layout.Context) bool { return gtx.Source.Focused(&s.pad.ed) }, focus: func() { s.pad.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_scratchpad"), close: func() { s.pad.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutScratchpad(gtx)
 				below += d.Size.Y
 				return d
@@ -667,14 +667,16 @@ func (s *state) layoutShell(gtx layout.Context) {
 		// area with a tab each: they never stack (V60B-P8).
 		if s.syncResults(); len(s.res.order) > 0 {
 			act := s.res.active
-			children = append(children, capped(cappedPanel{key: "results", focus: func() { s.focusResult(act) }, stamp: s.resultName(act), name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "results", has: func(layout.Context) bool { return s.resultsFocused() }, focus: func() { s.focusResult(act) }, stamp: s.resultName(act), name: s.resultName(act), close: func() { s.hideResult(act) }, draw: func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutResults(gtx, below)
 				below += d.Size.Y
 				return d
 			}}))
 		}
 		if s.gp.visible {
-			children = append(children, capped(cappedPanel{key: "git", focus: func() { s.gp.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
+			children = append(children, capped(cappedPanel{key: "git", has: func(gtx layout.Context) bool {
+				return gtx.Source.Focused(&s.gp.tag) || gtx.Source.Focused(&s.gp.msg) || gtx.Source.Focused(&s.gp.amendTag)
+			}, focus: func() { s.gp.focusReq = true; s.focus = false }, name: s.tr.T("panel_name_git"), close: func() { s.gp.visible = false }, draw: func(gtx layout.Context) layout.Dimensions {
 				s.gp.yOff = below
 				d := s.layoutGit(gtx)
 				below += d.Size.Y
@@ -696,10 +698,12 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if old, starved, changed := settle(); changed {
 			gtx.Execute(op.InvalidateCmd{})
 		} else if old != nil {
+			s.keyboardToEditorFrom(gtx, old)
 			old.close()
 			s.status = s.tr.TF("status_panel_squeezed", map[string]any{"Starved": starved.name, "Closed": old.name})
 			gtx.Execute(op.InvalidateCmd{})
 		} else if starved != nil {
+			s.keyboardToEditorFrom(gtx, starved)
 			starved.close()
 			s.status = s.tr.TF("status_panel_no_room", map[string]any{"Starved": starved.name})
 			gtx.Execute(op.InvalidateCmd{})
@@ -1175,6 +1179,15 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 	var drawn, drawnAll []*cappedPanel // the expanded ones, and all
 	var starve, noStrip *cappedPanel
 	needRoom, roomOK := false, false
+	kb := map[string]bool{} // the panels that have the keyboard this frame
+	// collapse also moves the keyboard to the strip of a panel that had it
+	// (ux-principles 6.2): the panel is no longer drawn to keep it.
+	collapse := func(key string) {
+		cs.collapse(key, colH)
+		if kb[key] {
+			cs.focusStrip = key
+		}
+	}
 	plain = func(w func(layout.Context) layout.Dimensions) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d := w(gtx)
@@ -1185,6 +1198,9 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 	capped = func(cp cappedPanel) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			cs.cur[cp.key] = cp.stamp
+			if cp.has != nil && cp.has(gtx) {
+				kb[cp.key] = true
+			}
 			if old, seen := cs.prev[cp.key]; !seen || old != cp.stamp {
 				cs.raise(cp.key)
 			}
@@ -1247,13 +1263,13 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 		case needRoom:
 			// The raised panel is short of room: the oldest expanded one
 			// collapses to its strip.
-			cs.collapse(drawn[0].key, colH)
+			collapse(drawn[0].key)
 			return nil, nil, true
 		case starve != nil:
 			if cs.makeRoom == starve.key && len(drawn) > 0 {
-				cs.collapse(drawn[0].key, colH)
+				collapse(drawn[0].key)
 			} else {
-				cs.collapse(starve.key, colH)
+				collapse(starve.key)
 				if cs.makeRoom == starve.key {
 					cs.makeRoom = ""
 				}
@@ -1288,12 +1304,21 @@ func capPanels(colH, floor, reserve int, cs *capState, strip func(layout.Context
 // a row or two. With less room it is not drawn.
 const minCappedDp = 48
 
+// keyboardToEditorFrom gives the keyboard to the editor when a panel that the
+// window closes for lack of room had it (ux-principles 6.2).
+func (s *state) keyboardToEditorFrom(gtx layout.Context, cp *cappedPanel) {
+	if cp.has != nil && cp.has(gtx) {
+		s.focus = true
+	}
+}
+
 // cappedPanel is a bottom strip that the editor floor can cut: its name for
 // the status line, how to close it and how to draw it.
 type cappedPanel struct {
-	focus func() // asks the panel for the keyboard
-	key   string // names the panel in the collapsed set
-	stamp string // a change raises (expands) the panel: another result tab
+	focus func()                    // asks the panel for the keyboard
+	has   func(layout.Context) bool // the keyboard is in the panel
+	key   string                    // names the panel in the collapsed set
+	stamp string                    // a change raises (expands) the panel: another result tab
 	name  string
 	close func()
 	draw  func(layout.Context) layout.Dimensions

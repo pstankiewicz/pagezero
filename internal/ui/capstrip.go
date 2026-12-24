@@ -33,6 +33,9 @@ type capState struct {
 	// capWantDp.
 	at     map[string]int
 	strips map[string]*capStrip
+	// focusStrip is the panel that was collapsed while it had the keyboard:
+	// its strip takes the keyboard when it is drawn.
+	focusStrip string
 }
 
 // capStrip is the pointer and keyboard state of one collapsed strip.
@@ -100,6 +103,10 @@ func (s *state) layoutCapStrip(gtx layout.Context, cp cappedPanel) layout.Dimens
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
 			expand()
 		}
+	}
+	if c.focusStrip == cp.key {
+		c.focusStrip = ""
+		gtx.Execute(key.FocusCmd{Tag: &st.tag})
 	}
 	foc := gtx.Source.Focused(&st.tag)
 	func() {

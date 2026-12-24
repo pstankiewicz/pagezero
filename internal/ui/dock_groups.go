@@ -266,10 +266,10 @@ func (s *state) ensureIdleDock() {
 	s.dbg = d
 }
 
-// inDock reports whether the keyboard is in the dock: its own tag or one of
-// its editors.
+// inDock reports whether the keyboard is in the dock: its own tag, its
+// splitter or one of its editors.
 func (d *debugUI) inDock(gtx layout.Context) bool {
-	return gtx.Focused(&d.tag) || gtx.Focused(&d.addr.ed) || gtx.Focused(&d.me.tag) || gtx.Focused(&d.prompt.ed)
+	return gtx.Focused(&d.tag) || gtx.Focused(&d.addr.ed) || gtx.Focused(&d.me.tag) || gtx.Focused(&d.prompt.ed) || gtx.Focused(&d.bar.tag)
 }
 
 // idleDockFrame closes the idle dock when the keyboard has left it or Escape

@@ -8069,6 +8069,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   on a real Windows or Linux desktop by the developers. The AppImages
   (x86_64 and aarch64) were built and ran in the container smoke test, not on
   a desktop.
+- **Shortcuts with Shift on a digit or punctuation key** (for example
+  Cmd+Shift+[ on macOS, Ctrl+Shift+[ and Alt+Shift+1 on Linux) are matched by
+  the key, not by the Shift character. The Linux part was written and tested
+  as a pure function only, without a Linux desktop. On a layout whose key at
+  that place is a dead key (the German key left of Backspace, the French
+  `^`) the shortcut is named by whatever the layout gives, so the macOS
+  table names it as the US key (Cmd+dead acute fires Cmd+=) and Linux leaves
+  the name alone.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC

@@ -518,3 +518,95 @@ func TestIdleDockReleasedOnClose(t *testing.T) {
 		t.Fatal("no fresh idle dock after close")
 	}
 }
+
+// Every focusable part of the idle dock keeps it open when it has the
+// keyboard: the splitter (U58-P1) and the Memory panel's fields (R64B-B6).
+// Tab from the dock's list gives the keyboard to the editor by design, so the
+// parts are focused directly.
+func TestIdleDockPartsKeepItOpen(t *testing.T) {
+	for _, tab := range []dockTab{tabWatch, tabMemory} {
+		h := idleDockOpen(t)
+		s := h.s
+		s.selectTab(tab)
+		h.frame()
+		h.frame()
+		d := s.dbg
+		parts := []struct {
+			name string
+			tag  any
+		}{{"list", &d.tag}, {"splitter", &d.bar.tag}, {"address", &d.addr.ed}, {"memory", &d.me.tag}, {"prompt", &d.prompt.ed}}
+		for _, p := range parts {
+			name, tag := p.name, p.tag
+			h.router.Source().Execute(key.FocusCmd{Tag: tag})
+			for range 4 {
+				h.frame()
+			}
+			if !h.focused(tag) {
+				if name == "splitter" || name == "list" {
+					t.Fatalf("tab %v: the %s did not take the keyboard", tab, name)
+				}
+				continue // not drawn in this tab
+			}
+			if s.dbg != d {
+				t.Fatalf("tab %v: the idle dock closed with the keyboard in its %s", tab, name)
+			}
+		}
+	}
+}
+
+// A panel that a shrinking window collapses while it has the keyboard hands
+// the keyboard to its strip, so keys do not vanish (R64B-P1, ux-principles
+// 6.2). Enter on the strip expands it again.
+func TestCollapseMovesTheKeyboardToTheStrip(t *testing.T) {
+	h := bmProject(t, "en")
+	h.size = image.Pt(900, 700)
+	h.s.runCommand(ide.CmdViewScratchpad)
+	h.s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	s := h.s
+	if !h.focused(&s.bm) {
+		t.Fatal("Bookmarks has no keyboard before the shrink")
+	}
+	h.size = image.Pt(900, 300)
+	for range 8 {
+		h.frame()
+	}
+	if !s.capst.collapsed["results"] {
+		t.Fatalf("the result area did not collapse: %v", s.capst.collapsed)
+	}
+	if !h.focused(&s.capst.strip("results").tag) {
+		t.Fatalf("the keyboard is not on the strip (bm %v editor %v)", h.focused(&s.bm), h.focused(s.ed))
+	}
+	h.press(key.NameReturn, 0)
+	for range 6 {
+		h.frame()
+	}
+	if s.capst.collapsed["results"] && !s.capst.collapsed["pad"] {
+		t.Error("Enter on the strip did not expand the result area")
+	}
+}
+
+// A panel that the window closes for lack of room gives the keyboard to the
+// editor (R64B-P1).
+func TestClosedPanelGivesTheKeyboardToTheEditor(t *testing.T) {
+	h := bmProject(t, "en")
+	s := h.s
+	h.size = image.Pt(900, 700)
+	s.runCommand(ide.CmdViewBookmarks)
+	for range 6 {
+		h.frame()
+	}
+	cp := &cappedPanel{has: func(layout.Context) bool { return true }}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, cp)
+	if !s.focus {
+		t.Fatal("the editor did not get the keyboard")
+	}
+	s.focus = false
+	s.keyboardToEditorFrom(layout.Context{}, &cappedPanel{has: func(layout.Context) bool { return false }})
+	if s.focus {
+		t.Fatal("a panel without the keyboard moved it")
+	}
+}

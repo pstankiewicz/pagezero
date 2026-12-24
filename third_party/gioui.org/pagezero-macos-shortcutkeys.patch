@@ -39,7 +39,7 @@ new file mode 100644
 index 00000000..0799fd01
 --- /dev/null
 +++ b/app/shortcutkeys.go
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,79 @@
 +// SPDX-License-Identifier: Unlicense OR MIT
 +
 +package app
@@ -74,6 +74,14 @@ index 00000000..0799fd01
 +// and it keeps the name it had before this patch. An Option glyph, a control
 +// character or no character at all on one of these keys is named by the
 +// table.
++//
++// Dead keys and other layouts: a key with no ASCII character is named by the
++// US table, so on a German layout key 0x18 (the dead acute) is "=" and
++// Cmd+acute fires Cmd+= (Zoom In); on French AZERTY 0x21 (the dead circumflex)
++// is "[" and fires Cmd+[. This is harmless and is kept on purpose: a dead key
++// has no character to name it by, and Command shortcuts never type text.
++// Linux does the opposite (xkb names the key by its own level 1 symbol, see
++// app/internal/xkb/shortcut.go) and leaves a dead key's name alone.
 +
 +// shortcutPunct holds the unshifted and Shift characters of each key code.
 +var shortcutPunct = map[uint16][2]rune{

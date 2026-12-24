@@ -88,6 +88,20 @@ takes the same name when its key down did. Text input is not changed. The
 diff is `pagezero-macos-shortcutkeys.patch` (apply after
 `pagezero-macos-cmdkeys.patch`).
 
+`app/internal/xkb/xkb_unix.go` and the new `app/internal/xkb/shortcut.go` (with
+`shortcut_test.go`): `DispatchKey` named a key by `xkb_state_key_get_one_sym`,
+which returns the level the held Shift selects, so Ctrl+Shift+] arrived as
+`}` and Alt+Shift+1 as `!`; no shortcut with Shift on a digit or punctuation
+key matched on Linux. While Ctrl, Alt or Super is held, `shortcutSym` names
+such a key by the symbol of the key's level 1 (the unshifted one,
+`xkb_keymap_key_get_syms_by_level`) in the active layout. A level 1 symbol
+that is not printable ASCII punctuation or a digit (dead key, letter,
+non-Latin) leaves the name as it is, and a digit stays a digit on a layout
+with digits on the Shift level (AZERTY). Typed text and the compose path are
+not changed. The cgo part was written without a Linux build (macOS host); the
+mapping is pure Go and tested. The diff is `pagezero-linux-shortcutkeys.patch`
+(apply after `pagezero-macos-shortcutkeys.patch`).
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -165,6 +179,7 @@ array of `key.filter`, and after clearing that, through `dirOrder`.
    `patch -p1 < pagezero-editor-label.patch`,
    `patch -p1 < pagezero-macos-cmdkeys.patch`,
    `patch -p1 < pagezero-macos-shortcutkeys.patch`,
+   `patch -p1 < pagezero-linux-shortcutkeys.patch`,
    `patch -p1 < pagezero-router-stale-tags.patch` and
    `patch -p1 < pagezero-router-focus-tag.patch`. If one does not apply,
    redo the change by hand as described above and regenerate the patch with
