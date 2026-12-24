@@ -1851,6 +1851,7 @@ music_no_dialect = "This source cannot skip the header of a .sid file (DASM); us
 music_inserted_include = "Inserted the include lines ({{.Dialect}})."
 music_inserted_player = "Inserted the player code ({{.Dialect}})."
 music_busy = "A program is running; wait for it to end."
+music_job_other_project = "The job for {{.Name}} ended after the project was changed. Its result was not used."
 music_reloc_not_set = "sidreloc is not set up. Locate it in the Tools window (Tools > Tools and Emulators), or put sidreloc in PATH."
 music_reloc_no_free = "There is no free place in memory for this tune."
 music_reloc_running = "Relocating to ${{.Addr}} with sidreloc…"

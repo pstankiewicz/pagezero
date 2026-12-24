@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/music"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/sfx"
@@ -609,5 +610,32 @@ func TestMusicRowsHaveSemantics(t *testing.T) {
 	e := h.s.mus.sfx.bank.Effects[h.s.mus.sfx.sel].Name
 	if d, ok := h.find(roleTab, e); !ok || !d.Selected {
 		t.Errorf("effect %q is not a selected tab: %+v %v", e, d, ok)
+	}
+}
+
+// R65C-B2: the result of a job of another project only shows a note.
+func TestMusicJobResultOfAnotherProjectIsOnlyANote(t *testing.T) {
+	h := musicRig(t, map[string]string{
+		"music/a.sid":   string(tunePSID(0x1000, 0x300)),
+		"pagezero.toml": musicToml + "\n[[music]]\nfile = \"music/a.sid\"\n",
+	})
+	other := &project.Project{Root: t.TempDir()}
+	before := mustRead(t, filepath.Join(h.s.ws.Project.Root, "pagezero.toml"))
+	for _, kind := range []string{"reloc", "export"} {
+		job := &musicJob{kind: kind, name: "a", proj: other}
+		r := musicResult{old: "music/a.sid", rel: "music/a-2000.sid", info: &music.Info{Load: 0x2000}}
+		h.s.musicJobDone(job, r)
+		if h.s.modal != nil {
+			t.Fatalf("%s: a question was shown", kind)
+		}
+		if !strings.Contains(h.s.mus.note, "project was changed") {
+			t.Errorf("%s: note %q", kind, h.s.mus.note)
+		}
+	}
+	if string(mustRead(t, filepath.Join(h.s.ws.Project.Root, "pagezero.toml"))) != string(before) {
+		t.Error("the project file was changed")
+	}
+	if k := h.s.ctl.Status().Kind; k != ide.KindNone {
+		t.Errorf("a job was started: %v", k)
 	}
 }

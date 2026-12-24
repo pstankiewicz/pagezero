@@ -68,6 +68,7 @@ type musicJob struct {
 	name  string
 	done  chan musicResult
 	start time.Time
+	proj  *project.Project // the project the job was started in
 }
 
 type musicResult struct {
@@ -558,7 +559,7 @@ func (s *state) musicReloc() {
 		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": s.osErrText(err)})
 		return
 	}
-	job := &musicJob{kind: "reloc", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
+	job := &musicJob{kind: "reloc", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now(), proj: s.ws.Project}
 	m.job = job
 	m.note = s.tr.TF("music_reloc_running", map[string]any{"Addr": fmt.Sprintf("%02X00", page)})
 	wake, old := s.wake, t.m.File
@@ -741,7 +742,7 @@ func (s *state) musicExport() {
 		return
 	}
 	set := s.userSettings()
-	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
+	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now(), proj: s.ws.Project}
 	m.job = job
 	m.note = s.tr.TF("music_exporting", map[string]any{"Name": trackerName(t.m.Tracker)})
 	wake, id, rel := s.wake, t.m.Tracker, t.m.File
@@ -829,6 +830,12 @@ func (s *state) musicFrame() {
 
 func (s *state) musicJobDone(job *musicJob, r musicResult) {
 	m := &s.mus
+	if job.proj != s.ws.Project {
+		// The project changed while the program ran: its result belongs to
+		// the other project, so nothing here is edited, reloaded or built.
+		m.note = s.tr.TF("music_job_other_project", map[string]any{"Name": job.name})
+		return
+	}
 	detail := ""
 	if r.output != "" {
 		detail = " " + outputLine(r.output)

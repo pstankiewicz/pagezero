@@ -1852,6 +1852,7 @@ music_no_dialect = "Ten kod nie potrafi pominąć nagłówka pliku .sid (DASM); 
 music_inserted_include = "Wstawiono linie dołączające ({{.Dialect}})."
 music_inserted_player = "Wstawiono kod odtwarzacza ({{.Dialect}})."
 music_busy = "Trwa uruchomiony program; poczekaj na jego koniec."
+music_job_other_project = "Zadanie dla {{.Name}} zakończyło się po zmianie projektu. Jego wyniku nie użyto."
 music_reloc_not_set = "Program sidreloc nie jest ustawiony. Wskaż go w oknie Narzędzia (Narzędzia > Narzędzia i emulatory) lub umieść sidreloc w PATH."
 music_reloc_no_free = "Brak wolnego miejsca w pamięci dla tego utworu."
 music_reloc_running = "Przenoszenie pod ${{.Addr}} programem sidreloc…"
