@@ -53,6 +53,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Hint toasts ("Build it with...") wait while a dialog or the Git panel is open and come back after; they no longer sit over the Routines or Settings dialogs.
 - Tutorial chooser: the first row no longer has a focus frame when the panel opens; the frame appears after the first key (Tab, arrows).
 - F1 on a memory address: the help page no longer repeats the title in its first line; it shows the decimal address and the chip.
 - A tab in a source line no longer draws as a missing-glyph box in Find in Files, Bookmarks, Local History, the debugger tables and the hover and completion popups; it shows as spaces.
