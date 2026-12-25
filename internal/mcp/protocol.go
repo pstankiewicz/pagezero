@@ -25,6 +25,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"pagezero/internal/buildinfo"
 )
 
 // Protocol versions the server speaks, newest first. A client that asks for
@@ -368,7 +370,7 @@ func (s *Server) initialize(req rpcRequest) {
 	s.out.result(req.ID, map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-		"serverInfo":      map[string]any{"name": "pagezero", "title": "PageZero", "version": s.cfg.Version},
+		"serverInfo":      map[string]any{"name": "pagezero", "title": "PageZero " + buildinfo.Get(s.cfg.Version).String(), "version": s.cfg.Version},
 		"instructions": "PageZero is a C64 IDE. These tools work on one project folder: read and write its files, build it, " +
 			"run its 6502 unit tests, run it in VICE and debug it. The folder must be trusted in PageZero's settings " +
 			"(File > Trust Project Folder); project_info says whether it is. The emulator ends when this server ends.",

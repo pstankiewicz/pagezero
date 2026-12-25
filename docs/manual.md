@@ -519,7 +519,12 @@ never trusts a folder by itself, and the agent has no tool for it.
 **Tools.**
 
 - `project_info`: name, machine, targets, source languages, and whether the
-  folder is trusted.
+  folder is trusted; `pagezero` has the build of the server (version, commit,
+  commit date, `modified` for a tree with changes; also in the title of
+  `serverInfo`). The same line is printed by `pagezero -version`, for example
+  `pagezero 1.9.0 (commit 0123456789ab, 2026-12-24T23:19:00Z)`, so builds of
+  one version can be told apart. A binary built outside a git checkout, or
+  with `-buildvcs=false`, has no commit.
 - `list_files`, `read_file`: the files of the project (at most 2000 entries; a
   read returns up to 256 KiB of text, binary files are refused).
 - `write_file`: creates or replaces a text file (up to 512 KiB) atomically. A
@@ -538,7 +543,13 @@ never trusts a folder by itself, and the agent has no tool for it.
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message. A build deletes the previous
+  file, line, column, severity and message. Errors are always listed. The
+  warnings of `build` and `run` come as counts by kind by default
+  (`warning_counts`, and `warning_summary`: each kind with its severity,
+  count and first place, at most 30 kinds, a kind being the text before the
+  first colon with numbers written N). `warnings` is `summary` (default),
+  `all` (every one in `problems`) or `none` (the counts only); `severity`
+  (`info`, `warning`, `error`) is the lowest severity `all` lists. A build deletes the previous
   output file first, so a build with errors leaves no output (no PRG in
   `build/`) for other tools to pick up.
 - Limits: a result over 512 KiB is cut as a whole (the structured copy is left
@@ -548,7 +559,20 @@ never trusts a folder by itself, and the agent has no tool for it.
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  false: a plain run; `warp` true takes the speed limit off through the
+  monitor once the program is loaded, until a run with `warp` false or `stop`;
+  the built-in emulator is not driven by MCP; `ti` sets the jiffy clock `TI`
+  (0 to 5183999, or `"random"`) before the program starts, so that
+  `rnd(-ti)` seeds differ between runs. Without it TI is as VICE has it
+  after the reset, so runs repeat. Under the debugger on the C64 `run`
+  stops the autostart at BASIC's RUN (`$A871`, with a condition that holds
+  only for a RUN typed in direct mode), writes TI and lets it go on
+  (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
+  without the debugger, TI is written right after the start and the answer
+  says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
+  C64 program that loads at $0801 to start (the same gate); if it did not,
+  the answer is an error with `started: false` and `autostart: "not started"`
+  (call `stop` and `run` again); `stop`, `pause`, `resume`, `registers`, `read_memory`
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
@@ -567,9 +591,15 @@ never trusts a folder by itself, and the agent has no tool for it.
   ended before `until_ready` was called is not seen as a stop, but `wait_stop`
   with `until_ready` checks whether BASIC is at READY already (program loaded,
   RUN taken, direct mode) and then returns at once with `already_ready`
-  true and nothing armed. When it times out it removes the stop at READY
-  (`ready_stop_disarmed` true), so the END of a later RUN does not stop
-  early; call it again to arm it. It needs the debugger
+  true and nothing armed. This check is a guess from memory, so it has
+  limits: during a disk (D64) autostart, in the gap between LOAD's READY and
+  the typed RUN, and for a machine code program started from direct mode (or
+  one that stores $FF at $3A), it can answer `already_ready` although the
+  program has not run; for those, use `wait_for_screen` or arm the stop with
+  `run` `stop_at_ready`. When it times out it removes the stop at READY if
+  this wait armed it (`ready_stop_disarmed` true), so the END of a later RUN
+  does not stop early; call it again to arm it. A stop that `run` armed with
+  `stop_at_ready` stays armed (`ready_stop_disarmed` false). It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
   for a moment, or reads a stopped one). On the C64 it is 40x25 from the
@@ -577,8 +607,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   $D018), not always $0400; on the VIC-20 the size and place come from the
   VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
   (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), and `reverse` marks reverse
-  cells with `#`. A PETSCII graphics character shows as a Unicode
-  look-alike (`graphics: "unicode"`, the default): the lines and corners as
+  cells with `#`. A change from 1.9.0: a PETSCII graphics character now
+  shows as a Unicode look-alike by default (`graphics: "unicode"`), where
+  1.9.0 showed `▒`; a saved prompt that waits for `▒▒` needs
+  `graphics: "shade"`, which gives the 1.9.0 text. The look-alikes: the lines and corners as
   `─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` (rounded corners `╭ ╮ ╰ ╯`, heavy ones `┏ ┓ ┗ ┛`),
   the suits `♠ ♥ ♣ ♦`, `● ○ π ╱ ╲ ╳ ◤ ◥`, the blocks `▌ ▐ ▀ ▄ █ ▖ ▗ ▘ ▝ ▚`
   and the eighth blocks `▁ ▂ ▃ ▎ ▍ ▔ ▕` (`✓` at $7A in the lower case set).
@@ -595,7 +627,7 @@ never trusts a folder by itself, and the agent has no tool for it.
   colour RAM, the registers and the character set, from RAM or from the
   character ROM of your VICE; raster effects that change things mid-frame do
   not show), so it always matches the text.
-- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+- `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the
   same text `screen` returns (so `graphics` applies: a frame is `─│`, or
@@ -603,9 +635,17 @@ never trusts a folder by itself, and the agent has no tool for it.
   program has started, so the boot screen (uninitialised memory, then the
   BASIC banner with its own `READY.`) is never taken for the program's
   output: for a C64 program that loads at $0801 (a BASIC program or a SYS
-  stub) the start is the autostart having loaded the program and typed RUN;
+  stub) the start is the autostart having loaded the program and typed RUN
+  (a machine code program that uses $2D/$2E itself counts as started once
+  its bytes are at $0801, RUN is taken and BASIC runs a line or the CPU is in
+  the program);
   the answer has `started: false` and a message when that had not happened
-  when the wait ended. Other programs are matched at once.
+  when the wait ended. Other programs are matched at once. With `stable_ms`
+  (100 to 10000) the screen must also have stayed the same (its text codes,
+  read every 200 ms) for that long before it counts as found; the `text` may
+  then be left out, to wait for the screen to settle (`stable` in the answer).
+  With `warp` true the emulator runs without its speed limit while waiting
+  and the speed is put back at the end (unless `run` turned warp on).
 - `type`: types keys into the running program through the KERNAL keyboard
   buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
   of either case are the plain letter keys (capitals on the default
@@ -619,6 +659,31 @@ never trusts a folder by itself, and the agent has no tool for it.
   itself (most games) does not see these keys; use a game test for those.
   In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
   one key of a long text can be lost; check the screen when it matters.
+  With `wait: "read"` (C64, under the debugger) the call returns only when
+  the program has taken the keys and is at a wait for a key again, within
+  `timeout_seconds` (that many seconds in all); `waiting` says it was. It
+  detects the wait as `answer_keys` does (the KERNAL's GETIN and input wait
+  with the keyboard buffer empty), so a program that reads the keyboard
+  matrix is never seen waiting. Right after `run`, `type` first waits (within
+  `timeout_seconds`) until the program has started (the start gate of
+  `wait_for_screen`) and refuses if it has not: keys typed on the boot screen
+  would spoil the autostart's RUN.
+- `answer_keys`: answers every wait for a key of the running program with
+  keys from a list (items in the notation of `type`, one for each wait,
+  cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,
+  `max_answers` (default 100) waits were answered, or `timeout_seconds` (at
+  most 120) passed. It needs the debugger on the C64: it puts two conditional
+  breakpoints in, at the KERNAL's GETIN with the keyboard buffer empty
+  (`$F142`, behind `$FFE4` and the vector at `$032A`; BASIC GET and any
+  machine code that calls GETIN, also a polling loop, which is answered on
+  every poll) and at the wait loop of the keyboard input line (`$E5D4`,
+  INPUT, only while a program runs: the READY prompt is never answered). At
+  each stop it feeds the next item and lets the program go on, so every wait
+  costs a stop: use it with `run` `warp`. A program that reads the keyboard
+  matrix (most games) never waits there. The answer has the reason it ended
+  (`until_text`, `max_answers`, `timeout`, `stopped` when something else
+  stopped the program, `interrupted`), the counts and the screen (rows with
+  text). Your own breakpoint at one of the two addresses makes it refuse.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in

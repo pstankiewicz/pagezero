@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"image/png"
 	"os"
@@ -164,7 +165,7 @@ func TestWaitForScreen(t *testing.T) {
 	if got["found"] != false || time.Since(start) > 4*time.Second {
 		t.Fatalf("missing text %v", got)
 	}
-	for _, bad := range []map[string]any{{"text": ""}, {"text": "a\nb"}, {"text": "x", "timeout_seconds": 61}} {
+	for _, bad := range []map[string]any{{"text": ""}, {"text": "a\nb"}, {"text": "x", "timeout_seconds": 601}} {
 		if _, isErr, _ := r.tool("wait_for_screen", bad); !isErr {
 			t.Errorf("accepted %v", bad)
 		}
@@ -214,6 +215,14 @@ func TestUntilReadyArmsTheHook(t *testing.T) {
 	if r.dbg.Count("AddBreakpoint") != 1 || !strings.Contains(strings.Join(r.dbg.Calls(), "\n"), "addr=$A84B") {
 		t.Fatalf("calls %v", r.dbg.Calls())
 	}
+}
+
+// closeGate puts the start gate back to "the program has not started": run
+// waits for the start and so opens it before a test can look.
+func closeGate(r *rig) {
+	r.srv.cmu.Lock()
+	r.srv.gateOpen = false
+	r.srv.cmu.Unlock()
 }
 
 func liveRigWith(t *testing.T, runArgs map[string]any) *rig {
@@ -336,7 +345,9 @@ func TestGraphicsGlyphs(t *testing.T) {
 // wait_for_screen does not match before the program of the run has started.
 func TestWaitForScreenGate(t *testing.T) {
 	r := liveRig(t)
+	closeGate(r)
 	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x03, 0x08 // nothing loaded yet: the boot screen
+	clear(r.dbg.Mem[0x0801:0x0809])               // the fake already holds the program: the boot has not
 	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1})
 	if got["found"] != false || got["started"] != false || got["message"] == nil {
 		t.Fatalf("before the start %v", got)
@@ -412,5 +423,184 @@ func TestUntilReadyTimeoutDisarms(t *testing.T) {
 	ws = r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
 	if ws["timed_out"] != true {
 		t.Fatalf("second wait %v", ws)
+	}
+}
+
+// A machine code program at $0801 that uses $2D/$2E as its own zero page:
+// VARTAB says nothing, but its bytes are in RAM and RUN was taken.
+func TestWaitForScreenGateMachineCode(t *testing.T) {
+	r := liveRig(t)
+	closeGate(r)
+	r.srv.cmu.Lock()
+	head, end := append([]byte(nil), r.srv.gateHead...), r.srv.gateEnd
+	r.srv.cmu.Unlock()
+	if len(head) == 0 || end <= 0x0801 {
+		t.Fatalf("gate does not know the program: %v %d", head, end)
+	}
+	args := map[string]any{"text": "ready.", "timeout_seconds": 1}
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0, 0 // the program's own zero page
+	r.dbg.Mem[0x3A], r.dbg.Mem[0xC6] = 0, 0 // CURLIN is line 10, RUN taken
+	// nothing of the program in RAM: the boot screen
+	clear(r.dbg.Mem[0x0801:0x0809])
+	if got := r.ok("wait_for_screen", args); got["found"] != false || got["started"] != false {
+		t.Fatalf("garbage RAM %v head %v", got, head)
+	}
+	copy(r.dbg.Mem[0x0801:], head)
+	r.dbg.Mem[0xC6] = 4 // RUN still in the buffer
+	if got := r.ok("wait_for_screen", args); got["found"] != false {
+		t.Fatalf("RUN not consumed %v", got)
+	}
+	r.dbg.Mem[0xC6] = 0
+	if got := r.ok("wait_for_screen", args); got["found"] != true {
+		t.Fatalf("machine code program %v", got)
+	}
+}
+
+// A stop at READY that run armed stays armed when a wait_stop until_ready
+// times out; the wait's own is removed (TestUntilReadyTimeoutDisarms).
+func TestUntilReadyTimeoutKeepsRunsStop(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"stop_at_ready": true})
+	r.dbg.Mem[0x3A] = 0
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	if ws["timed_out"] != true || ws["ready_stop_disarmed"] != false || !strings.Contains(ws["message"].(string), "stays armed") {
+		t.Fatalf("%v", ws)
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(0xA84B); !ok || r.srv.readyAt.end == 0 {
+		t.Fatal("the run's stop at READY was removed")
+	}
+}
+
+// run warp: the speed limit goes off through the monitor; stop ends it with
+// the emulator, so a later run has nothing to undo.
+func TestRunWarp(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"warp": true})
+	if len(r.warps) != 1 || !r.warps[0] {
+		t.Fatalf("warps %v", r.warps)
+	}
+	r.ok("stop", nil)
+	r.ok("run", nil)
+	if len(r.warps) != 1 {
+		t.Fatalf("stop forgets the warp: %v", r.warps)
+	}
+}
+
+// wait_for_screen stable_ms: a match counts once the screen has stayed the
+// same for that long; a screen that keeps changing never settles.
+func TestWaitForScreenStable(t *testing.T) {
+	r := liveRig(t)
+	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "stable_ms": 400, "timeout_seconds": 5})
+	if got["found"] != true || got["stable"] != true || got["seconds"].(float64) < 0.4 {
+		t.Fatalf("settled %v", got)
+	}
+	if got = r.ok("wait_for_screen", map[string]any{"stable_ms": 300, "timeout_seconds": 5}); got["found"] != true {
+		t.Fatalf("no text %v", got)
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := byte(0); ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x0400+500, []byte{i})
+			}
+		}
+	}()
+	got = r.ok("wait_for_screen", map[string]any{"text": "ready.", "stable_ms": 1000, "timeout_seconds": 2})
+	close(stop)
+	<-done
+	if got["found"] != false {
+		t.Fatalf("changing screen %v", got)
+	}
+	if _, isErr, _ := r.tool("wait_for_screen", map[string]any{}); !isErr {
+		t.Error("neither text nor stable_ms accepted")
+	}
+}
+
+// type wait "read": returns when the program is at a key wait again.
+func TestTypeWaitRead(t *testing.T) {
+	r := liveRig(t)
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 2 { // the hooks are in
+			time.Sleep(2 * time.Millisecond)
+		}
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+	}()
+	out := r.ok("type", map[string]any{"text": "x", "wait": "read", "timeout_seconds": 5})
+	if out["waiting"] != true || out["typed"].(float64) != 1 {
+		t.Fatalf("%v", out)
+	}
+	for _, ad := range []uint16{hookGetin, hookInput} {
+		if _, ok := r.srv.controller().Breakpoints.GetAddr(ad); ok {
+			t.Errorf("breakpoint %04X stayed", ad)
+		}
+	}
+	// nothing waits: it says so after the timeout
+	out = r.ok("type", map[string]any{"text": "y", "wait": "read", "timeout_seconds": 1})
+	if out["waiting"] != false || out["message"] == nil {
+		t.Fatalf("%v", out)
+	}
+	if _, isErr, _ := r.tool("type", map[string]any{"text": "y", "wait": "no"}); !isErr {
+		t.Error("bad wait accepted")
+	}
+}
+
+// run ti: TI is written when the autostart stops at BASIC's RUN, and the
+// hook is gone after; without the stop it is written late.
+func TestRunTI(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+	}()
+	run := r.ok("run", map[string]any{"ti": 0x010203})
+	if run["ti_applied"] != "before RUN" || run["ti"].(float64) != 0x010203 {
+		t.Fatalf("%v", run)
+	}
+	v, _ := r.dbg.ReadMemory(context.Background(), debugger.BankRAM, 0xA0, 3)
+	if !bytes.Equal(v.Data, []byte{1, 2, 3}) {
+		t.Errorf("TI bytes %v", v.Data)
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(hookRun); ok {
+		t.Error("the RUN hook stayed")
+	}
+	r.ok("stop", nil)
+	for _, bad := range []any{-1, 5184000, "now", 1.5, true} {
+		if _, isErr, _ := r.tool("run", map[string]any{"ti": bad}); !isErr {
+			t.Errorf("ti %v accepted", bad)
+		}
+	}
+	if v, use, msg := parseTI([]byte(`"random"`)); !use || msg != "" || v > maxTI {
+		t.Errorf("random %d %v %q", v, use, msg)
+	}
+	if _, use, _ := parseTI(nil); use {
+		t.Error("no ti means unchanged")
+	}
+}
+
+// run says when the autostart did not start the program, and type does not
+// type before the program has started.
+func TestAutostartNotStarted(t *testing.T) {
+	old, oldBoot := autostartWait, bootWait
+	autostartWait, bootWait = 300*time.Millisecond, 600*time.Millisecond
+	defer func() { autostartWait, bootWait = old, oldBoot }()
+	r := newRig(t, opts{})
+	r.init()
+	// the fake puts the program in memory, but BASIC stays in direct mode
+	// with RUN waiting: nothing ran
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x3A, []byte{0xFF})
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0xC6, []byte{3})
+	_, isErr, text := r.tool("run", nil)
+	if !isErr || !strings.Contains(text, `"autostart":"not started"`) || !strings.Contains(text, `"started":false`) {
+		t.Fatalf("%q", text)
+	}
+	if _, isErr, text := r.tool("type", map[string]any{"text": "x", "timeout_seconds": 1}); !isErr || !strings.Contains(text, "not started") {
+		t.Fatalf("type before the start: %v %q", isErr, text)
 	}
 }

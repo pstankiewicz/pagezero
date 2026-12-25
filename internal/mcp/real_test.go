@@ -51,7 +51,7 @@ func realRig(t *testing.T, files map[string]string) *rig {
 			return ide.NewController(deps, wake)
 		},
 	}
-	r := &rig{t: t, root: root}
+	r := &rig{t: t, root: root, slow: 150 * time.Second}
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	r.in, r.out = inW, bufio.NewReader(outR)
@@ -172,9 +172,8 @@ func TestRealWaitForScreenAfterBoot(t *testing.T) {
 	if run := r.ok("run", nil); run["started"] != true {
 		t.Fatalf("run %v", run)
 	}
-	if got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 3}); got["found"] != false {
-		t.Fatalf("matched the boot screen %v", got)
-	}
+	// run returns once the program has started (RUN taken), so the banner may
+	// still be on the screen here; the program's own output is what to wait for.
 	got := r.ok("wait_for_screen", map[string]any{"text": "hello", "timeout_seconds": 30})
 	if got["found"] != true {
 		t.Fatalf("hello %v", got)

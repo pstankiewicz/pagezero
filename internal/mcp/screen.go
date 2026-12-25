@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -211,27 +212,36 @@ const (
 // SYS stub); another program has no such start to wait for.
 func (s *Server) setStartGate(ws *cli.Workspace, res *build.Result) {
 	gate := false
+	var head []byte
+	end := 0
 	if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" && res != nil && res.OK {
 		if f, err := os.Open(res.Output); err == nil {
 			var b [2]byte
 			if _, err := io.ReadFull(f, b[:]); err == nil && b[0] == 0x01 && b[1] == 0x08 {
 				gate = true
+				buf := make([]byte, 8)
+				n, _ := io.ReadFull(f, buf)
+				head = buf[:n]
+				if fi, err := f.Stat(); err == nil && fi.Size() > 2 {
+					end = 0x0801 + int(fi.Size()) - 2
+				}
 			}
 			f.Close()
 		}
 	}
 	s.cmu.Lock()
-	s.gate, s.gateOpen = gate, false
+	s.gate, s.gateOpen, s.gateHead, s.gateEnd = gate, false, head, end
 	s.cmu.Unlock()
 }
 
 // startedNow reports whether the program of a gated run has started: it is
 // loaded (the end of the program is beyond an empty one) and RUN has left the
-// keyboard buffer, or BASIC is running a line (garbage RAM before the boot has no program end). Once true it stays true for
+// keyboard buffer, or BASIC is running a line (garbage RAM before the boot has no program end). A machine code program that uses $2D/$2E itself is
+// recognised by its bytes at $0801 instead. Once true it stays true for
 // the run.
 func (s *Server) startedNow(h debugger.Halted) bool {
 	s.cmu.Lock()
-	gate, open := s.gate, s.gateOpen
+	gate, open, head, progEnd := s.gate, s.gateOpen, s.gateHead, s.gateEnd
 	s.cmu.Unlock()
 	if !gate || open {
 		return true
@@ -247,6 +257,17 @@ func (s *Server) startedNow(h debugger.Halted) bool {
 	end := int(zp[0]) | int(zp[1])<<8
 	running := zp[zpCurLin-zpVarTab+1] != 0xFF
 	ok := end > emptyProg && (running || key[0] == 0)
+	if !ok && key[0] == 0 && len(head) > 0 {
+		// A machine code program may use $2D/$2E as its own zero page, so
+		// VARTAB says nothing. The program is in RAM (its first bytes are at
+		// $0801) and RUN has been taken: BASIC runs a line, or the CPU is
+		// in the program's own range. Uninitialised RAM before the boot
+		// matches neither.
+		if mem, err := h.Read(debugger.BankRAM, emptyProg-2, len(head)); err == nil && bytes.Equal(mem, head) {
+			pc, perr := h.PC()
+			ok = running || perr == nil && int(pc) >= emptyProg-2 && int(pc) < progEnd
+		}
+	}
 	if ok {
 		s.cmu.Lock()
 		s.gateOpen = true
@@ -580,20 +601,25 @@ func screenHas(lines []string, text string) bool {
 var toolWaitForScreen = &tool{
 	name: "wait_for_screen", title: "Wait for text on the screen", readOnly: true,
 	description: "Wait until the text screen of the running program shows a text (any letter case; a text may wrap from one row " +
-		"to the next), or the timeout passes (at most 60 s). Returns found, the seconds waited and the screen lines. The screen " +
+		"to the next), or the timeout passes (at most 600 s). Returns found, the seconds waited and the screen lines. The screen " +
 		"is read about five times a second; each read pauses the program for a moment. Right after run, matching begins only when " +
 		"the program has started (BASIC loaded and RUN typed by the autostart; a C64 program that loads at $0801), so the boot " +
 		"screen never matches; started false in the answer says it had not by the end. Graphics characters are as in screen. " +
-		"A stop or pause call ends the wait early.",
+		"A stop or pause call ends the wait early. With warp the emulator runs without its speed limit until the text shows (or the wait ends). With stable_ms the screen must also have stayed unchanged that long (text may then " +
+		"be left out: wait for the screen to settle).",
 	schema: obj(map[string]any{
-		"text":            strProp("The text to wait for, 1 to 200 characters.", 200),
-		"timeout_seconds": intProp("How long to wait, 1 to 60. Default 10.", 1, 60),
+		"text":            strProp("The text to wait for, 1 to 200 characters. Optional with stable_ms.", 200),
+		"timeout_seconds": intProp("How long to wait, 1 to 600. Default 10.", 1, 600),
+		"warp":            boolProp("Run without the speed limit while waiting (VICE warp), and put the speed back at the end unless run had warp on."),
+		"stable_ms":       intProp("Also require the screen (its text codes) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
 		"graphics":        graphicsProp,
-	}, "text"),
+	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Text     string `json:"text"`
 			Timeout  int    `json:"timeout_seconds"`
+			Stable   int    `json:"stable_ms"`
+			Warp     bool   `json:"warp"`
 			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
@@ -603,11 +629,14 @@ var toolWaitForScreen = &tool{
 		if msg != "" {
 			return errResult(msg)
 		}
-		if a.Text == "" || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
-			return errResult("text is 1 to 200 characters on one line.")
+		if a.Stable < 0 || a.Stable > 10000 || a.Stable != 0 && a.Stable < 100 {
+			return errResult("stable_ms is 100 to 10000.")
 		}
-		if a.Timeout < 0 || a.Timeout > 60 {
-			return errResult("timeout_seconds is 1 to 60.")
+		if a.Text == "" && a.Stable == 0 || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
+			return errResult("text is 1 to 200 characters on one line (or leave it out with stable_ms).")
+		}
+		if a.Timeout < 0 || a.Timeout > 600 {
+			return errResult("timeout_seconds is 1 to 600.")
 		}
 		if a.Timeout == 0 {
 			a.Timeout = 10
@@ -617,11 +646,25 @@ var toolWaitForScreen = &tool{
 			return r
 		}
 		start := time.Now()
+		if a.Warp {
+			s.cmu.Lock()
+			already := s.warpOn
+			s.cmu.Unlock()
+			if !already {
+				if err := s.controller().SetWarp(true); err != nil {
+					return errResult("Cannot turn warp on: " + cli.OneLine(err.Error(), 200))
+				}
+				defer s.controller().SetWarp(false)
+			}
+		}
 		seen := s.intr.Load()
 		var lines []string
 		var readErr error
 		found, started := false, true
 		next := time.Time{}
+		var lastCodes []byte
+		var changed time.Time
+		stable := false
 		s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
 			if s.intr.Load() != seen || !s.controller().Status().Running {
 				return true
@@ -637,7 +680,11 @@ var toolWaitForScreen = &tool{
 			}
 			lines = sh.lines()
 			started = sh.started
-			found = started && screenHas(lines, a.Text)
+			if !bytes.Equal(sh.codes, lastCodes) {
+				lastCodes, changed = sh.codes, time.Now()
+			}
+			stable = a.Stable == 0 || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
+			found = started && (a.Text == "" || screenHas(lines, a.Text)) && stable
 			return found
 		})
 		if readErr != nil {
@@ -647,6 +694,9 @@ var toolWaitForScreen = &tool{
 			return errResult("Cancelled.")
 		}
 		out := map[string]any{"found": found, "seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(), "lines": lines}
+		if a.Stable > 0 {
+			out["stable"] = found && stable
+		}
 		if !started {
 			out["started"] = false
 			out["message"] = "The program had not started when the wait ended (BASIC not loaded or RUN not yet run), so the screen was not matched."
@@ -672,4 +722,86 @@ func hasBuildPrefix(rel string) bool {
 		return strings.EqualFold(rel[:len(b)], b)
 	}
 	return rel[:len(b)] == b
+}
+
+// autostartWait is how long run waits for the autostart to start the
+// program of a gated run, counted from the moment the machine showed the
+// BASIC banner or READY. (the KERNAL reached the prompt), so a slow boot is
+// not taken for a failed start; bootWait bounds the whole wait, banner or not.
+var (
+	autostartWait = 20 * time.Second
+	bootWait      = 120 * time.Second
+)
+
+// waitAutostart waits until the program of a gated run has started. It gives
+// up autostartWait after the prompt first showed, or after bootWait when it
+// never did. It reports whether the program started.
+func (s *Server) waitAutostart(ctx context.Context, mach string) (bool, error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, nil
+	}
+	began := time.Now()
+	var prompt time.Time
+	started := false
+	var rerr error
+	seen := s.intr.Load()
+	s.wait(ctx, bootWait, func() bool {
+		if s.intr.Load() != seen || !s.controller().Status().Running {
+			return true
+		}
+		sh, err := s.readScreen(mach, false, true)
+		if err != nil {
+			rerr = err
+			return true
+		}
+		if sh.started {
+			started = true
+			return true
+		}
+		if prompt.IsZero() && screenHasAny(sh.lines(), "basic v2", "ready.") {
+			prompt = time.Now()
+		}
+		return !prompt.IsZero() && time.Since(prompt) > autostartWait || time.Since(began) > bootWait
+	})
+	return started, rerr
+}
+
+// screenHasAny reports whether the screen shows any of the texts.
+func screenHasAny(lines []string, texts ...string) bool {
+	for _, t := range texts {
+		if screenHas(lines, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// waitStarted waits up to d until the program of the run has started (the
+// start gate is open); a run without a gate has. It reports false when the
+// time passed first, and an error when the memory cannot be read.
+func (s *Server) waitStarted(ctx context.Context, d time.Duration) (bool, error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, nil
+	}
+	ctl := s.controller()
+	started := false
+	var rerr error
+	seen := s.intr.Load()
+	s.wait(ctx, d, func() bool {
+		if s.intr.Load() != seen || !ctl.Status().Running {
+			return true
+		}
+		rerr = ctl.WithHalted(func(h debugger.Halted) error {
+			started = s.startedNow(h)
+			return nil
+		})
+		return started || rerr != nil
+	})
+	return started, rerr
 }

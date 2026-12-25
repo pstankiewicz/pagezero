@@ -71,6 +71,9 @@ type rig struct {
 	trusted  bool
 	dbg      *idetest.Session
 	sessions chan *fakeSession
+	warps    []bool // the calls of SetWarp
+	// slow is how long a call may take before the test gives up (default 20 s).
+	slow time.Duration
 }
 
 type opts struct {
@@ -115,6 +118,7 @@ func newRig(t *testing.T, o opts) *rig {
 				},
 				Attach:   func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return r.dbg, nil },
 				Shutdown: func() error { return nil },
+				SetWarp:  func(_ context.Context, _ ide.Session, on bool) error { r.warps = append(r.warps, on); return nil },
 			}
 			return ide.NewController(deps, wake)
 		},
@@ -171,7 +175,7 @@ func (r *rig) read() resp {
 	select {
 	case x := <-ch:
 		return x
-	case <-time.After(20 * time.Second):
+	case <-time.After(max(r.slow, 20*time.Second)):
 		r.t.Fatal("no answer")
 		return resp{}
 	}
@@ -318,6 +322,9 @@ func TestProjectInfoWorksUntrusted(t *testing.T) {
 	if len(targets) != 1 || targets[0].(map[string]any)["name"] != "main" {
 		t.Fatalf("%v", targets)
 	}
+	if pz, ok := info["pagezero"].(map[string]any); !ok || pz["version"] == nil {
+		t.Errorf("no build information: %v", info["pagezero"])
+	}
 }
 
 func TestUntrustedRefusesEverythingElse(t *testing.T) {
@@ -332,6 +339,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"set_breakpoint": map[string]any{"address": 1}, "clear_breakpoint": map[string]any{"address": 1},
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
 		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
+		"answer_keys": map[string]any{"keys": []string{"a"}},
 	}
 	for _, tl := range allTools {
 		if tl.open {
