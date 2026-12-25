@@ -822,24 +822,21 @@ func TestRunTIKeepsUserBreakpointAfterHook(t *testing.T) {
 	}
 }
 
-// R70-P1: a breakpoint of the user's own at $A871, set without ti, is never
-// let go by run.
-func TestRunKeepsUserBreakpointAtRunHook(t *testing.T) {
-	r := newRig(t, opts{})
-	r.init()
-	r.ok("set_breakpoint", map[string]any{"address": hookRun})
-	go func() {
-		for r.dbg.Count("AddBreakpoint") < 1 {
-			time.Sleep(2 * time.Millisecond)
-		}
-		time.Sleep(50 * time.Millisecond)
-		r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
-	}()
-	r.ok("run", nil)
-	if ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 3}); ws["timed_out"] != false {
-		t.Fatalf("wait %v", ws)
+// R70-P1: a breakpoint of the user's own at $A871 (run did not arm the hook)
+// is never let go by settleRun; run's own hook stop is.
+func TestSettleRunKeepsUserBreakpointAtRunHook(t *testing.T) {
+	r := liveRig(t)
+	d := r.srv.controller().Debug()
+	r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+	for !d.Status().Stopped() {
+		time.Sleep(time.Millisecond)
 	}
-	if n := r.dbg.Count("Continue"); n != 0 {
-		t.Errorf("%d Continue calls", n)
+	r.srv.settleRun(context.Background(), d, false, 0)
+	if n := r.dbg.Count("Continue"); n != 0 || !d.Status().Stopped() {
+		t.Fatalf("user breakpoint released: %d Continue calls", n)
+	}
+	r.srv.settleRun(context.Background(), d, true, 0)
+	if n := r.dbg.Count("Continue"); n != 1 {
+		t.Fatalf("run's own hook stop kept: %d Continue calls", n)
 	}
 }
