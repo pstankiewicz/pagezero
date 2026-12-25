@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +81,9 @@ func buildLinuxArch(c *config, arch, dockerfileDir, modCache string, runTests bo
 	args := []string{
 		"run", "--rm", "--platform", platform,
 		"-e", "VERSION=" + c.version,
+		"-e", "COMMIT=" + c.vcs.commit,
+		"-e", "COMMIT_DATE=" + c.vcs.date,
+		"-e", "DIRTY=" + strconv.FormatBool(c.vcs.dirty),
 		"-e", "DEB_VERSION=" + debVersion(c.version),
 		"-e", "RUN_TESTS=" + tests,
 		"-e", "APPIMAGETOOL_SHA256=" + appimageTools[appimageArchs[arch]].SHA256,

@@ -38,7 +38,12 @@ if [ "${RUN_TESTS:-0}" = 1 ]; then
 fi
 
 echo "== build ($arch) =="
-go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$work/pagezero" ./cmd/pagezero
+vcs_flags=
+if [ -n "${COMMIT:-}" ]; then
+  # Same build line on every OS; /src is read-only, so git is not asked here.
+  vcs_flags="-X pagezero/internal/buildinfo.commit=$COMMIT -X pagezero/internal/buildinfo.date=$COMMIT_DATE -X pagezero/internal/buildinfo.dirty=${DIRTY:-false}"
+fi
+go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION $vcs_flags" -o "$work/pagezero" ./cmd/pagezero
 "$work/pagezero" -version
 
 licenses=/stage/LICENSES-THIRD-PARTY.txt
@@ -226,7 +231,7 @@ runtime=$tools/runtime-$appimage_arch
   got=$("$smoke/squashfs-root/AppRun" -version)
   echo "AppImage smoke test: $got"
   case "$got" in
-    *"$VERSION") ;;
+    "pagezero $VERSION"|"pagezero $VERSION ("*")") ;;
     *) echo "AppImage reports \"$got\", want version $VERSION" >&2; exit 1 ;;
   esac
   for f in pagezero.desktop pagezero.png .DirIcon; do

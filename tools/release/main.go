@@ -22,11 +22,12 @@ import (
 
 // config is what every packaging step needs.
 type config struct {
-	root     string // repository root
-	outDir   string // dist/release/<version>: finished packages
-	stageDir string // dist/release/.stage/<version>: scratch space
-	version  string // full version, e.g. 0.3.0-dev+abc1234
-	epoch    int64  // commit time, used as the timestamp inside packages
+	root     string  // repository root
+	outDir   string  // dist/release/<version>: finished packages
+	stageDir string  // dist/release/.stage/<version>: scratch space
+	version  string  // full version, e.g. 0.3.0-dev+abc1234
+	epoch    int64   // commit time, used as the timestamp inside packages
+	vcs      vcsInfo // commit, commit time and dirty flag stamped into binaries
 
 	macIdentity string // codesign identity; empty means ad-hoc
 	winCert     string // PKCS#12 file for osslsigncode; empty means unsigned
@@ -152,6 +153,7 @@ func main() {
 		stageDir:    filepath.Join(root, "dist", "release", ".stage", ver),
 		version:     ver,
 		epoch:       commitEpoch(root),
+		vcs:         gitVCS(root),
 		macIdentity: *macIdentity,
 		winCert:     *winCert,
 		winTS:       *winTS,
@@ -231,6 +233,7 @@ func repoRoot() (string, error) {
 func (c *config) ldflags(extra ...string) string {
 	flags := append([]string{"-s", "-w"}, extra...)
 	flags = append(flags, "-X", "main.version="+c.version)
+	flags = append(flags, c.vcs.ldflags()...)
 	return strings.Join(flags, " ")
 }
 
