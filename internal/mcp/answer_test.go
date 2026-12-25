@@ -86,3 +86,84 @@ func TestAnswerKeysUntilText(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 }
+
+// After the last answer the tool waits for the program to handle the key: the
+// next key wait ends it, and the screen is the one after the key ran.
+func TestAnswerKeysWaitsForLastKey(t *testing.T) {
+	r := liveRig(t)
+	ctx := context.Background()
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		for r.dbg.Count("Continue") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0xC6, []byte{0})
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+		for {
+			v, _ := r.dbg.ReadMemory(ctx, debugger.BankRAM, 0xC6, 1)
+			if v.Data[0] != 0 {
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		// the program handles the key slowly, draws, and waits again
+		time.Sleep(150 * time.Millisecond)
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0x0400+120, []byte{23, 15, 18, 11}) // WORK
+		time.Sleep(50 * time.Millisecond)
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0xC6, []byte{0})
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+	}()
+	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"v"}, "max_answers": 1, "timeout_seconds": 5})
+	<-fin
+	if out["reason"] != "max_answers" || out["message"] != nil {
+		t.Fatalf("%v", out)
+	}
+	if !strings.Contains(strings.Join(anyStrings(out["screen"]), "\n"), "WORK") {
+		t.Errorf("screen from before the key: %v", out["screen"])
+	}
+}
+
+// A screen that never settles and a program that never waits again: the
+// answer says the screen may be from before the last key.
+func TestAnswerKeysUnsettledNote(t *testing.T) {
+	old := answerSettle
+	answerSettle = 300 * time.Millisecond
+	defer func() { answerSettle = old }()
+	r := liveRig(t)
+	ctx := context.Background()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := byte(0); ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+				_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0x0400+200, []byte{i})
+			}
+		}
+	}()
+	go func() {
+		for r.dbg.Count("Continue") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0xC6, []byte{0})
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+	}()
+	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"v"}, "max_answers": 1, "timeout_seconds": 5})
+	msg, _ := out["message"].(string)
+	if out["reason"] != "max_answers" || !strings.Contains(msg, "before the last key") {
+		t.Fatalf("%v", out)
+	}
+}
+
+func anyStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
