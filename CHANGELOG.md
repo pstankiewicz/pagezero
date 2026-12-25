@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- VICE `profile` no longer fails with "unexpected text from the monitor: a line of 714 bytes": lines that are not table rows are skipped, and an unreadable answer names its command (`prof flat`, `prof disass`). MCP `answer_keys` waits after the last answer until the program waits for input again or the screen is quiet, else says the screen may be from before the last key. Manual 3.5.
+
+### Added
+
+- MCP `basic_heap` checks a stopped C64's BASIC pointers, variable and array tables and string descriptors, with counts, free memory and the first problems. Stop reports in a ROM routine name it (`rom_routine`) and give the BASIC line (`basic_line`). Manual 3.5.
+
 ### Changed
 
 - MCP calls that need BASIC (`listing`, `basic_cost`, `profile` with a span or `basic_lines`) default to the first BASIC target, not the first target. Errors name the targets or the BASIC targets (`pass target "main"`). `run` without `target` still starts the first target and now lists `other_targets`. Manual 3.5.

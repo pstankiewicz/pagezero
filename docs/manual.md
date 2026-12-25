@@ -714,6 +714,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   (`until_text`, `max_answers`, `timeout`, `stopped` when something else
   stopped the program, `interrupted`), the counts and the screen (rows with
   text). Your own breakpoint at one of the two addresses makes it refuse.
+  After the last answer it waits (up to 3 seconds) until the program waits for
+  input again or the screen has been quiet for 0.4 seconds, so the screen
+  shows the last key's result; if neither happens, `message` says the screen
+  may be from before the last key ran.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
@@ -821,6 +825,17 @@ never trusts a folder by itself, and the agent has no tool for it.
   cannot be told: every start of the line starts the span, and the answer
   says so. A SUB that fits in one BASIC line has no exit of its own
   and `sub` says so; read its cycles in `subs`.
+- `basic_heap`: a read-only check of the stopped C64's BASIC V2 memory, on VICE
+  and on the built-in emulator. It reads the pointers at `$2B`-`$38`, walks the
+  variable table and the array table, and checks the string descriptors (a
+  pointer must lie in the string area, `FRETOP` to `MEMSIZ`, or in the program
+  text), the names, the array header sizes and that the chained array sizes
+  add up to `STREND`. The answer has the pointers, counts and sizes by type,
+  the string area in use, the free bytes, and the first 20 problems with
+  addresses. It is meant for a program that hangs in BASIC's garbage collection.
+  Every stop report (`pause`, `wait_stop`, `step`) of a C64 in a ROM routine
+  also has `rom_routine` (`GARBAG $B526`) and, when BASIC runs, `basic_line`
+  (CURLIN, `$39`/`$3A`).
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
