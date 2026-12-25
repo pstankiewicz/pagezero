@@ -129,18 +129,25 @@ var toolType = &tool{
 		"screen); a new line is RETURN; {name} is a key by its petcat name: {return}, {up}, {down}, {left}, {right}, {home}, " +
 		"{clr}, {del}, {inst}, {f1} to {f8}, {rvon}, colours; {$xx} is any PETSCII code and {3 down} repeats. The buffer takes " +
 		"ten keys at a time: longer texts are fed as the program reads them (up to timeout_seconds). A program that reads " +
-		"the keyboard matrix itself (most games) does not see these keys. Returns the keys typed and the keys left.",
+		"the keyboard matrix itself (most games) does not see these keys. Returns the keys typed and the keys left. With wait \"read\" " +
+		"(C64, under the debugger) it returns only when the program has taken the keys and waits for input again (see answer_keys), " +
+		"within timeout_seconds; waiting true says it did.",
 	schema: obj(map[string]any{
 		"text":            strProp("The keys to type, up to 1024 characters (512 keys).", maxTypeText),
-		"timeout_seconds": intProp("How long to wait for the program to read a long text, 1 to 30. Default 5.", 1, 30),
+		"timeout_seconds": intProp("How long to wait for the program to read a long text, 1 to 30. Default 5. With wait: how long in all.", 1, 30),
+		"wait":            enumProp("\"read\": return after the keys are taken and the program waits for a key again (C64, needs the debugger).", "read"),
 	}, "text"),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Text    string `json:"text"`
 			Timeout int    `json:"timeout_seconds"`
+			Wait    string `json:"wait"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
+		}
+		if a.Wait != "" && a.Wait != "read" {
+			return errResult("wait is \"read\".")
 		}
 		if a.Text == "" || len(a.Text) > maxTypeText {
 			return errResult(fmt.Sprintf("text is 1 to %d characters.", maxTypeText))
@@ -155,7 +162,7 @@ var toolType = &tool{
 		if err != nil {
 			return errResult("Cannot type the text: " + err.Error() + ".")
 		}
-		mach, _, r := s.liveMachine()
+		mach, ws, r := s.liveMachine()
 		if r != nil {
 			return r
 		}
@@ -163,6 +170,15 @@ var toolType = &tool{
 			return errResult("The type tool feeds the KERNAL keyboard buffer of the C64 and the VIC-20 only.")
 		}
 		ctl := s.controller()
+		if a.Wait == "read" {
+			if mach != "c64" {
+				return errResult("wait \"read\" works on the C64 only (it uses the C64 KERNAL's addresses).")
+			}
+			if ctl.Debug() == nil {
+				return errResult("wait \"read\" needs the debugger: run with debug true.")
+			}
+		}
+		began := time.Now()
 		typed := 0
 		var feedErr error
 		seen := s.intr.Load()
@@ -191,6 +207,16 @@ var toolType = &tool{
 			return screenError(feedErr)
 		}
 		out := map[string]any{"typed": typed, "left": len(keys) - typed}
+		if a.Wait == "read" && typed == len(keys) {
+			ok, werr := s.waitForKeyWait(ctx, ctl, ws, time.Duration(a.Timeout)*time.Second-time.Since(began), seen)
+			if werr != nil {
+				return werr
+			}
+			out["waiting"] = ok
+			if !ok {
+				out["message"] = "The program did not wait for a key again in time (it may read the keyboard matrix, or run on)."
+			}
+		}
 		if typed < len(keys) {
 			why := "The program did not read the keyboard buffer in time"
 			if d := ctl.Debug(); d != nil && d.Status().Stopped() {

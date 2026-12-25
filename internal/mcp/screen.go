@@ -605,16 +605,19 @@ var toolWaitForScreen = &tool{
 		"is read about five times a second; each read pauses the program for a moment. Right after run, matching begins only when " +
 		"the program has started (BASIC loaded and RUN typed by the autostart; a C64 program that loads at $0801), so the boot " +
 		"screen never matches; started false in the answer says it had not by the end. Graphics characters are as in screen. " +
-		"A stop or pause call ends the wait early.",
+		"A stop or pause call ends the wait early. With stable_ms the screen must also have stayed unchanged that long (text may then " +
+		"be left out: wait for the screen to settle).",
 	schema: obj(map[string]any{
-		"text":            strProp("The text to wait for, 1 to 200 characters.", 200),
+		"text":            strProp("The text to wait for, 1 to 200 characters. Optional with stable_ms.", 200),
 		"timeout_seconds": intProp("How long to wait, 1 to 60. Default 10.", 1, 60),
+		"stable_ms":       intProp("Also require the screen (its text codes) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
 		"graphics":        graphicsProp,
-	}, "text"),
+	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Text     string `json:"text"`
 			Timeout  int    `json:"timeout_seconds"`
+			Stable   int    `json:"stable_ms"`
 			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
@@ -624,8 +627,11 @@ var toolWaitForScreen = &tool{
 		if msg != "" {
 			return errResult(msg)
 		}
-		if a.Text == "" || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
-			return errResult("text is 1 to 200 characters on one line.")
+		if a.Stable < 0 || a.Stable > 10000 || a.Stable != 0 && a.Stable < 100 {
+			return errResult("stable_ms is 100 to 10000.")
+		}
+		if a.Text == "" && a.Stable == 0 || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
+			return errResult("text is 1 to 200 characters on one line (or leave it out with stable_ms).")
 		}
 		if a.Timeout < 0 || a.Timeout > 60 {
 			return errResult("timeout_seconds is 1 to 60.")
@@ -643,6 +649,9 @@ var toolWaitForScreen = &tool{
 		var readErr error
 		found, started := false, true
 		next := time.Time{}
+		var lastCodes []byte
+		var changed time.Time
+		stable := false
 		s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
 			if s.intr.Load() != seen || !s.controller().Status().Running {
 				return true
@@ -658,7 +667,11 @@ var toolWaitForScreen = &tool{
 			}
 			lines = sh.lines()
 			started = sh.started
-			found = started && screenHas(lines, a.Text)
+			if !bytes.Equal(sh.codes, lastCodes) {
+				lastCodes, changed = sh.codes, time.Now()
+			}
+			stable = a.Stable == 0 || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
+			found = started && (a.Text == "" || screenHas(lines, a.Text)) && stable
 			return found
 		})
 		if readErr != nil {
@@ -668,6 +681,9 @@ var toolWaitForScreen = &tool{
 			return errResult("Cancelled.")
 		}
 		out := map[string]any{"found": found, "seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(), "lines": lines}
+		if a.Stable > 0 {
+			out["stable"] = found && stable
+		}
 		if !started {
 			out["started"] = false
 			out["message"] = "The program had not started when the wait ended (BASIC not loaded or RUN not yet run), so the screen was not matched."

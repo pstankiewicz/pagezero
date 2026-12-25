@@ -560,7 +560,15 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `run` builds and starts the program in VICE under the debugger (`debug`
   false: a plain run; `warp` true takes the speed limit off through the
   monitor once the program is loaded, until a run with `warp` false or `stop`;
-  the built-in emulator is not driven by MCP); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  the built-in emulator is not driven by MCP; `ti` sets the jiffy clock `TI`
+  (0 to 5183999, or `"random"`) before the program starts, so that
+  `rnd(-ti)` seeds differ between runs. Without it TI is as VICE has it
+  after the reset, so runs repeat. Under the debugger on the C64 `run`
+  stops the autostart at BASIC's RUN (`$A871`, with a condition that holds
+  only for a RUN typed in direct mode), writes TI and lets it go on
+  (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
+  without the debugger, TI is written right after the start and the answer
+  says `late` or `after the start`. The value used is in `ti`); `stop`, `pause`, `resume`, `registers`, `read_memory`
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
@@ -628,7 +636,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   its bytes are at $0801, RUN is taken and BASIC runs a line or the CPU is in
   the program);
   the answer has `started: false` and a message when that had not happened
-  when the wait ended. Other programs are matched at once.
+  when the wait ended. Other programs are matched at once. With `stable_ms`
+  (100 to 10000) the screen must also have stayed the same (its text codes,
+  read every 200 ms) for that long before it counts as found; the `text` may
+  then be left out, to wait for the screen to settle (`stable` in the answer).
 - `type`: types keys into the running program through the KERNAL keyboard
   buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
   of either case are the plain letter keys (capitals on the default
@@ -642,6 +653,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   itself (most games) does not see these keys; use a game test for those.
   In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
   one key of a long text can be lost; check the screen when it matters.
+  With `wait: "read"` (C64, under the debugger) the call returns only when
+  the program has taken the keys and is at a wait for a key again, within
+  `timeout_seconds` (that many seconds in all); `waiting` says it was. It
+  detects the wait as `answer_keys` does (the KERNAL's GETIN and input wait
+  with the keyboard buffer empty), so a program that reads the keyboard
+  matrix is never seen waiting.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,

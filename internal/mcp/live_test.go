@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"image/png"
 	"os"
@@ -470,5 +471,105 @@ func TestRunWarp(t *testing.T) {
 	r.ok("run", nil)
 	if len(r.warps) != 1 {
 		t.Fatalf("stop forgets the warp: %v", r.warps)
+	}
+}
+
+// wait_for_screen stable_ms: a match counts once the screen has stayed the
+// same for that long; a screen that keeps changing never settles.
+func TestWaitForScreenStable(t *testing.T) {
+	r := liveRig(t)
+	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "stable_ms": 400, "timeout_seconds": 5})
+	if got["found"] != true || got["stable"] != true || got["seconds"].(float64) < 0.4 {
+		t.Fatalf("settled %v", got)
+	}
+	if got = r.ok("wait_for_screen", map[string]any{"stable_ms": 300, "timeout_seconds": 5}); got["found"] != true {
+		t.Fatalf("no text %v", got)
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := byte(0); ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x0400+500, []byte{i})
+			}
+		}
+	}()
+	got = r.ok("wait_for_screen", map[string]any{"text": "ready.", "stable_ms": 1000, "timeout_seconds": 2})
+	close(stop)
+	<-done
+	if got["found"] != false {
+		t.Fatalf("changing screen %v", got)
+	}
+	if _, isErr, _ := r.tool("wait_for_screen", map[string]any{}); !isErr {
+		t.Error("neither text nor stable_ms accepted")
+	}
+}
+
+// type wait "read": returns when the program is at a key wait again.
+func TestTypeWaitRead(t *testing.T) {
+	r := liveRig(t)
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 2 { // the hooks are in
+			time.Sleep(2 * time.Millisecond)
+		}
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+	}()
+	out := r.ok("type", map[string]any{"text": "x", "wait": "read", "timeout_seconds": 5})
+	if out["waiting"] != true || out["typed"].(float64) != 1 {
+		t.Fatalf("%v", out)
+	}
+	for _, ad := range []uint16{hookGetin, hookInput} {
+		if _, ok := r.srv.controller().Breakpoints.GetAddr(ad); ok {
+			t.Errorf("breakpoint %04X stayed", ad)
+		}
+	}
+	// nothing waits: it says so after the timeout
+	out = r.ok("type", map[string]any{"text": "y", "wait": "read", "timeout_seconds": 1})
+	if out["waiting"] != false || out["message"] == nil {
+		t.Fatalf("%v", out)
+	}
+	if _, isErr, _ := r.tool("type", map[string]any{"text": "y", "wait": "no"}); !isErr {
+		t.Error("bad wait accepted")
+	}
+}
+
+// run ti: TI is written when the autostart stops at BASIC's RUN, and the
+// hook is gone after; without the stop it is written late.
+func TestRunTI(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+	}()
+	run := r.ok("run", map[string]any{"ti": 0x010203})
+	if run["ti_applied"] != "before RUN" || run["ti"].(float64) != 0x010203 {
+		t.Fatalf("%v", run)
+	}
+	v, _ := r.dbg.ReadMemory(context.Background(), debugger.BankRAM, 0xA0, 3)
+	if !bytes.Equal(v.Data, []byte{1, 2, 3}) {
+		t.Errorf("TI bytes %v", v.Data)
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(hookRun); ok {
+		t.Error("the RUN hook stayed")
+	}
+	r.ok("stop", nil)
+	for _, bad := range []any{-1, 5184000, "now", 1.5, true} {
+		if _, isErr, _ := r.tool("run", map[string]any{"ti": bad}); !isErr {
+			t.Errorf("ti %v accepted", bad)
+		}
+	}
+	if v, use, msg := parseTI([]byte(`"random"`)); !use || msg != "" || v > maxTI {
+		t.Errorf("random %d %v %q", v, use, msg)
+	}
+	if _, use, _ := parseTI(nil); use {
+		t.Error("no ti means unchanged")
 	}
 }

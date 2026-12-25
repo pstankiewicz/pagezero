@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"pagezero/internal/cli"
 	"strings"
 	"time"
 
@@ -120,35 +121,11 @@ var toolAnswerKeys = &tool{
 		if d == nil {
 			return errResult("answer_keys needs the debugger: run with debug true.")
 		}
-		ctl.Breakpoints.SetProject(ws.Project())
-		var added []uint16
-		defer func() {
-			for _, ad := range added {
-				if _, ok := ctl.Breakpoints.GetAddr(ad); ok {
-					ctl.Breakpoints.ToggleAddr(ad)
-				}
-			}
-			if len(added) > 0 {
-				ctl.BreakpointsChanged()
-			}
-		}()
-		for _, h := range []struct {
-			addr uint16
-			cond string
-		}{{hookGetin, condGetin}, {hookInput, condInput}} {
-			if _, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
-				return errResult(fmt.Sprintf("There is a breakpoint at $%04X already (answer_keys needs that address). Clear it with clear_breakpoint first.", h.addr))
-			}
-			if ctl.Breakpoints.Len() >= maxBreakpoints {
-				return errResult(fmt.Sprintf("Too many breakpoints (the limit is %d).", maxBreakpoints))
-			}
-			ctl.Breakpoints.ToggleAddr(h.addr)
-			added = append(added, h.addr)
-			if b, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
-				ctl.Breakpoints.UpdateID(b.ID, func(x *ide.Breakpoint) { x.Condition = h.cond })
-			}
+		cleanup, r := armInputHooks(ctl, ws)
+		if r != nil {
+			return r
 		}
-		ctl.BreakpointsChanged()
+		defer cleanup()
 
 		var (
 			answers, getin, input int
@@ -270,4 +247,91 @@ func compactLines(lines []string) []string {
 		out = out[:len(out)-1]
 	}
 	return out
+}
+
+// armInputHooks puts the two conditional breakpoints of the key waits in (see
+// the constants) and returns the function that takes them out. A breakpoint
+// of the agent's own at either address is refused.
+func armInputHooks(ctl *ide.Controller, ws *cli.Workspace) (func(), *toolResult) {
+	ctl.Breakpoints.SetProject(ws.Project())
+	var added []uint16
+	cleanup := func() {
+		for _, ad := range added {
+			if _, ok := ctl.Breakpoints.GetAddr(ad); ok {
+				ctl.Breakpoints.ToggleAddr(ad)
+			}
+		}
+		if len(added) > 0 {
+			ctl.BreakpointsChanged()
+		}
+	}
+	for _, h := range []struct {
+		addr uint16
+		cond string
+	}{{hookGetin, condGetin}, {hookInput, condInput}} {
+		if _, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
+			cleanup()
+			return nil, errResult(fmt.Sprintf("There is a breakpoint at $%04X already (the key wait detection needs that address). Clear it with clear_breakpoint first.", h.addr))
+		}
+		if ctl.Breakpoints.Len() >= maxBreakpoints {
+			cleanup()
+			return nil, errResult(fmt.Sprintf("Too many breakpoints (the limit is %d).", maxBreakpoints))
+		}
+		ctl.Breakpoints.ToggleAddr(h.addr)
+		added = append(added, h.addr)
+		if b, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
+			ctl.Breakpoints.UpdateID(b.ID, func(x *ide.Breakpoint) { x.Condition = h.cond })
+		}
+	}
+	ctl.BreakpointsChanged()
+	return cleanup, nil
+}
+
+// waitForKeyWait returns true when the program, running, comes to a wait for
+// a key (the hooks of answer_keys) within d: the keys it was given are taken
+// by then, because the hooks need an empty buffer. The program goes on at once.
+// seen is the interrupt count of the call.
+func (s *Server) waitForKeyWait(ctx context.Context, ctl *ide.Controller, ws *cli.Workspace, d time.Duration, seen uint64) (bool, *toolResult) {
+	dbg := ctl.Debug()
+	if dbg == nil || d <= 0 {
+		return false, nil
+	}
+	cleanup, r := armInputHooks(ctl, ws)
+	if r != nil {
+		return false, r
+	}
+	var lastSeq uint64
+	if sp := dbg.Status().Stop; sp != nil {
+		lastSeq = sp.Seq
+	}
+	if st := dbg.Status(); st.Stopped() {
+		if st.Stop == nil || st.Stop.PC != hookGetin && st.Stop.PC != hookInput {
+			cleanup()
+			return false, nil // stopped for another reason: it does not read keys
+		}
+		dbg.Continue()
+	}
+	hit := false
+	s.wait(ctx, d, func() bool {
+		if s.intr.Load() != seen {
+			return true
+		}
+		st := dbg.Status()
+		if !st.Active || st.State == debugger.Exited {
+			return true
+		}
+		if st.Stopped() && st.Stop != nil && st.Stop.Seq != lastSeq {
+			lastSeq = st.Stop.Seq
+			if st.Stop.PC == hookGetin || st.Stop.PC == hookInput {
+				hit = true
+			}
+			return true
+		}
+		return false
+	})
+	cleanup()
+	if st := dbg.Status(); hit && st.Stopped() {
+		dbg.Continue()
+	}
+	return hit, nil
 }

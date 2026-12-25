@@ -141,15 +141,22 @@ var toolRun = &tool{
 		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
 			"reason \"BASIC ready\"."),
+		"ti": map[string]any{
+			"description": "Set the jiffy clock TI (0 to 5183999, 60 a second) before the program starts, so that rnd(-ti) seeds differ " +
+				"between runs; \"random\" picks a value (the answer says which). Default: left as VICE has it after the reset, " +
+				"so runs are repeatable. Under the debugger on the C64 it is set when BASIC's RUN begins; otherwise right after the start.",
+			"oneOf": []map[string]any{{"type": "integer", "minimum": 0, "maximum": maxTI}, {"type": "string", "enum": []string{"random"}}},
+		},
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target      string `json:"target"`
-			Debug       *bool  `json:"debug"`
-			StopAtReady bool   `json:"stop_at_ready"`
-			Warp        bool   `json:"warp"`
+			Target      string          `json:"target"`
+			Debug       *bool           `json:"debug"`
+			StopAtReady bool            `json:"stop_at_ready"`
+			Warp        bool            `json:"warp"`
+			TI          json.RawMessage `json:"ti"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -159,6 +166,10 @@ var toolRun = &tool{
 			return r
 		}
 		debug := a.Debug == nil || *a.Debug
+		ti, useTI, tiMsg := parseTI(a.TI)
+		if tiMsg != "" {
+			return errResult(tiMsg)
+		}
 		if a.StopAtReady && !debug {
 			return errResult("stop_at_ready needs the debugger: leave debug true.")
 		}
@@ -176,6 +187,17 @@ var toolRun = &tool{
 				return r
 			}
 		}
+		tiHook := func() {}
+		if useTI && debug {
+			if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" {
+				c, r := armRunHook(ctl, ws)
+				if r != nil {
+					return r
+				}
+				tiHook = c
+			}
+		}
+		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
 		if err := ctl.Start(job); err != nil {
 			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
@@ -225,6 +247,11 @@ var toolRun = &tool{
 				s.warpOn = a.Warp
 				s.cmu.Unlock()
 			}
+		}
+		if useTI {
+			out["ti"], out["ti_applied"] = s.applyTI(ctx, ctl, ws, ti, debug)
+			tiHook()
+			tiHook = func() {}
 		}
 		if debug {
 			if d := ctl.Debug(); d != nil {

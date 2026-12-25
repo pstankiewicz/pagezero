@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MCP `type` has `wait: "read"`: returns when the keys are taken and the program waits for a key again (C64, debugger; shares the detection of `answer_keys`). `wait_for_screen` has `stable_ms`: the screen must stay unchanged that long (text optional).
+- MCP `run` has `ti` (a number or `"random"`): sets the jiffy clock before the program starts (at BASIC's RUN under the debugger), so `rnd(-ti)` seeds differ. Default unchanged, runs repeat.
 - `pagezero -version` and MCP `project_info` (and the `serverInfo` title) show the commit and its date, `modified` for a changed tree, read from the Go build information when `-ldflags` set only the version.
 - MCP `run` has `warp` (VICE speed limit off through the monitor). New `answer_keys`: answers each BASIC GET/INPUT wait (KERNAL GETIN `$F142`, input wait `$E5D4`, buffer empty) with keys from a list until a screen text, N answers or a timeout; output is bounded.
 - Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
