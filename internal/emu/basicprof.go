@@ -56,8 +56,8 @@ type ProfileRun struct {
 	// Frames is the most frames that are run (at least 1).
 	Frames int
 	// UntilReady ends the run when the program has ended: it ran program
-	// lines and the interpreter is back in direct mode (END, STOP, its last
-	// line, an error).
+	// lines and the interpreter is back at READY (END, STOP, its last line,
+	// an error) or in direct mode.
 	UntilReady bool
 	// Type is typed into the keyboard buffer once the program runs
 	// (plain text, see c64emu.Machine.Type; at most 64 characters).
@@ -120,7 +120,7 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 			typed = true
 			m.Type(r.Type)
 		}
-		if res.Started && m.PeekRAM(0x3A) == 0xFF {
+		if res.Started && (p.CountsStarts && !p.Running || m.PeekRAM(0x3A) == 0xFF) {
 			res.Ended = true
 			if r.UntilReady {
 				break
