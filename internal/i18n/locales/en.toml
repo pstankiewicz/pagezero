@@ -918,6 +918,7 @@ lang_hover_var_two = "BASIC V2 sees only **{{.Short}}** (the first two letters).
 lang_hover_sbas_name = "**{{.Name}}** → `{{.Basic}}` in BASIC V2"
 lang_hover_sbas_label = "**{{.Name}}** · label, BASIC line {{.N}}"
 lang_hover_sbas_const = "**{{.Name}}** · const = `{{.Value}}`"
+lang_hover_sbas_varconst = "**{{.Name}}** · var const = `{{.Value}}` (a variable, set at the start of the program)"
 lang_hover_sbas_sub = "**{{.Name}}** · sub ({{.Params}})"
 lang_hover_sbas_proc = "**{{.Name}}** · {{.Kind}} ({{.Params}})"
 lang_hover_sbas_local = "**{{.Name}}** → `{{.Basic}}` in BASIC V2 · local of {{.Proc}}"

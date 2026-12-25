@@ -85,6 +85,9 @@ func TestVarConst(t *testing.T) {
 	if _, ok := res.Consts["scr"]; ok {
 		t.Error("var const must not be a literal const")
 	}
+	if res.VarConsts["scr"] != "1024" || res.VarConsts["pi"] != "3.14159" || res.VarConsts["nm$"] != `"ab"` {
+		t.Errorf("VarConsts: %v", res.VarConsts)
+	}
 	first := res.Lines[0].Text
 	if !strings.Contains(first, "1024") || !strings.Contains(first, "peek(") || strings.Contains(first, "peek(1024)") {
 		t.Errorf("uses must read the variable: %s", first)
