@@ -166,7 +166,7 @@ var toolRun = &tool{
 		"debugger, so breakpoints, pause, registers, memory and step work; with debug false it only runs. Only one program runs at a " +
 		"time (call stop first). The emulator ends when this server ends. VICE and its ROMs come from PageZero's settings.",
 	schema: obj(withProps(map[string]any{
-		"target": strProp("Target name. Default: the first target.", 100),
+		"target": strProp("Target name. Default: the first target (the project has no default-target setting); the answer lists the other targets.", 100),
 		"debug":  boolProp("Run under the debugger. Default true."),
 		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
@@ -248,6 +248,18 @@ var toolRun = &tool{
 		}
 		st := ctl.Status()
 		out := map[string]any{"target": ws.Target(), "debug": debug}
+		if a.Target == "" && len(ws.Project().Targets) > 1 {
+			// The project has no default-target setting: say which target
+			// the missing name chose, and the others.
+			var others []string
+			for _, t := range ws.Project().Targets {
+				if t.Name != ws.Target() {
+					others = append(others, t.Name)
+				}
+			}
+			out["other_targets"] = others
+			out["target_note"] = "No target was given, so the first target was started. Pass target to run another."
+		}
 		if st.Result != nil {
 			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
 			if st.Result.OK {

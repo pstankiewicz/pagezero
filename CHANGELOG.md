@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- MCP calls that need BASIC (`listing`, `basic_cost`, `profile` with a span or `basic_lines`) default to the first BASIC target, not the first target. Errors name the targets or the BASIC targets (`pass target "main"`). `run` without `target` still starts the first target and now lists `other_targets`. Manual 3.5.
+
 ## [1.10.1] - 2026-12-25
 
 ### Fixed

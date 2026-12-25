@@ -241,7 +241,7 @@ func TestProfileSpanArguments(t *testing.T) {
 		{"profile", map[string]any{"target": "subs", "from": "10", "from_sub": "inner", "to": "10"}, "not both"},
 		{"profile", map[string]any{"target": "subs", "sub": "inner"}, "fits in BASIC line"},
 		{"profile", map[string]any{"target": "subs", "from_sub": "inner"}, "needs a start"},
-		{"profile", map[string]any{"target": "asm", "from": "10", "to": "20"}, "not interpreted BASIC"},
+		{"profile", map[string]any{"target": "asm", "from": "10", "to": "20"}, "BASIC targets: main, bas, subs; pass target \"main\""},
 	} {
 		_, isErr, text := r.tool(c.tool, c.args)
 		if !isErr || !strings.Contains(text, c.want) {

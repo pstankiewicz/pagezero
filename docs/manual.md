@@ -558,6 +558,14 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
+- Which target. `pagezero.toml` has no default-target setting, so a call with
+  no `target` takes the first target. `run` says so: with more than one target
+  its answer has `other_targets` and a `target_note`, and `target` is the one
+  that started. A call that needs BASIC (`listing`, `basic_cost`, and `profile`
+  with a span or `basic_lines` true) takes the first BASIC or structured BASIC
+  target instead. When the project has none, the error lists the targets with
+  their languages; when the `target` you gave is not BASIC, it lists the BASIC
+  targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
   false: a plain run; `warp` true takes the speed limit off through the
   monitor once the program is loaded, until a run with `warp` false or `stop`;
