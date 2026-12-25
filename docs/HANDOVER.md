@@ -21,12 +21,19 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.9.0 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.10.0 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` and `v1.9.0` 2026-12-24,
+  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` 2026-12-25,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.10.0 is released 2026-12-25**, built from `f28-int`. `baseVersion` in
+  `tools/release/util.go` is `1.10.0` and `CHANGELOG.md` has the
+  `[1.10.0] - 2026-12-25` section. Headline: BASIC line cost in the gutter,
+  the BASIC line profile (exact on the built-in emulator), MCP `basic_cost`,
+  `profile` and `answer_keys`, `warp` and `ti`, game tests for pure BASIC
+  programs, and structured BASIC constant folding, `var const` and shorter
+  code.
 - **1.9.0 is released 2026-12-24**, built from `f28-int`. `baseVersion` in
   `tools/release/util.go` is `1.9.0` and `CHANGELOG.md` has the
   `[1.9.0] - 2026-12-24` section. Headline: MCP tools `screen`, `type`,
