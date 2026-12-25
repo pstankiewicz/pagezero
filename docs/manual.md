@@ -568,7 +568,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   only for a RUN typed in direct mode), writes TI and lets it go on
   (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
   without the debugger, TI is written right after the start and the answer
-  says `late` or `after the start`. The value used is in `ti`); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
+  C64 program that loads at $0801 to start (the same gate); if it did not,
+  the answer is an error with `started: false` and `autostart: "not started"`
+  (call `stop` and `run` again); `stop`, `pause`, `resume`, `registers`, `read_memory`
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
@@ -623,7 +626,7 @@ never trusts a folder by itself, and the agent has no tool for it.
   colour RAM, the registers and the character set, from RAM or from the
   character ROM of your VICE; raster effects that change things mid-frame do
   not show), so it always matches the text.
-- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+- `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the
   same text `screen` returns (so `graphics` applies: a frame is `─│`, or
@@ -640,6 +643,8 @@ never trusts a folder by itself, and the agent has no tool for it.
   (100 to 10000) the screen must also have stayed the same (its text codes,
   read every 200 ms) for that long before it counts as found; the `text` may
   then be left out, to wait for the screen to settle (`stable` in the answer).
+  With `warp` true the emulator runs without its speed limit while waiting
+  and the speed is put back at the end (unless `run` turned warp on).
 - `type`: types keys into the running program through the KERNAL keyboard
   buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
   of either case are the plain letter keys (capitals on the default
@@ -658,7 +663,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   `timeout_seconds` (that many seconds in all); `waiting` says it was. It
   detects the wait as `answer_keys` does (the KERNAL's GETIN and input wait
   with the keyboard buffer empty), so a program that reads the keyboard
-  matrix is never seen waiting.
+  matrix is never seen waiting. Right after `run`, `type` first waits (within
+  `timeout_seconds`) until the program has started (the start gate of
+  `wait_for_screen`) and refuses if it has not: keys typed on the boot screen
+  would spoil the autostart's RUN.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,

@@ -165,7 +165,7 @@ func TestWaitForScreen(t *testing.T) {
 	if got["found"] != false || time.Since(start) > 4*time.Second {
 		t.Fatalf("missing text %v", got)
 	}
-	for _, bad := range []map[string]any{{"text": ""}, {"text": "a\nb"}, {"text": "x", "timeout_seconds": 61}} {
+	for _, bad := range []map[string]any{{"text": ""}, {"text": "a\nb"}, {"text": "x", "timeout_seconds": 601}} {
 		if _, isErr, _ := r.tool("wait_for_screen", bad); !isErr {
 			t.Errorf("accepted %v", bad)
 		}
@@ -215,6 +215,14 @@ func TestUntilReadyArmsTheHook(t *testing.T) {
 	if r.dbg.Count("AddBreakpoint") != 1 || !strings.Contains(strings.Join(r.dbg.Calls(), "\n"), "addr=$A84B") {
 		t.Fatalf("calls %v", r.dbg.Calls())
 	}
+}
+
+// closeGate puts the start gate back to "the program has not started": run
+// waits for the start and so opens it before a test can look.
+func closeGate(r *rig) {
+	r.srv.cmu.Lock()
+	r.srv.gateOpen = false
+	r.srv.cmu.Unlock()
 }
 
 func liveRigWith(t *testing.T, runArgs map[string]any) *rig {
@@ -337,6 +345,7 @@ func TestGraphicsGlyphs(t *testing.T) {
 // wait_for_screen does not match before the program of the run has started.
 func TestWaitForScreenGate(t *testing.T) {
 	r := liveRig(t)
+	closeGate(r)
 	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x03, 0x08 // nothing loaded yet: the boot screen
 	clear(r.dbg.Mem[0x0801:0x0809])               // the fake already holds the program: the boot has not
 	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1})
@@ -421,6 +430,7 @@ func TestUntilReadyTimeoutDisarms(t *testing.T) {
 // VARTAB says nothing, but its bytes are in RAM and RUN was taken.
 func TestWaitForScreenGateMachineCode(t *testing.T) {
 	r := liveRig(t)
+	closeGate(r)
 	r.srv.cmu.Lock()
 	head, end := append([]byte(nil), r.srv.gateHead...), r.srv.gateEnd
 	r.srv.cmu.Unlock()
@@ -571,5 +581,26 @@ func TestRunTI(t *testing.T) {
 	}
 	if _, use, _ := parseTI(nil); use {
 		t.Error("no ti means unchanged")
+	}
+}
+
+// run says when the autostart did not start the program, and type does not
+// type before the program has started.
+func TestAutostartNotStarted(t *testing.T) {
+	old := autostartWait
+	autostartWait = 600 * time.Millisecond
+	defer func() { autostartWait = old }()
+	r := newRig(t, opts{})
+	r.init()
+	// the fake puts the program in memory, but BASIC stays in direct mode
+	// with RUN waiting: nothing ran
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x3A, []byte{0xFF})
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0xC6, []byte{3})
+	_, isErr, text := r.tool("run", nil)
+	if !isErr || !strings.Contains(text, `"autostart":"not started"`) || !strings.Contains(text, `"started":false`) {
+		t.Fatalf("%q", text)
+	}
+	if _, isErr, text := r.tool("type", map[string]any{"text": "x", "timeout_seconds": 1}); !isErr || !strings.Contains(text, "not started") {
+		t.Fatalf("type before the start: %v %q", isErr, text)
 	}
 }

@@ -253,6 +253,16 @@ var toolRun = &tool{
 			tiHook()
 			tiHook = func() {}
 		}
+		// The autostart can fail (keys typed on the boot screen, a hung
+		// machine): say so instead of reporting a start.
+		if ok, err := s.waitStarted(ctx, autostartWait); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
+			out["started"] = false
+			out["autostart"] = "not started"
+			out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() +
+				" (BASIC never ran RUN, or the machine hung). Call stop and run again; do not type before the program has started."
+			b, _ := marshal(out)
+			return &toolResult{text: string(b), isError: true}
+		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
 				out["session"] = stateJSON(d)

@@ -601,15 +601,16 @@ func screenHas(lines []string, text string) bool {
 var toolWaitForScreen = &tool{
 	name: "wait_for_screen", title: "Wait for text on the screen", readOnly: true,
 	description: "Wait until the text screen of the running program shows a text (any letter case; a text may wrap from one row " +
-		"to the next), or the timeout passes (at most 60 s). Returns found, the seconds waited and the screen lines. The screen " +
+		"to the next), or the timeout passes (at most 600 s). Returns found, the seconds waited and the screen lines. The screen " +
 		"is read about five times a second; each read pauses the program for a moment. Right after run, matching begins only when " +
 		"the program has started (BASIC loaded and RUN typed by the autostart; a C64 program that loads at $0801), so the boot " +
 		"screen never matches; started false in the answer says it had not by the end. Graphics characters are as in screen. " +
-		"A stop or pause call ends the wait early. With stable_ms the screen must also have stayed unchanged that long (text may then " +
+		"A stop or pause call ends the wait early. With warp the emulator runs without its speed limit until the text shows (or the wait ends). With stable_ms the screen must also have stayed unchanged that long (text may then " +
 		"be left out: wait for the screen to settle).",
 	schema: obj(map[string]any{
 		"text":            strProp("The text to wait for, 1 to 200 characters. Optional with stable_ms.", 200),
-		"timeout_seconds": intProp("How long to wait, 1 to 60. Default 10.", 1, 60),
+		"timeout_seconds": intProp("How long to wait, 1 to 600. Default 10.", 1, 600),
+		"warp":            boolProp("Run without the speed limit while waiting (VICE warp), and put the speed back at the end unless run had warp on."),
 		"stable_ms":       intProp("Also require the screen (its text codes) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
 		"graphics":        graphicsProp,
 	}),
@@ -618,6 +619,7 @@ var toolWaitForScreen = &tool{
 			Text     string `json:"text"`
 			Timeout  int    `json:"timeout_seconds"`
 			Stable   int    `json:"stable_ms"`
+			Warp     bool   `json:"warp"`
 			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
@@ -633,8 +635,8 @@ var toolWaitForScreen = &tool{
 		if a.Text == "" && a.Stable == 0 || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
 			return errResult("text is 1 to 200 characters on one line (or leave it out with stable_ms).")
 		}
-		if a.Timeout < 0 || a.Timeout > 60 {
-			return errResult("timeout_seconds is 1 to 60.")
+		if a.Timeout < 0 || a.Timeout > 600 {
+			return errResult("timeout_seconds is 1 to 600.")
 		}
 		if a.Timeout == 0 {
 			a.Timeout = 10
@@ -644,6 +646,17 @@ var toolWaitForScreen = &tool{
 			return r
 		}
 		start := time.Now()
+		if a.Warp {
+			s.cmu.Lock()
+			already := s.warpOn
+			s.cmu.Unlock()
+			if !already {
+				if err := s.controller().SetWarp(true); err != nil {
+					return errResult("Cannot turn warp on: " + cli.OneLine(err.Error(), 200))
+				}
+				defer s.controller().SetWarp(false)
+			}
+		}
 		seen := s.intr.Load()
 		var lines []string
 		var readErr error
@@ -709,4 +722,35 @@ func hasBuildPrefix(rel string) bool {
 		return strings.EqualFold(rel[:len(b)], b)
 	}
 	return rel[:len(b)] == b
+}
+
+// autostartWait is how long run waits for the autostart to start the
+// program of a gated run before it reports that it did not.
+var autostartWait = 20 * time.Second
+
+// waitStarted waits up to d until the program of the run has started (the
+// start gate is open); a run without a gate has. It reports false when the
+// time passed first, and an error when the memory cannot be read.
+func (s *Server) waitStarted(ctx context.Context, d time.Duration) (bool, error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, nil
+	}
+	ctl := s.controller()
+	started := false
+	var rerr error
+	seen := s.intr.Load()
+	s.wait(ctx, d, func() bool {
+		if s.intr.Load() != seen || !ctl.Status().Running {
+			return true
+		}
+		rerr = ctl.WithHalted(func(h debugger.Halted) error {
+			started = s.startedNow(h)
+			return nil
+		})
+		return started || rerr != nil
+	})
+	return started, rerr
 }

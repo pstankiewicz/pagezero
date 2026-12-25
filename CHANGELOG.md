@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MCP `wait_for_screen` allows up to 600 s and has `warp` (speed limit off while waiting, restored after). `type` waits until the program has started and refuses otherwise; `run` waits up to 20 s for the start and reports `autostart: "not started"` as an error, so keys typed on the boot screen no longer spoil RUN unnoticed.
 - MCP `type` has `wait: "read"`: returns when the keys are taken and the program waits for a key again (C64, debugger; shares the detection of `answer_keys`). `wait_for_screen` has `stable_ms`: the screen must stay unchanged that long (text optional).
 - MCP `run` has `ti` (a number or `"random"`): sets the jiffy clock before the program starts (at BASIC's RUN under the debugger), so `rnd(-ti)` seeds differ. Default unchanged, runs repeat.
 - `pagezero -version` and MCP `project_info` (and the `serverInfo` title) show the commit and its date, `modified` for a changed tree, read from the Go build information when `-ldflags` set only the version.
