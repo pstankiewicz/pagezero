@@ -94,6 +94,7 @@ func (s *state) registerBasicCostCommands() {
 	s.bc.snaps = map[*openDoc]*bcSnap{}
 	s.bc.done = make(chan bcResult, 4)
 	s.bc.results = make(chan bcRun, 4)
+	s.bc.panel.sortCol = bcColWeight // hottest first
 	s.disp.On(ide.CmdViewBasicCost, func() { s.setBasicCost(!s.bc.on, true) })
 	s.disp.On(ide.CmdBasicProfileStart, s.basicProfileStart)
 	s.disp.On(ide.CmdBasicProfileStop, s.basicProfileStop)

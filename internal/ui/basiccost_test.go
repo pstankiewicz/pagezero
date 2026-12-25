@@ -30,11 +30,11 @@ func TestBasicCostColumns(t *testing.T) {
 	if !c.Basic || c.Addr != 0x801 || c.Bytes != 8 || c.List != 10 || c.Cont || c.Warn {
 		t.Fatalf("line 10: %+v", c)
 	}
-	if c := h.s.ed.Info(1); c.Addr != 0x809 || c.Bytes != 8 || c.List != 10 {
+	if c := h.s.ed.Info(1); c.Addr != 0x809 || c.Bytes != 9 || c.List != 10 { // GOTO, " 10"
 		t.Fatalf("line 20: %+v", c)
 	}
 	tip := h.s.ed.InfoTip(0)
-	for _, w := range []string{"BASIC line 10 at $0801", "8 bytes", "LIST shows 10 characters", "1 token", "Program: 2 lines, 18 bytes, $0801-$0812."} {
+	for _, w := range []string{"BASIC line 10 at $0801", "8 bytes", "LIST shows 10 characters", "1 token", "Program: 2 lines, 19 bytes, $0801-$0813."} {
 		if !strings.Contains(tip, w) {
 			t.Errorf("tip %q lacks %q", tip, w)
 		}
@@ -172,10 +172,8 @@ func TestBasicProfilePanel(t *testing.T) {
 		t.Errorf("tip %q", tip)
 	}
 
-	// S sorts by line; Enter opens the source line of the selection.
+	// S steps from cycles through share and starts to the line; Enter opens the source line of the selection.
 	h.s.bc.panel.focusReq = true
-	h.frame()
-	h.press("S", 0)
 	h.frame()
 	h.press("S", 0)
 	h.frame()
