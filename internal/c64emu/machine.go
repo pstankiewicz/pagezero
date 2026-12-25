@@ -197,6 +197,8 @@ type Machine struct {
 	// included, after it is made; returning true stops the run when the
 	// instruction is complete.
 	OnAccess func(addr uint16, v byte, write bool) bool
+
+	lprof *LineProfile // the BASIC line profile that runs (lineprof.go), or nil
 }
 
 // ErrNoROMs is returned by New without valid ROM images.
@@ -502,8 +504,10 @@ func (m *Machine) run(end uint64) StopReason {
 			return StopJam
 		}
 		m.pollLines()
+		stepPC, before := -1, c.Cycles
 		if !c.InterruptDue() {
 			pc := c.PC
+			stepPC = int(pc)
 			if m.OnExec != nil {
 				m.entered, m.enteredFrom = m.intrNext, m.intrFrom
 				m.intrNext = IntNone
@@ -524,6 +528,9 @@ func (m *Machine) run(end uint64) StopReason {
 			// stops at the return address.
 			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
 				c.Cycles += trapCycles
+				if p := m.lprof; p != nil {
+					m.lineTick(p, int(pc), c.Cycles-before)
+				}
 				if m.stopReq { // a watchpoint on memory the LOAD wrote
 					m.stopReq = false
 					m.advanceTo(c.Cycles)
@@ -538,6 +545,9 @@ func (m *Machine) run(end uint64) StopReason {
 			}
 		}
 		c.Step()
+		if p := m.lprof; p != nil {
+			m.lineTick(p, stepPC, c.Cycles-before)
+		}
 		if m.stopReq {
 			m.stopReq = false
 			m.advanceTo(c.Cycles)

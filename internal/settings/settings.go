@@ -383,6 +383,10 @@ type Editor struct {
 	// AsmInfo shows the address, cycles and byte count of each line in the
 	// gutter of assembler files (on by default).
 	AsmInfo bool `toml:"asm_info"`
+	// BasicCost shows the cost of each line of BASIC in the gutter of BASIC
+	// and structured BASIC files: the address of its BASIC line, its LIST
+	// length and its bytes (on by default).
+	BasicCost bool `toml:"basic_cost"`
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
@@ -573,7 +577,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, StickyScroll: true, Breadcrumbs: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, History: History{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, BasicCost: true, GitMarkers: true, StickyScroll: true, Breadcrumbs: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, History: History{Enabled: true}, Debug: Debug{ErrorHelp: true, RaiseOnStop: true, InlineValues: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.

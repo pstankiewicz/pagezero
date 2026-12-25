@@ -192,9 +192,7 @@ func (c *compiler) procStart(toks []tok) {
 		c.fail(head, "sb_proc_nested", strings.ToUpper(head.text))
 	}
 	b := &block{kind: bProc, head: head, end: c.newLabel()}
-	if !c.fallsOut() {
-		c.emit([]tok{mk(kKw, "goto", head), c.ref(b.end, head)}, head, true)
-	}
+	c.jumpOver(b.end, head)
 	if d, ok := c.subs[toks[1].text]; ok {
 		c.place(toks[1].text)
 		if d.name == toks[1] {

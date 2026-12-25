@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -190,6 +191,9 @@ func buildWindowsExe(c *config, arch string) error {
 	args := []string{
 		"run", "--rm",
 		"-e", "VERSION=" + c.version,
+		"-e", "COMMIT=" + c.vcs.commit,
+		"-e", "COMMIT_DATE=" + c.vcs.date,
+		"-e", "DIRTY=" + strconv.FormatBool(c.vcs.dirty),
 		// Modules come from the host's module cache; no network inside.
 		"-e", "GOPROXY=off",
 		"-v", c.root + ":/src:ro",

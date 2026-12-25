@@ -29,6 +29,11 @@ fi
 
 out=/stage/windows-$arch
 mkdir -p "$out"
-go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$VERSION" -o "$out/pagezero.exe" ./cmd/pagezero
+vcs_flags=
+if [ -n "${COMMIT:-}" ]; then
+  # Same build line on every OS; /src is read-only, so git is not asked here.
+  vcs_flags="-X pagezero/internal/buildinfo.commit=$COMMIT -X pagezero/internal/buildinfo.date=$COMMIT_DATE -X pagezero/internal/buildinfo.dirty=${DIRTY:-false}"
+fi
+go build -trimpath -buildvcs=false -ldflags "-s -w -H windowsgui -X main.version=$VERSION $vcs_flags" -o "$out/pagezero.exe" ./cmd/pagezero
 file "$out/pagezero.exe" 2>/dev/null || true
 echo "done (windows $arch)"

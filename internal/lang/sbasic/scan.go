@@ -289,6 +289,10 @@ func promote(toks []tok) {
 	if s+1 < len(toks) {
 		n1 = &toks[s+1]
 	}
+	if t.kind == kName && t.text == "var" && n1 != nil && isWord(*n1, "const") {
+		t.kind = kWord // var const NAME = value
+		return
+	}
 	switch {
 	case t.kind == kName && softWords[t.text]:
 		switch t.text {

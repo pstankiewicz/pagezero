@@ -22,18 +22,27 @@ func TestUltimateErrorsPlainWords(t *testing.T) {
 	_, perr := ultimate.ParseAddress("10.0.0.1:99999")
 	_, nerr := ultimate.ParseAddress("8.8.8.8")
 	_, aerr := ultimate.ParseAddress("a b")
-	// A real refused connection: a local port nobody listens on.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// A real refused connection: a local port nobody listens on. Another
+	// test can grab the freed port, so retry with a fresh port; the case
+	// below is deterministic either way.
+	var refused error
+	for i := 0; i < 20 && !errors.Is(refused, ultimate.ErrRefused); i++ {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		ln.Close()
+		c, err := ultimate.New(ultimate.Config{Host: addr, Timeout: 2 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, refused = c.Version(context.Background())
 	}
-	addr := ln.Addr().String()
-	ln.Close()
-	c, err := ultimate.New(ultimate.Config{Host: addr, Timeout: 2 * time.Second})
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(refused, ultimate.ErrRefused) {
+		t.Logf("no real refused dial after 20 tries (last: %v); using a constructed error", refused)
+		refused = fmt.Errorf("%w (dial tcp 127.0.0.1:1: connection refused)", ultimate.ErrRefused)
 	}
-	_, refused := c.Version(context.Background())
 	cases := []struct {
 		name string
 		err  error

@@ -220,6 +220,7 @@ func build(s spec) *Theme {
 		Background:     bg,
 		Gutter:         rgb(s.gutter),
 		GutterText:     ensure(rgb(s.gutterText), AAUI, s.dark, rgb(s.gutter), cur),
+		InfoWarn:       ensure(kind(s.orange), AAUI, s.dark, rgb(s.gutter), cur),
 		CurrentLine:    cur,
 		Selection:      edSel,
 		Caret:          ensure(rgb(s.caret), AAUI, s.dark, bg, cur),

@@ -126,7 +126,7 @@ func buildMacOS(c *config) error {
 			"CC=clang -arch " + arch.clang, "CXX=clang++ -arch " + arch.clang,
 			"CGO_CFLAGS=" + minFlag, "CGO_CXXFLAGS=" + minFlag, "CGO_LDFLAGS=" + minFlag,
 		}
-		if err := run(c.root, env, "go", "build", "-trimpath", "-ldflags="+c.ldflags(), "-o", out, "./cmd/pagezero"); err != nil {
+		if err := run(c.root, env, "go", "build", "-trimpath", "-buildvcs=false", "-ldflags="+c.ldflags(), "-o", out, "./cmd/pagezero"); err != nil {
 			return fmt.Errorf("build %s: %w", arch.goarch, err)
 		}
 		slices[arch.goarch] = out
@@ -242,7 +242,7 @@ func verifyMacApp(c *config, app string) error {
 		return err
 	}
 	fmt.Println("bundle binary:", got)
-	if !strings.HasSuffix(got, c.version) {
+	if !versionLineOK(got, c.version) {
 		return fmt.Errorf("bundle binary reports %q, want version %s", got, c.version)
 	}
 	// Running the amd64 slice needs Rosetta, and on Apple Silicon macOS shows

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,12 +16,14 @@ import (
 	"time"
 
 	"pagezero/internal/animcap"
+	"pagezero/internal/build"
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/cli"
 	"pagezero/internal/debugger"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
+	"pagezero/internal/vice/binmon"
 )
 
 // The text screen tools: screen reads the text screen of the running
@@ -116,10 +119,47 @@ func vic20Layout(r9002, r9003, r9005 byte) textScreen {
 	return ts
 }
 
+// graphicsUpper is the Unicode look-alike of each graphics screen code
+// ($40-$7F, bit 7 clear) in the upper case/graphics character set, chosen by
+// comparing the glyphs of the C64 character ROM with the Unicode box drawing,
+// block element and shape characters (the lines that sit off the centre, the
+// shifted lines of $44-$46 and so on, map to the centred line; the 3/8 blocks
+// to the nearest block). $5C, $66 and $68 (dither patterns) have no look-alike
+// and stay "▒" ("▒" is also the shade mode of the graphics option).
+var graphicsUpper = [64]rune{
+	'─', '♠', '│', '─', '─', '─', '─', '│', '│', '╮', '╰', '╯', '┗', '╲', '╱', '┏', // $40
+	'┓', '●', '─', '♥', '│', '╭', '╳', '○', '♣', '│', '♦', '┼', '▒', '│', 'π', '◥', // $50
+	' ', '▌', '▄', '▔', '▁', '▎', '▒', '▕', '▒', '◤', '▕', '├', '▗', '└', '┐', '▂', // $60
+	'┌', '┴', '┬', '┤', '▎', '▍', '▐', '▔', '▀', '▃', '┛', '▖', '▝', '┘', '▘', '▚', // $70
+}
+
+// graphicsLower holds the codes whose glyph differs in the lower case
+// character set (the others are the same as in the upper case set): $5E, $5F
+// and $69 are dither patterns there, $7A is a check mark.
+var graphicsLower = map[byte]rune{0x5E: '▒', 0x5F: '▒', 0x69: '▒', 0x7A: '✓'}
+
+// Values of the graphics argument of the screen tools.
+const (
+	graphicsUnicode = "unicode"
+	graphicsShade   = "shade"
+)
+
+// parseGraphics checks the graphics argument; empty is "unicode". msg is the
+// refusal.
+func parseGraphics(v string) (unicode bool, msg string) {
+	switch v {
+	case "", graphicsUnicode:
+		return true, ""
+	case graphicsShade:
+		return false, ""
+	}
+	return false, `graphics is "unicode" or "shade".`
+}
+
 // screenGlyph is the text of one screen code (without the reverse bit) in
 // the upper case or the lower case character set. A graphics character is
-// "▒".
-func screenGlyph(c byte, lower bool) rune {
+// its Unicode look-alike when unicode is set (see graphicsUpper), else "▒".
+func screenGlyph(c byte, lower, unicode bool) rune {
 	c &= 0x7F
 	switch {
 	case c == 0:
@@ -145,8 +185,118 @@ func screenGlyph(c byte, lower bool) rune {
 		return rune('A' + c - 65)
 	case c == 96:
 		return ' ' // shifted space
+	case c >= 64 && unicode:
+		if lower {
+			if r, ok := graphicsLower[c]; ok {
+				return r
+			}
+		}
+		return graphicsUpper[c-64]
 	}
 	return '▒'
+}
+
+// BASIC zero page addresses of the C64 the start gate looks at.
+const (
+	zpVarTab  = 0x2D // start of the variables: after the program text
+	zpCurLin  = 0x39 // current BASIC line; the high byte is $FF in direct mode
+	zpKeyLen  = 0xC6 // keys waiting in the keyboard buffer
+	emptyProg = 0x0803
+)
+
+// setStartGate says, for the run that just started, whether wait_for_screen
+// has to wait for the program to start. VICE's autostart boots the machine
+// (the screen holds uninitialised RAM, then the BASIC banner), loads the
+// program and types RUN; the gate holds matching back until that is done.
+// It applies to C64 programs that load at $0801 (a BASIC program or a
+// SYS stub); another program has no such start to wait for.
+func (s *Server) setStartGate(ws *cli.Workspace, res *build.Result) {
+	gate := false
+	var head []byte
+	end := 0
+	if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" && res != nil && res.OK {
+		if f, err := os.Open(res.Output); err == nil {
+			var b [2]byte
+			if _, err := io.ReadFull(f, b[:]); err == nil && b[0] == 0x01 && b[1] == 0x08 {
+				gate = true
+				buf := make([]byte, 8)
+				n, _ := io.ReadFull(f, buf)
+				head = buf[:n]
+				if fi, err := f.Stat(); err == nil && fi.Size() > 2 {
+					end = 0x0801 + int(fi.Size()) - 2
+				}
+			}
+			f.Close()
+		}
+	}
+	s.cmu.Lock()
+	s.gate, s.gateOpen, s.gateHead, s.gateEnd = gate, false, head, end
+	s.gateLoaded, s.gateVar, s.gateKey = false, 0, 0
+	s.cmu.Unlock()
+}
+
+// startedNow reports whether the program of a gated run has started: it is
+// loaded (the end of the program is beyond an empty one) and RUN has left the
+// keyboard buffer, or BASIC is running a line (garbage RAM before the boot has no program end). A machine code program that uses $2D/$2E itself is
+// recognised by its bytes at $0801 instead. Once true it stays true for
+// the run.
+func (s *Server) startedNow(h debugger.Halted) bool {
+	s.cmu.Lock()
+	gate, open, head, progEnd := s.gate, s.gateOpen, s.gateHead, s.gateEnd
+	loaded, loadedVar := s.gateLoaded, s.gateVar
+	s.cmu.Unlock()
+	if !gate || open {
+		return true
+	}
+	zp, err := h.Read(debugger.BankRAM, zpVarTab, zpCurLin+2-zpVarTab)
+	if err != nil {
+		return false
+	}
+	key, err := h.Read(debugger.BankRAM, zpKeyLen, 1)
+	if err != nil {
+		return false
+	}
+	end := int(zp[0]) | int(zp[1])<<8
+	running := zp[zpCurLin-zpVarTab+1] != 0xFF
+	ok := end > emptyProg && (running || key[0] == 0)
+	s.cmu.Lock()
+	s.gateKey = key[0]
+	s.cmu.Unlock()
+	if !ok && len(head) > 0 {
+		// A machine code program may use $2D/$2E as its own zero page, so
+		// VARTAB says nothing. The program is in RAM (its first bytes are at
+		// $0801) and RUN has been taken: BASIC runs a line, or the CPU is
+		// in the program's own range. Uninitialised RAM before the boot
+		// matches neither.
+		//
+		// The moment right after RUN is short, so the program is also
+		// latched once seen in RAM: when RUN has left the buffer and its
+		// first bytes or VARTAB are not what they were (the program cleared
+		// the zero page or overwrote its own stub), it has started.
+		mem, err := h.Read(debugger.BankRAM, emptyProg-2, len(head))
+		if err == nil && bytes.Equal(mem, head) {
+			if !loaded {
+				s.cmu.Lock()
+				s.gateLoaded, s.gateVar = true, end
+				s.cmu.Unlock()
+			}
+			if key[0] == 0 {
+				pc, perr := h.PC()
+				ok = running || perr == nil && int(pc) >= emptyProg-2 && int(pc) < progEnd
+				if !ok && loaded && end != loadedVar {
+					ok = true
+				}
+			}
+		} else if err == nil && loaded && key[0] == 0 {
+			ok = true // the stub is gone: the program is running over it
+		}
+	}
+	if ok {
+		s.cmu.Lock()
+		s.gateOpen = true
+		s.cmu.Unlock()
+	}
+	return ok
 }
 
 // shot is a decoded text screen.
@@ -154,6 +304,20 @@ type shot struct {
 	layout  textScreen
 	codes   []byte
 	colours []byte // nil unless asked for
+	shade   bool   // graphics characters are "▒" (graphics: "shade")
+	started bool   // the program of the run has started (see startedNow)
+	cursor  int    // index of the cursor cell in codes, -1 when unknown
+}
+
+// steady is the screen codes without the blinking cursor: the KERNAL flips
+// the reverse bit of the cursor cell about three times a second, so that
+// bit does not count as a change. Other reverse cells do.
+func (sh shot) steady() []byte {
+	out := append([]byte(nil), sh.codes...)
+	if sh.cursor >= 0 && sh.cursor < len(out) {
+		out[sh.cursor] &^= 0x80
+	}
+	return out
 }
 
 // lines is the screen as text, one string a row, trailing blanks kept.
@@ -163,7 +327,7 @@ func (sh shot) lines() []string {
 	for r := 0; r < sh.layout.rows; r++ {
 		sb.Reset()
 		for _, c := range sh.codes[r*sh.layout.cols : (r+1)*sh.layout.cols] {
-			sb.WriteRune(screenGlyph(c, sh.layout.lower))
+			sb.WriteRune(screenGlyph(c, sh.layout.lower, !sh.shade))
 		}
 		out = append(out, sb.String())
 	}
@@ -198,7 +362,7 @@ func (sh shot) reverse() []string {
 }
 
 // readScreen reads the text screen of the running emulator (one halt).
-func (s *Server) readScreen(machineID string, colours bool) (shot, error) {
+func (s *Server) readScreen(machineID string, colours, unicode bool) (shot, error) {
 	var sh shot
 	err := s.controller().WithHalted(func(h debugger.Halted) error {
 		ts, err := screenLayout(machineID, h)
@@ -213,7 +377,15 @@ func (s *Server) readScreen(machineID string, colours bool) (shot, error) {
 		if err != nil {
 			return err
 		}
-		sh = shot{layout: ts, codes: codes}
+		sh = shot{layout: ts, codes: codes, shade: !unicode, started: s.startedNow(h), cursor: -1}
+		if machineID == "c64" || machineID == "vic20" {
+			// the KERNAL's cursor column ($D3) and row ($D6)
+			if cz, err := h.Read(debugger.BankRAM, 0xD3, 4); err == nil {
+				if col, row := int(cz[0]), int(cz[3]); col < ts.cols && row < ts.rows {
+					sh.cursor = row*ts.cols + col
+				}
+			}
+		}
 		if colours {
 			col, err := h.Read(debugger.BankIO, ts.colour, n)
 			if err != nil {
@@ -256,26 +428,39 @@ func screenError(err error) *toolResult {
 	return errResult("Cannot read the screen: " + cli.OneLine(err.Error(), 200))
 }
 
+var graphicsProp = map[string]any{
+	"type": "string", "enum": []string{graphicsUnicode, graphicsShade},
+	"description": "How PETSCII graphics characters appear in the text: \"unicode\" (default) gives look-alikes such as ─ │ ┼ ♠ ▌ █, " +
+		"\"shade\" gives ▒ for every one.",
+}
+
 var toolScreen = &tool{
 	name: "screen", title: "Read the text screen", readOnly: false,
 	description: "Read the text screen of the running program (C64: 40x25 from the screen the VIC shows now, after the VIC bank " +
 		"in $DD00 and the screen base in $D018; VIC-20: its size and place from the VIC). Letters follow the character set " +
-		"(upper case set: capitals; lower case set: both cases); a graphics character is ▒. reverse marks reverse cells with #. " +
+		"(upper case set: capitals; lower case set: both cases); a PETSCII graphics character is its Unicode look-alike (box " +
+		"drawing, suits, blocks, ╱╲╳ ● ○ π; the dither patterns stay ▒), or ▒ for every one with graphics \"shade\". reverse marks reverse cells with #. " +
 		"Works while the program runs (it pauses for the read) or is stopped. colours adds the colour RAM (0-15 a cell); " +
 		"png writes a picture of the whole display to a .png file in the project's build folder (C64 only).",
 	schema: obj(map[string]any{
-		"colours": boolProp("Also return the colour RAM, one row of hex digits a screen row."),
-		"codes":   boolProp("Also return the screen codes, one row of hex bytes a screen row."),
-		"png":     strProp("Write a screenshot to this file: a .png path inside the build folder (build/...).", maxPathArg),
+		"colours":  boolProp("Also return the colour RAM, one row of hex digits a screen row."),
+		"codes":    boolProp("Also return the screen codes, one row of hex bytes a screen row."),
+		"graphics": graphicsProp,
+		"png":      strProp("Write a screenshot to this file: a .png path inside the build folder (build/...).", maxPathArg),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Colours bool   `json:"colours"`
-			Codes   bool   `json:"codes"`
-			PNG     string `json:"png"`
+			Colours  bool   `json:"colours"`
+			Codes    bool   `json:"codes"`
+			PNG      string `json:"png"`
+			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
+		}
+		unicode, msg := parseGraphics(a.Graphics)
+		if msg != "" {
+			return errResult(msg)
 		}
 		mach, ws, r := s.liveMachine()
 		if r != nil {
@@ -292,7 +477,7 @@ var toolScreen = &tool{
 				return errResult(msg)
 			}
 		}
-		sh, err := s.readScreen(mach, a.Colours)
+		sh, err := s.readScreen(mach, a.Colours, unicode)
 		if err != nil {
 			return screenError(err)
 		}
@@ -367,14 +552,67 @@ func buildFilePath(root, p, ext string) (rel, abs, msg string) {
 	return rel, abs, ""
 }
 
-// writeScreenshot grabs the display and writes it as a PNG (the visible
-// area, VIC colours).
-func (s *Server) writeScreenshot(abs string) error {
-	d, err := s.controller().ScreenPicture()
+// memoryPicture draws the display from the memory the VIC sees now (screen
+// RAM, colour RAM, the character set from RAM or from the character ROM that
+// the user's VICE reads out, the registers, the sprites), as the IDE's
+// screen view does. It is the picture of a stopped program: the last frame
+// VICE rendered can be older than the memory. Raster splits do not show.
+func (s *Server) memoryPicture() (pix []byte, w, h int, err error) {
+	var sn screen.Snapshot
+	err = s.controller().WithHalted(func(hl debugger.Halted) error {
+		vic, err := hl.Read(debugger.BankIO, 0xD000, 0x2F)
+		if err != nil {
+			return err
+		}
+		cia, err := hl.Read(debugger.BankIO, 0xDD00, 1)
+		if err != nil {
+			return err
+		}
+		col, err := hl.Read(debugger.BankIO, 0xD800, 1000)
+		if err != nil {
+			return err
+		}
+		// Only the 16 KiB the VIC sees are read, from RAM (never ROM or I/O).
+		bank := 3 - int(cia[0]&3)
+		mem, err := hl.Read(debugger.BankRAM, uint16(bank*0x4000), 0x4000)
+		if err != nil {
+			return err
+		}
+		ram := make([]byte, 0x10000)
+		copy(ram[bank*0x4000:], mem)
+		rom, err := hl.Read(debugger.BankROM, 0xD000, 0x1000)
+		if err != nil || len(rom) != 0x1000 {
+			rom = nil // the picture shows RAM character sets only
+		}
+		sn = screen.Snapshot{RAM: ram, VIC: vic, ColorRAM: col, CIA2PortA: cia[0], CharROM: rom}
+		return nil
+	})
 	if err != nil {
-		return err
+		return nil, 0, 0, err
 	}
-	pix, w, h, err := animcap.Picture(d, true, nil)
+	var r screen.Renderer
+	idx, _ := r.Indexed(&sn)
+	return append([]byte(nil), idx...), screen.Width, screen.Height, nil
+}
+
+// writeScreenshot writes the display as a PNG with the VIC colours. A running
+// program is the last frame VICE drew (the visible area); a stopped one is
+// drawn from memory, so the picture matches the text the screen tool reads.
+func (s *Server) writeScreenshot(abs string) error {
+	var pix []byte
+	var w, h int
+	var err error
+	if d := s.controller().Debug(); d != nil && d.Status().Stopped() {
+		pix, w, h, err = s.memoryPicture()
+	}
+	if pix == nil {
+		var d binmon.Display
+		d, err = s.controller().ScreenPicture()
+		if err != nil {
+			return err
+		}
+		pix, w, h, err = animcap.Picture(d, true, nil)
+	}
 	if err != nil {
 		return err
 	}
@@ -406,25 +644,43 @@ func screenHas(lines []string, text string) bool {
 var toolWaitForScreen = &tool{
 	name: "wait_for_screen", title: "Wait for text on the screen", readOnly: true,
 	description: "Wait until the text screen of the running program shows a text (any letter case; a text may wrap from one row " +
-		"to the next), or the timeout passes (at most 60 s). Returns found, the seconds waited and the screen lines. The screen " +
-		"is read about five times a second; each read pauses the program for a moment. A stop or pause call ends the wait early.",
+		"to the next), or the timeout passes (at most 600 s). Returns found, the seconds waited and the screen lines. The screen " +
+		"is read about five times a second; each read pauses the program for a moment. Right after run, matching begins only when " +
+		"the program has started (BASIC loaded and RUN typed by the autostart; a C64 program that loads at $0801), so the boot " +
+		"screen never matches; started false in the answer says it had not by the end. Graphics characters are as in screen. " +
+		"A stop or pause call ends the wait early. With warp the emulator runs without its speed limit until the text shows (or the wait ends). With stable_ms the screen must also have stayed unchanged that long (text may then " +
+		"be left out: wait for the screen to settle). The blinking cursor does not count as a change (its cell is compared without the reverse bit), " +
+		"so stable_ms matches at INPUT and READY.",
 	schema: obj(map[string]any{
-		"text":            strProp("The text to wait for, 1 to 200 characters.", 200),
-		"timeout_seconds": intProp("How long to wait, 1 to 60. Default 10.", 1, 60),
-	}, "text"),
+		"text":            strProp("The text to wait for, 1 to 200 characters. Optional with stable_ms.", 200),
+		"timeout_seconds": intProp("How long to wait, 1 to 600. Default 10.", 1, 600),
+		"warp":            boolProp("Run without the speed limit while waiting (VICE warp), and put the speed back at the end unless run had warp on."),
+		"stable_ms":       intProp("Also require the screen (its text codes, not the blinking cursor) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
+		"graphics":        graphicsProp,
+	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Text    string `json:"text"`
-			Timeout int    `json:"timeout_seconds"`
+			Text     string `json:"text"`
+			Timeout  int    `json:"timeout_seconds"`
+			Stable   int    `json:"stable_ms"`
+			Warp     bool   `json:"warp"`
+			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
-		if a.Text == "" || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
-			return errResult("text is 1 to 200 characters on one line.")
+		unicode, msg := parseGraphics(a.Graphics)
+		if msg != "" {
+			return errResult(msg)
 		}
-		if a.Timeout < 0 || a.Timeout > 60 {
-			return errResult("timeout_seconds is 1 to 60.")
+		if a.Stable < 0 || a.Stable > 10000 || a.Stable != 0 && a.Stable < 100 {
+			return errResult("stable_ms is 100 to 10000.")
+		}
+		if a.Text == "" && a.Stable == 0 || len(a.Text) > 200 || strings.ContainsAny(a.Text, "\r\n") {
+			return errResult("text is 1 to 200 characters on one line (or leave it out with stable_ms).")
+		}
+		if a.Timeout < 0 || a.Timeout > 600 {
+			return errResult("timeout_seconds is 1 to 600.")
 		}
 		if a.Timeout == 0 {
 			a.Timeout = 10
@@ -434,11 +690,25 @@ var toolWaitForScreen = &tool{
 			return r
 		}
 		start := time.Now()
+		if a.Warp {
+			s.cmu.Lock()
+			already := s.warpOn
+			s.cmu.Unlock()
+			if !already {
+				if err := s.controller().SetWarp(true); err != nil {
+					return errResult("Cannot turn warp on: " + cli.OneLine(err.Error(), 200))
+				}
+				defer s.controller().SetWarp(false)
+			}
+		}
 		seen := s.intr.Load()
 		var lines []string
 		var readErr error
-		found := false
+		found, started := false, true
 		next := time.Time{}
+		var lastCodes []byte
+		var changed time.Time
+		stable := false
 		s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
 			if s.intr.Load() != seen || !s.controller().Status().Running {
 				return true
@@ -447,13 +717,18 @@ var toolWaitForScreen = &tool{
 				return false
 			}
 			next = time.Now().Add(200 * time.Millisecond)
-			sh, err := s.readScreen(mach, false)
+			sh, err := s.readScreen(mach, false, unicode)
 			if err != nil {
 				readErr = err
 				return true
 			}
 			lines = sh.lines()
-			found = screenHas(lines, a.Text)
+			started = sh.started
+			if st := sh.steady(); !bytes.Equal(st, lastCodes) {
+				lastCodes, changed = st, time.Now()
+			}
+			stable = a.Stable == 0 || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
+			found = started && (a.Text == "" || screenHas(lines, a.Text)) && stable
 			return found
 		})
 		if readErr != nil {
@@ -463,6 +738,13 @@ var toolWaitForScreen = &tool{
 			return errResult("Cancelled.")
 		}
 		out := map[string]any{"found": found, "seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(), "lines": lines}
+		if a.Stable > 0 {
+			out["stable"] = found && stable
+		}
+		if !started {
+			out["started"] = false
+			out["message"] = "The program had not started when the wait ended (BASIC not loaded or RUN not yet run), so the screen was not matched."
+		}
 		if !found && s.intr.Load() != seen {
 			out["interrupted"] = true
 		}
@@ -484,4 +766,104 @@ func hasBuildPrefix(rel string) bool {
 		return strings.EqualFold(rel[:len(b)], b)
 	}
 	return rel[:len(b)] == b
+}
+
+// autostartWait is how long run waits for the autostart to start the
+// program of a gated run, counted from the moment the machine showed the
+// BASIC banner or READY. (the KERNAL reached the prompt), so a slow boot is
+// not taken for a failed start; bootWait bounds the whole wait, banner or not.
+var (
+	autostartWait = 20 * time.Second
+	bootWait      = 120 * time.Second
+)
+
+// waitAutostart waits until the program of a gated run has started. It gives
+// up autostartWait after the prompt first showed, or after bootWait when it
+// never did. A debugger that is stopped (a breakpoint during the boot, an
+// error) ends the wait at once: the run stands at the stop, and the time
+// counts only while the CPU runs. It reports whether the program started (or
+// the session stopped), and certain, when it did not, whether the failure is
+// sure: the program never reached RAM or RUN still waits in the keyboard
+// buffer. Otherwise the check may only have missed the start.
+func (s *Server) waitAutostart(ctx context.Context, mach string) (started, certain bool, err error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, false, nil
+	}
+	ctl := s.controller()
+	var prompt time.Time
+	var rerr error
+	var ran time.Duration // time the CPU ran
+	last := time.Now()
+	seen := s.intr.Load()
+	s.wait(ctx, bootWait+time.Minute, func() bool {
+		now := time.Now()
+		if s.intr.Load() != seen || !ctl.Status().Running {
+			return true
+		}
+		if d := ctl.Debug(); d != nil && d.Status().Stopped() {
+			started = true
+			return true
+		}
+		ran += now.Sub(last)
+		last = now
+		sh, err := s.readScreen(mach, false, true)
+		if err != nil {
+			rerr = err
+			return true
+		}
+		if sh.started {
+			started = true
+			return true
+		}
+		if prompt.IsZero() && screenHasAny(sh.lines(), "basic v2", "ready.") {
+			prompt = time.Now()
+		}
+		return !prompt.IsZero() && time.Since(prompt) > autostartWait || ran > bootWait
+	})
+	if !started && rerr == nil {
+		s.cmu.Lock()
+		certain = !s.gateLoaded || s.gateKey != 0
+		s.cmu.Unlock()
+	}
+	return started, certain, rerr
+}
+
+// screenHasAny reports whether the screen shows any of the texts.
+func screenHasAny(lines []string, texts ...string) bool {
+	for _, t := range texts {
+		if screenHas(lines, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// waitStarted waits up to d until the program of the run has started (the
+// start gate is open); a run without a gate has. It reports false when the
+// time passed first, and an error when the memory cannot be read.
+func (s *Server) waitStarted(ctx context.Context, d time.Duration) (bool, error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, nil
+	}
+	ctl := s.controller()
+	started := false
+	var rerr error
+	seen := s.intr.Load()
+	s.wait(ctx, d, func() bool {
+		if s.intr.Load() != seen || !ctl.Status().Running {
+			return true
+		}
+		rerr = ctl.WithHalted(func(h debugger.Halted) error {
+			started = s.startedNow(h)
+			return nil
+		})
+		return started || rerr != nil
+	})
+	return started, rerr
 }

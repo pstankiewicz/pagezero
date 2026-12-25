@@ -17,6 +17,7 @@ type item struct {
 	labels   []string
 	endsLine bool // nothing may follow it on its numbered line
 	alone    bool // #pack off: nothing comes before or after it on its line
+	inSub    bool // inside a SUB, PROC or FUNCTION body
 }
 
 type blockKind uint8
@@ -42,6 +43,10 @@ type block struct {
 	def       *subDef
 	sawCase   bool  // SELECT: a CASE came
 	value     []tok // SELECT: what the cases compare with
+	// IF whose conditions fold to constants so far: no test is emitted.
+	cfold bool
+	live  bool // cfold: the branch being compiled is the one that runs
+	taken bool // cfold: a branch that runs has come, the rest is dropped
 }
 
 // defKind tells SUB (global parameters) from PROC and FUNCTION (their own
@@ -78,21 +83,28 @@ type compiler struct {
 	noPack  bool // #pack off is in force while loading
 	alone   bool // the unit being compiled is under #pack off
 
-	lines    [][]tok // parallel to units; nil for asm
-	items    []item
-	pending  []string
-	counter  int
-	used     map[string]bool // generated and restore labels something jumps to
-	blocks   []*block
-	open     [16]int // open blocks per kind, kept by pushBlock and popBlock
-	labelTok map[string]tok
-	consts   map[string]string
-	subs     map[string]*subDef
-	refs     []Ref
-	names    map[string]string
-	asmNext  int
-	usesAddr bool
-	tempN    int
+	lines     [][]tok // parallel to units; nil for asm
+	items     []item
+	pending   []string
+	counter   int
+	used      map[string]bool // generated and restore labels something jumps to
+	blocks    []*block
+	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
+	labelTok  map[string]tok
+	following []tok             // the logical line after the one being compiled
+	varConsts []varConst        // var const declarations, in order
+	restoreTo map[string]bool   // labels some RESTORE points to
+	alias     map[string]string // generated and user labels that stand for another label
+	dead      *block            // the constant IF whose dropped branch is being skipped
+	deadIfs   int               // IF blocks opened inside the dropped branch
+	dropped   map[string]bool   // labels inside dropped branches
+	consts    map[string]string
+	subs      map[string]*subDef
+	refs      []Ref
+	names     map[string]string
+	asmNext   int
+	usesAddr  bool
+	tempN     int
 
 	defs      []*subDef // in the order of the source
 	scope     *subDef   // the SUB, PROC or FUNCTION being compiled, nil outside
@@ -142,8 +154,22 @@ func (c *compiler) newLabel() string {
 func (c *compiler) place(label string) { c.pending = append(c.pending, label) }
 
 func (c *compiler) emit(toks []tok, at tok, ends bool) {
-	c.items = append(c.items, item{toks: toks, file: at.file, line: at.line, labels: c.pending, endsLine: ends, alone: c.alone})
+	toks = shortenThenGoto(toks)
+	c.items = append(c.items, item{toks: toks, file: at.file, line: at.line, labels: c.pending, endsLine: ends, alone: c.alone, inSub: c.scope != nil})
 	c.pending = nil
+}
+
+// shortenThenGoto turns THEN GOTO <line> into THEN <line>: both jump, the
+// second is 5 characters shorter.
+func shortenThenGoto(toks []tok) []tok {
+	for i := 0; i+2 < len(toks); i++ {
+		if isKw(toks[i], "then") && isKw(toks[i+1], "goto") && toks[i+2].kind == kRef {
+			out := make([]tok, 0, len(toks)-1)
+			out = append(out, toks[:i+1]...)
+			return shortenThenGoto(append(out, toks[i+2:]...))
+		}
+	}
+	return toks
 }
 
 func (c *compiler) ref(label string, at tok) tok {
@@ -191,8 +217,9 @@ func (c *compiler) lexUnits() {
 		for _, p := range u.parts {
 			start := len(toks)
 			toks, data = scanLine(toks, p.text, p.file, p.line, data, c.dw)
+			c.keywordNames(toks[start:])
 			for _, t := range toks[start:] {
-				if t.kind == kErr {
+				if t.kind == kErr && t.text != "" {
 					c.problem(t, Error, CodeSyntax, "sb_cannot_here", t.text)
 				}
 				if t.kind == kNum && (p.text[t.col] == '$' || p.text[t.col] == '%') {
@@ -231,6 +258,8 @@ func (c *compiler) collect() {
 			continue
 		}
 		switch {
+		case isVarConst(toks):
+			c.collectVarConst(toks)
 		case isWord(toks[0], "const"):
 			c.collectConst(toks)
 		case isWord(toks[0], "sub"):
@@ -282,10 +311,10 @@ func (c *compiler) defineLabel(t tok) bool {
 }
 
 func (c *compiler) collectConst(toks []tok) {
-	ok := len(toks) >= 4 && toks[1].kind == kName && isOp(toks[2], "=") &&
-		(len(toks) == 4 && (toks[3].kind == kNum || toks[3].kind == kStr) ||
-			len(toks) == 5 && isOp(toks[3], "-") && toks[4].kind == kNum)
-	if !ok {
+	head := len(toks) >= 4 && toks[1].kind == kName && isOp(toks[2], "=")
+	ok := head && (len(toks) == 4 && (toks[3].kind == kNum || toks[3].kind == kStr) ||
+		len(toks) == 5 && isOp(toks[3], "-") && toks[4].kind == kNum)
+	if !head {
 		c.problem(toks[0], Error, CodeConst, "sb_const_syntax")
 		return
 	}
@@ -293,11 +322,28 @@ func (c *compiler) collectConst(toks []tok) {
 		c.problem(toks[1], Error, CodeName, "sb_const_again", toks[1].text)
 		return
 	}
-	var sb strings.Builder
-	for _, t := range toks[3:] {
-		sb.WriteString(t.text)
+	if ok {
+		var sb strings.Builder
+		for _, t := range toks[3:] {
+			sb.WriteString(t.text)
+		}
+		c.consts[toks[1].text] = sb.String()
+		return
 	}
-	c.consts[toks[1].text] = sb.String()
+	v, bad, why := c.foldConst(toks[3:])
+	if bad != nil {
+		key := "sb_const_expr"
+		if why != "" {
+			key += "_" + why
+		}
+		c.problem(*bad, Error, CodeConst, key, toks[1].text)
+		return
+	}
+	if v.str {
+		c.consts[toks[1].text] = `"` + v.s + `"`
+	} else {
+		c.consts[toks[1].text] = strconv.FormatFloat(v.n, 'f', -1, 64)
+	}
 }
 
 // collectSub reads the head of a SUB, PROC or FUNCTION. It returns the
@@ -350,11 +396,26 @@ func (c *compiler) collectSub(toks []tok, kind defKind) *subDef {
 func (c *compiler) compile() {
 	c.lexUnits()
 	c.collect()
+	c.emitVarConsts()
+	c.restoreTo = map[string]bool{}
+	for _, toks := range c.lines {
+		for i := 0; i+1 < len(toks); i++ {
+			if isKw(toks[i], "restore") && toks[i+1].kind == kName {
+				c.restoreTo[toks[i+1].text] = true
+			}
+		}
+	}
 	for ui, u := range c.units {
 		c.alone = u.alone
 		if u.asm != nil {
-			c.asmUnit(u.asm)
+			if c.dead == nil {
+				c.asmUnit(u.asm)
+			}
 		} else {
+			c.following = nil
+			if ui+1 < len(c.lines) {
+				c.following = c.lines[ui+1]
+			}
 			c.line(c.lines[ui])
 		}
 	}
@@ -379,6 +440,12 @@ func (c *compiler) compile() {
 		c.problem(b.head, Error, CodeBlock, "sb_no_end", strings.ToUpper(b.head.text), need)
 	}
 	c.dimStack()
+	for _, r := range c.refs {
+		if c.dropped[r.Label] {
+			c.diags = append(c.diags, Diagnostic{Pos: r.Pos, EndCol: r.EndCol, Severity: Error, Code: CodeLabel,
+				Message: text("sb_label_dropped", []string{r.Label}), Key: "sb_label_dropped", Args: []string{r.Label}})
+		}
+	}
 	c.checkAssigned()
 	c.mapNames()
 	c.number()
@@ -387,6 +454,9 @@ func (c *compiler) compile() {
 // line compiles one logical line.
 func (c *compiler) line(toks []tok) {
 	if len(toks) == 0 {
+		return
+	}
+	if c.dead != nil && c.deadLine(toks) {
 		return
 	}
 	if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
@@ -399,6 +469,7 @@ func (c *compiler) line(toks []tok) {
 		}
 	}
 	toks = c.localize(toks)
+	c.forBounds(toks)
 	head := toks[0]
 	word := ""
 	if head.kind == kWord || head.kind == kKw {
@@ -410,7 +481,7 @@ func (c *compiler) line(toks []tok) {
 		return
 	}
 	switch {
-	case word == "const":
+	case word == "const" || isVarConst(toks):
 		return
 	case word == "sub" && head.kind == kWord:
 		c.subStart(toks)
@@ -442,6 +513,14 @@ func (c *compiler) line(toks []tok) {
 		c.loopEnd(toks[:1], "wend")
 		return
 	case word == "if" && head.kind == kKw && isKw(toks[len(toks)-1], "then") && len(toks) > 2:
+		if truth, ok := c.foldCond(toks[1 : len(toks)-1]); ok {
+			b := &block{kind: bIf, head: head, end: c.newLabel(), cfold: true, live: truth, taken: truth}
+			c.pushBlock(b)
+			if !truth {
+				c.dead, c.deadIfs = b, 0
+			}
+			return
+		}
 		b := &block{kind: bIf, head: head, next: c.newLabel(), end: c.newLabel()}
 		c.pushBlock(b)
 		c.condJump(toks[1:len(toks)-1], b.next, head, true)
@@ -481,7 +560,151 @@ func (c *compiler) line(toks []tok) {
 		c.fail(head, "sb_cannot_start", strings.ToUpper(word))
 		return
 	}
+	if isKw(head, "if") && c.constIf(toks) {
+		return
+	}
 	c.stmts(toks)
+}
+
+// constIf compiles a one-line IF at the start of a line whose condition
+// folds to a constant: false drops the whole line, true keeps the statements
+// after THEN. It reports whether it did.
+func (c *compiler) constIf(toks []tok) bool {
+	k := -1
+	for i, t := range toks {
+		if i > 0 && (isKw(t, "then") || isKw(t, "goto")) {
+			k = i
+			break
+		}
+	}
+	if k < 0 {
+		return false
+	}
+	truth, ok := c.foldCond(toks[1:k])
+	if !ok {
+		return false
+	}
+	rest := toks[k+1:]
+	if isKw(toks[k], "goto") {
+		rest = toks[k:]
+	}
+	if len(rest) > 0 && rest[0].kind == kNum && isKw(toks[k], "then") {
+		c.fail(rest[0], "sb_no_numbers")
+		return true
+	}
+	if !truth {
+		c.checkDropped(rest)
+		c.keepData(rest, false)
+		return true
+	}
+	rest = skipThenData(rest)
+	if len(rest) == 0 {
+		return true
+	}
+	if rest[0].kind == kName && c.isLabel(rest[0].text) && c.callable(rest[0].text) == nil {
+		c.statements(append([]tok{mk(kKw, "goto", rest[0])}, rest...))
+	} else {
+		c.stmts(rest)
+	}
+	return true
+}
+
+// skipThenData removes a DATA statement that stands right after THEN: the
+// C64 never lets READ find it, so it must not move to the start of a
+// statement. The statements behind it stay.
+func skipThenData(rest []tok) []tok {
+	if len(rest) == 0 || !isKw(rest[0], "data") {
+		return rest
+	}
+	i := 1
+	if i < len(rest) && rest[i].kind == kRaw {
+		i++
+	}
+	if i < len(rest) && rest[i].kind == kColon {
+		i++
+	}
+	return rest[i:]
+}
+
+// checkDropped compiles the text of a dropped one-line IF only to report its
+// errors (labels that do not exist, a misplaced ELSE) and throws the output
+// away.
+func (c *compiler) checkDropped(rest []tok) {
+	if len(rest) == 0 {
+		return
+	}
+	items, pending, refs := len(c.items), c.pending, len(c.refs)
+	used := make(map[string]bool, len(c.used))
+	for k, v := range c.used {
+		used[k] = v
+	}
+	c.stmts(rest)
+	c.items, c.pending, c.refs, c.used = c.items[:items], pending, c.refs[:refs], used
+}
+
+// keepData emits the DATA statements of dropped code: READ finds DATA
+// wherever it is, whether or not an IF around it runs. It must be at the
+// start of a statement, as READ sees nothing else: the start of the code
+// (atStart) or right after a colon. DATA right after THEN or ELSE is part of
+// the IF and is dropped with it.
+func (c *compiler) keepData(toks []tok, atStart bool) {
+	for i, t := range toks {
+		if !isKw(t, "data") {
+			continue
+		}
+		if i == 0 && !atStart || i > 0 && toks[i-1].kind != kColon {
+			continue
+		}
+		item := []tok{t}
+		if i+1 < len(toks) && toks[i+1].kind == kRaw {
+			item = append(item, toks[i+1])
+		}
+		c.emit(item, t, false)
+	}
+}
+
+// deadLine skips a line inside a branch that a constant IF removed. It
+// returns false for the ELSE, ELSEIF or END IF that ends the skipping, which
+// the caller then compiles.
+func (c *compiler) deadLine(toks []tok) bool {
+	rest := toks
+	var label *tok
+	if len(rest) >= 2 && rest[0].kind == kName && rest[1].kind == kColon {
+		label = &rest[0]
+		rest = rest[2:]
+	}
+	if len(rest) > 0 {
+		head := rest[0]
+		word := ""
+		if head.kind == kWord || head.kind == kKw {
+			word = head.text
+		}
+		switch {
+		case word == "if" && head.kind == kKw && isKw(rest[len(rest)-1], "then") && len(rest) > 2:
+			c.deadIfs++
+		case head.kind == kWord && word == "endif",
+			isKw(head, "end") && len(rest) == 2 && isKw(rest[1], "if"):
+			if c.deadIfs == 0 {
+				c.dead = nil
+				return false
+			}
+			c.deadIfs--
+		case head.kind == kWord && (word == "else" || word == "elseif"):
+			if c.deadIfs == 0 && !c.dead.taken {
+				c.dead = nil
+				return false
+			}
+		case head.kind == kWord && (word == "sub" || word == "proc" || word == "function") && len(rest) > 1:
+			c.problem(rest[1], Error, CodeSub, "sb_def_dropped", rest[1].text)
+		}
+	}
+	if label != nil {
+		if lt, ok := c.labelTok[label.text]; ok && lt.line == label.line && lt.file == label.file && lt.col == label.col {
+			c.dropped[label.text] = true
+		}
+	}
+	c.keepData(rest, true)
+	return true
 }
 
 func hasKw(toks []tok, text string) bool {
@@ -575,9 +798,7 @@ func (c *compiler) subStart(toks []tok) {
 		c.fail(head, "sb_proc_nested", "SUB")
 	}
 	b := &block{kind: bSub, head: head, end: c.newLabel()}
-	if !c.fallsOut() {
-		c.emit([]tok{mk(kKw, "goto", head), c.ref(b.end, head)}, head, true)
-	}
+	c.jumpOver(b.end, head)
 	if d, ok := c.subs[toks[1].text]; ok {
 		c.place(toks[1].text)
 		if d.name == toks[1] {
@@ -615,10 +836,18 @@ func (c *compiler) endWord(toks []tok, word string) {
 			c.fail(head, "sb_else_twice")
 			return
 		}
-		if !c.fallsOut() {
-			c.emit([]tok{mk(kKw, "goto", head), c.ref(b.end, head)}, head, true)
+		if b.cfold && b.live {
+			// the branch that runs is done: the rest is dropped
+			b.live = false
+			c.dead, c.deadIfs = b, 0
+			return
 		}
-		c.place(b.next)
+		if !b.cfold {
+			if !c.fallsOut() {
+				c.emit([]tok{mk(kKw, "goto", head), c.ref(b.end, head)}, head, true)
+			}
+			c.place(b.next)
+		}
 		cond := toks[1:]
 		if word == "else" && len(cond) > 0 && isKw(cond[0], "if") {
 			cond = cond[1:]
@@ -629,6 +858,16 @@ func (c *compiler) endWord(toks []tok, word string) {
 				c.fail(head, "sb_elseif_syntax")
 				return
 			}
+			if b.cfold {
+				if truth, ok := c.foldCond(cond[:len(cond)-1]); ok {
+					b.live, b.taken = truth, truth
+					if !truth {
+						c.dead, c.deadIfs = b, 0
+					}
+					return
+				}
+				b.cfold = false
+			}
 			b.next = c.newLabel()
 			c.condJump(cond[:len(cond)-1], b.next, head, true)
 			return
@@ -638,6 +877,7 @@ func (c *compiler) endWord(toks []tok, word string) {
 		}
 		b.hasElse = true
 		b.next = ""
+		b.live, b.taken = true, true
 	case "end for":
 		c.popBlock()
 		next := []tok{mk(kKw, "next", head)}
@@ -685,7 +925,75 @@ func (c *compiler) loopEnd(toks []tok, word string) {
 // END … that always runs (not under an IF, no label in between), so a jump
 // past the rest of the block is not needed.
 func (c *compiler) fallsOut() bool {
-	if len(c.items) == 0 || len(c.pending) > 0 {
+	return len(c.pending) == 0 && c.endsInJump()
+}
+
+// jumpOver emits the GOTO that jumps over the body of a SUB, PROC or
+// FUNCTION to its end label. No line is emitted when nothing can fall into
+// the body: the code before ends with a GOTO, RETURN, END... and the labels
+// waiting here (the end of the previous routine, say) become other names of
+// the end label, so they jump straight to it and no GOTO to a GOTO is left.
+func (c *compiler) jumpOver(end string, head tok) {
+	// STOP is for CONT, which continues after it: the line stays. A label
+	// that RESTORE points to stays on the line too: RESTORE reads the line
+	// itself, so an alias would move it past the routine.
+	stay := c.endsInStop()
+	for _, l := range c.pending {
+		stay = stay || c.restoreTo[l]
+	}
+	if len(c.pending) == 0 {
+		if stay || !c.endsInJump() {
+			c.emit([]tok{mk(kKw, "goto", head), c.ref(end, head)}, head, true)
+		}
+		return
+	}
+	if stay || !c.endsInJump() {
+		c.emit([]tok{mk(kKw, "goto", head), c.ref(end, head)}, head, true)
+		return
+	}
+	if c.alias == nil {
+		c.alias = map[string]string{}
+	}
+	for _, l := range c.pending {
+		c.alias[l] = end
+	}
+	c.pending = nil
+}
+
+// resolve follows the aliases of a label to the label it stands for.
+func (c *compiler) resolve(label string) string {
+	for n := 0; n < 1000; n++ {
+		next, ok := c.alias[label]
+		if !ok {
+			break
+		}
+		label = next
+	}
+	return label
+}
+
+// endsInStop reports whether the last emitted statement is STOP.
+func (c *compiler) endsInStop() bool {
+	if len(c.items) == 0 {
+		return false
+	}
+	toks := c.items[len(c.items)-1].toks
+	last := -1
+	for i, t := range toks {
+		if isKw(t, "if") {
+			return false
+		}
+		if t.kind == kColon {
+			last = i
+		}
+	}
+	return last+1 < len(toks) && isKw(toks[last+1], "stop")
+}
+
+// endsInJump reports whether the last emitted statement is one that never
+// continues to the next line.
+func (c *compiler) endsInJump() bool {
+	if len(c.items) == 0 {
 		return false
 	}
 	toks := c.items[len(c.items)-1].toks
@@ -725,14 +1033,50 @@ func (c *compiler) condJump(cond []tok, label string, at tok, negate bool) {
 	body := c.expression(cond)
 	toks := []tok{mk(kKw, "if", at)}
 	if negate {
-		toks = append(toks, mk(kOp, "(", at))
-		toks = append(toks, body...)
-		toks = append(toks, mk(kOp, ")", at), mk(kOp, "=", at), mk(kNum, "0", at))
+		toks = append(toks, negated(body, at)...)
 	} else {
 		toks = append(toks, body...)
 	}
 	toks = append(toks, mk(kKw, "then", at), c.ref(label, at))
 	c.emit(toks, at, true)
+}
+
+var negRel = map[string]string{"<": ">=", ">": "<=", "=": "<>", "<>": "=", "><": "=", "<=": ">", "=<": ">", ">=": "<", "=>": "<"}
+
+// negated returns tokens for "cond is false", ready after IF. A single
+// relational comparison at the top level is flipped; an expression with no
+// comparison, AND, OR or NOT at the top level is compared with 0 without
+// parentheses (arithmetic binds tighter than =). Everything else keeps
+// (cond)=0: AND, OR and NOT are bitwise on -1/0 in BASIC V2.
+func negated(body []tok, at tok) []tok {
+	depth, rel := 0, -1
+	simple := len(body) > 0
+	for i, t := range body {
+		switch {
+		case isOp(t, "("):
+			depth++
+		case isOp(t, ")"):
+			depth--
+		case depth == 0 && t.kind == kKw && (t.text == "and" || t.text == "or" || t.text == "not"):
+			simple = false
+		case depth == 0 && t.kind == kOp && negRel[t.text] != "":
+			if rel >= 0 {
+				simple = false
+			}
+			rel = i
+		}
+	}
+	if simple && rel > 0 && rel < len(body)-1 {
+		out := append([]tok{}, body...)
+		out[rel] = mk(kOp, negRel[body[rel].text], body[rel])
+		return out
+	}
+	if simple && rel < 0 {
+		return append(append([]tok{}, body...), mk(kOp, "=", at), mk(kNum, "0", at))
+	}
+	out := []tok{mk(kOp, "(", at)}
+	out = append(out, body...)
+	return append(out, mk(kOp, ")", at), mk(kOp, "=", at), mk(kNum, "0", at))
 }
 
 func (c *compiler) loopCond(cond []tok, label string, at tok, atTop bool) {
@@ -770,7 +1114,7 @@ func (c *compiler) expression(toks []tok) []tok {
 		}
 		out = append(out, t)
 	}
-	return out
+	return foldRuns(out)
 }
 
 var terminal = map[string]bool{"goto": true, "return": true, "end": true, "run": true, "stop": true, "rem": true, "go": true}
@@ -1067,4 +1411,146 @@ func (c *compiler) callStmt(toks []tok, i int) ([]tok, int) {
 	}
 	out = append(out, mk(kKw, "gosub", head), c.userRef(name.text, name))
 	return out, i
+}
+
+// noNameKw are keywords that are also variables the C64 knows.
+var noNameKw = map[string]bool{"ti": true, "ti$": true, "st": true}
+
+// nameStarters are statements followed by a variable name.
+var nameStarters = map[string]bool{"for": true, "next": true, "dim": true, "read": true, "get": true, "input": true}
+
+// keywordNames reports the places where a keyword stands where a variable
+// name must be: log$, step = 1, for to = 1 to 3. The names are the long
+// names of structured BASIC, so only a name that is a whole keyword fails.
+func (c *compiler) keywordNames(toks []tok) {
+	for i, t := range toks {
+		if t.kind != kKw || noNameKw[t.text] {
+			continue
+		}
+		bad := false
+		var next, prev tok
+		last := i+1 >= len(toks)
+		if !last {
+			next = toks[i+1]
+		}
+		if i > 0 {
+			prev = toks[i-1]
+		}
+		switch {
+		case !last && next.kind == kErr && (next.text == "$" || next.text == "%") && next.col == t.end && next.line == t.line:
+			toks[i+1].text = "" // one message, at the name
+			bad = true
+		case c.dw != nil:
+		case !last && isOp(next, "=") && (i == 0 || prev.kind == kColon):
+			bad = true
+		case i > 0 && prev.kind == kKw && nameStarters[prev.text] && (last || next.kind == kColon || isOp(next, "=") || isOp(next, "(") || isOp(next, ",")):
+			bad = true
+		}
+		if bad {
+			c.problem(t, Error, CodeName, "sb_keyword_name", strings.ToUpper(t.text))
+		}
+	}
+}
+
+// forBounds tells, as information, about every FOR whose end value is not a
+// constant: in BASIC V2 the body of a FOR runs once even when the end value
+// is below the start, so a bound that can be 0 needs a test before the loop.
+func (c *compiler) forBounds(toks []tok) {
+	if len(c.following) > 0 && isKw(c.following[0], "next") && isKw(toks[0], "for") {
+		return // an empty body: a delay loop, which a zero count only shortens
+	}
+	for i, t := range toks {
+		if !isKw(t, "for") {
+			continue
+		}
+		to := -1
+		for j := i + 1; j < len(toks) && toks[j].kind != kColon; j++ {
+			if isKw(toks[j], "to") {
+				to = j
+				break
+			}
+		}
+		if to < 0 {
+			continue
+		}
+		end := to + 1
+		for end < len(toks) && toks[end].kind != kColon && !isKw(toks[end], "step") {
+			end++
+		}
+		if end == to+1 {
+			continue
+		}
+		if v, ok := c.foldValueOf(toks[to+1 : end]); ok && !v.str {
+			continue
+		}
+		c.problem(toks[to+1], Info, CodeFor, "sb_for_once")
+	}
+}
+
+// varConst is a `var const NAME = value`: a variable set once at the start.
+type varConst struct {
+	name tok
+	val  tok
+}
+
+// isVarConst reports whether a line is a `var const` declaration.
+func isVarConst(toks []tok) bool {
+	return len(toks) >= 2 && isWord(toks[0], "var") && isWord(toks[1], "const")
+}
+
+// collectVarConst reads `var const NAME = value`. The value is a constant
+// expression as for const; the name stays a variable, so every use reads
+// the variable instead of parsing the number in the listing again.
+func (c *compiler) collectVarConst(toks []tok) {
+	if len(toks) < 5 || toks[2].kind != kName || !isOp(toks[3], "=") {
+		c.problem(toks[0], Error, CodeConst, "sb_const_syntax")
+		return
+	}
+	name := toks[2]
+	if _, dup := c.consts[name.text]; dup {
+		c.problem(name, Error, CodeName, "sb_const_again", name.text)
+		return
+	}
+	for _, v := range c.varConsts {
+		if v.name.text == name.text {
+			c.problem(name, Error, CodeName, "sb_const_again", name.text)
+			return
+		}
+	}
+	val := toks[4:]
+	var out tok
+	switch {
+	case len(val) == 1 && (val[0].kind == kNum || val[0].kind == kStr):
+		out = mk(val[0].kind, val[0].text, name)
+	case len(val) == 2 && isOp(val[0], "-") && val[1].kind == kNum:
+		out = mk(kNum, "-"+val[1].text, name)
+	default:
+		v, bad, why := c.foldConst(val)
+		if bad != nil {
+			key := "sb_const_expr"
+			if why != "" {
+				key += "_" + why
+			}
+			c.problem(*bad, Error, CodeConst, key, name.text)
+			return
+		}
+		if v.str {
+			out = mk(kStr, `"`+v.s+`"`, name)
+		} else {
+			out = mk(kNum, strconv.FormatFloat(v.n, 'f', -1, 64), name)
+		}
+	}
+	if (out.kind == kStr) != strings.HasSuffix(name.text, "$") {
+		c.problem(name, Error, CodeConst, "sb_varconst_type", name.text)
+		return
+	}
+	c.varConsts = append(c.varConsts, varConst{name: name, val: out})
+}
+
+// emitVarConsts writes the assignments of the var const declarations at the
+// start of the program, in the order they were declared.
+func (c *compiler) emitVarConsts() {
+	for _, v := range c.varConsts {
+		c.emit([]tok{v.name, mk(kOp, "=", v.name), v.val}, v.name, false)
+	}
 }

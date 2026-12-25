@@ -7,7 +7,7 @@
 70 <- testdata/template_v1.sbas:18[0,75)
 80 <- testdata/template_v1.sbas:18[0,18)
 90 <- testdata/template_v1.sbas:22[0,13)
-100 <- testdata/template_v1.sbas:24[0,21)
+100 <- testdata/template_v1.sbas:24[0,18)
 110 <- testdata/template_v1.sbas:26[0,13)
 name asm.b = ab
 name asm.i = ai

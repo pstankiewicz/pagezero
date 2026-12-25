@@ -21,6 +21,7 @@ const (
 	resRefs
 	resBookmarks
 	resHistory
+	resBasicProf // the BASIC line profile (bcpanel.go)
 	resultKinds
 )
 
@@ -77,6 +78,8 @@ func (s *state) resultOpen(k resultKind) bool {
 		return s.bm.visible
 	case resHistory:
 		return s.lh.p.visible
+	case resBasicProf:
+		return s.bc.panel.visible
 	}
 	return false
 }
@@ -92,6 +95,8 @@ func (s *state) resultName(k resultKind) string {
 		return s.tr.T("panel_name_bookmarks")
 	case resHistory:
 		return s.tr.T("panel_name_history")
+	case resBasicProf:
+		return s.tr.T("panel_name_basic_profile")
 	}
 	return ""
 }
@@ -143,6 +148,8 @@ func (s *state) focusResult(k resultKind) {
 		s.bm.focusReq = true
 	case resHistory:
 		s.lh.p.focusReq = true
+	case resBasicProf:
+		s.bc.panel.focusReq = true
 	}
 	s.focus = false
 }
@@ -159,6 +166,8 @@ func (s *state) closeResult(k resultKind) {
 		s.bm.closeReq = true
 	case resHistory:
 		s.lh.p.closeReq = true
+	case resBasicProf:
+		s.bc.panel.closeReq = true
 	}
 }
 
@@ -174,6 +183,8 @@ func (s *state) hideResult(k resultKind) {
 		s.bm.hide()
 	case resHistory:
 		s.lh.p.hide()
+	case resBasicProf:
+		s.bc.panel.hide()
 	}
 }
 
@@ -193,6 +204,8 @@ func (s *state) resultsFocused() bool {
 		return src.Focused(&s.bm)
 	case resHistory:
 		return src.Focused(&s.lh.p)
+	case resBasicProf:
+		return src.Focused(&s.bc.panel)
 	}
 	return false
 }
@@ -250,6 +263,9 @@ func (s *state) layoutResults(gtx layout.Context, yOff int) layout.Dimensions {
 		case resHistory:
 			s.lh.p.yOff = yOff
 			d = s.layoutLocalHistory(g)
+		case resBasicProf:
+			s.bc.panel.yOff = yOff
+			d = s.layoutBasicProfile(g)
 		}
 	}()
 	return layout.Dimensions{Size: image.Pt(w, r.tabH+d.Size.Y)}

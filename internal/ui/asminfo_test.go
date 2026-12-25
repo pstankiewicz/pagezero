@@ -60,8 +60,9 @@ func TestAsmInfoOnlyForAssembler(t *testing.T) {
 		h.frame()
 		time.Sleep(2 * time.Millisecond)
 	}
-	if h.s.ed.Info != nil {
-		t.Fatal("BASIC has info columns")
+	// BASIC has its own columns (the cost of each line), not the assembler's.
+	if h.s.ed.Info != nil && h.s.ed.Info(0).OK && !h.s.ed.Info(0).Basic {
+		t.Fatal("BASIC has the assembler's info columns")
 	}
 	if h.s.gut.Latest() != nil {
 		t.Fatal("something was assembled")

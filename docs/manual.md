@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.9.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -92,6 +92,7 @@ Contents:
     - 12.1 [Code coverage](#121-code-coverage)
     - 12.2 [The Flow view](#122-the-flow-view)
     - 12.3 [The Frame X-ray](#123-the-frame-x-ray)
+    - 12.4 [BASIC line profile](#124-basic-line-profile)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
 14. [Graphics editors](#14-graphics-editors)
     - 14.1 [FLI pictures](#141-fli-pictures)
@@ -518,7 +519,12 @@ never trusts a folder by itself, and the agent has no tool for it.
 **Tools.**
 
 - `project_info`: name, machine, targets, source languages, and whether the
-  folder is trusted.
+  folder is trusted; `pagezero` has the build of the server (version, commit,
+  commit date, `modified` for a tree with changes; also in the title of
+  `serverInfo`). The same line is printed by `pagezero -version`, for example
+  `pagezero 1.9.0 (commit 0123456789ab, 2026-12-24T23:19:00Z)`, so builds of
+  one version can be told apart. A binary built outside a git checkout, or
+  with `-buildvcs=false`, has no commit.
 - `list_files`, `read_file`: the files of the project (at most 2000 entries; a
   read returns up to 256 KiB of text, binary files are refused).
 - `write_file`: creates or replaces a text file (up to 512 KiB) atomically. A
@@ -537,7 +543,15 @@ never trusts a folder by itself, and the agent has no tool for it.
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message.
+  file, line, column, severity and message. Errors are always listed. The
+  warnings of `build` and `run` come as counts by kind by default
+  (`warning_counts`, and `warning_summary`: each kind with its severity,
+  count and first place, at most 30 kinds, a kind being the text before the
+  first colon with numbers written N). `warnings` is `summary` (default),
+  `all` (every one in `problems`) or `none` (the counts only); `severity`
+  (`info`, `warning`, `error`) is the lowest severity `all` lists. A build deletes the previous
+  output file first, so a build with errors leaves no output (no PRG in
+  `build/`) for other tools to pick up.
 - Limits: a result over 512 KiB is cut as a whole (the structured copy is left
   out and the text says so), and `set_breakpoint` refuses more than 1024
   breakpoints.
@@ -545,7 +559,27 @@ never trusts a folder by itself, and the agent has no tool for it.
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  false: a plain run; `warp` true takes the speed limit off through the
+  monitor once the program is loaded, until a run with `warp` false or `stop`;
+  the built-in emulator is not driven by MCP; `ti` sets the jiffy clock `TI`
+  (0 to 5183999, or `"random"`) before the program starts, so that
+  `rnd(-ti)` seeds differ between runs. Without it TI is as VICE has it
+  after the reset, so runs repeat. Under the debugger on the C64 `run`
+  stops the autostart at BASIC's RUN (`$A871`, with a condition that holds
+  only for a RUN typed in direct mode), writes TI and lets it go on
+  (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
+  without the debugger, TI is written right after the start and the answer
+  says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
+  C64 program that loads at $0801 to start (the same gate); if it did not
+  and the cause is sure (the program never reached RAM, or RUN still waits in
+  the keyboard buffer), the answer is an error with `started: false` and
+  `autostart: "not started"` (call `stop` and `run` again); if the program is
+  in RAM and RUN was taken but the start was not seen (a program that clears the
+  zero page or overwrites its own start), the answer is no error: it has
+  `autostart: "unconfirmed"` and a `warning`, and `type` is not refused. A
+  debugger stopped at a breakpoint or an error (during the boot too) ends the
+  wait at once: `run` returns `started: true` with the stop in `session`;
+  `stop`, `pause`, `resume`, `registers`, `read_memory`
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
@@ -561,21 +595,66 @@ never trusts a folder by itself, and the agent has no tool for it.
   program runs, so a command typed at READY never stops there. The stop is
   per run: `stop`, or a `run` without `stop_at_ready`, removes it. A
   breakpoint of your own at $A84B is never changed (the call is refused). Arm it with `run` when the program may end quickly: one that
-  ended before `until_ready` was called is not seen. It needs the debugger
+  ended before `until_ready` was called is not seen as a stop, but `wait_stop`
+  with `until_ready` checks whether BASIC is at READY already (program loaded,
+  RUN taken, direct mode) and then returns at once with `already_ready`
+  true and nothing armed. This check is a guess from memory, so it has
+  limits: during a disk (D64) autostart, in the gap between LOAD's READY and
+  the typed RUN, and for a machine code program started from direct mode (or
+  one that stores $FF at $3A), it can answer `already_ready` although the
+  program has not run; for those, use `wait_for_screen` or arm the stop with
+  `run` `stop_at_ready`. When it times out it removes the stop at READY if
+  this wait armed it (`ready_stop_disarmed` true), so the END of a later RUN
+  does not stop early; call it again to arm it. A stop that `run` armed with
+  `stop_at_ready` stays armed (`ready_stop_disarmed` false). It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
   for a moment, or reads a stopped one). On the C64 it is 40x25 from the
   screen the VIC shows now (the VIC bank in $DD00 and the screen base in
   $D018), not always $0400; on the VIC-20 the size and place come from the
   VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
-  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), a graphics character is `▒`, and `reverse` marks reverse
-  cells with `#`. `colours` adds the colour RAM, `codes` the screen codes,
+  (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), and `reverse` marks reverse
+  cells with `#`. A change from 1.9.0: a PETSCII graphics character now
+  shows as a Unicode look-alike by default (`graphics: "unicode"`), where
+  1.9.0 showed `▒`; a saved prompt that waits for `▒▒` needs
+  `graphics: "shade"`, which gives the 1.9.0 text. The look-alikes: the lines and corners as
+  `─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` (rounded corners `╭ ╮ ╰ ╯`, heavy ones `┏ ┓ ┗ ┛`),
+  the suits `♠ ♥ ♣ ♦`, `● ○ π ╱ ╲ ╳ ◤ ◥`, the blocks `▌ ▐ ▀ ▄ █ ▖ ▗ ▘ ▝ ▚`
+  and the eighth blocks `▁ ▂ ▃ ▎ ▍ ▔ ▕` (`✓` at $7A in the lower case set).
+  The look is the glyph in the character ROM, so a shifted line (one that
+  sits above or below the middle) is shown as the plain line. Only the three
+  dither patterns, and the lower case set's three at $5E, $5F and $69, stay
+  `▒`. `graphics: "shade"` gives `▒` for every graphics character, as
+  before (and `codes` always gives the exact codes). `colours` adds the colour RAM, `codes` the screen codes,
   and `png` writes a picture of the display to a `.png` file in the build
   folder (`build/...`; any other place is refused; C64 only, the VIC-20's
-  colours have no table yet).
-- `wait_for_screen`: waits (1 to 60 seconds) until a text shows on the
+  colours have no table yet). The picture of a running program is the last
+  frame VICE drew; the picture of a stopped program (a breakpoint, `pause`,
+  the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
+  colour RAM, the registers and the character set, from RAM or from the
+  character ROM of your VICE; raster effects that change things mid-frame do
+  not show), so it always matches the text.
+- `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
-  the screen about five times a second.
+  the screen about five times a second. The text is matched against the
+  same text `screen` returns (so `graphics` applies: a frame is `─│`, or
+  `▒▒` with `"shade"`). Right after `run` it matches only once the
+  program has started, so the boot screen (uninitialised memory, then the
+  BASIC banner with its own `READY.`) is never taken for the program's
+  output: for a C64 program that loads at $0801 (a BASIC program or a SYS
+  stub) the start is the autostart having loaded the program and typed RUN
+  (a machine code program that uses $2D/$2E itself counts as started once
+  its bytes are at $0801, RUN is taken and BASIC runs a line or the CPU is in
+  the program);
+  the answer has `started: false` and a message when that had not happened
+  when the wait ended. Other programs are matched at once. With `stable_ms`
+  (100 to 10000) the screen must also have stayed the same (its text codes,
+  read every 200 ms) for that long before it counts as found; the `text` may
+  then be left out, to wait for the screen to settle (`stable` in the answer).
+  The blinking cursor does not count: its cell is compared without the reverse
+  bit, so `stable_ms` matches at INPUT and READY.
+  With `warp` true the emulator runs without its speed limit while waiting
+  and the speed is put back at the end (unless `run` turned warp on).
 - `type`: types keys into the running program through the KERNAL keyboard
   buffer (C64 and VIC-20), which is what BASIC, INPUT and GET read. Letters
   of either case are the plain letter keys (capitals on the default
@@ -589,12 +668,40 @@ never trusts a folder by itself, and the agent has no tool for it.
   itself (most games) does not see these keys; use a game test for those.
   In rare cases (the monitor halts the CPU inside the KERNAL's buffer shift)
   one key of a long text can be lost; check the screen when it matters.
+  With `wait: "read"` (C64, under the debugger) the call returns only when
+  the program has taken the keys and is at a wait for a key again, within
+  `timeout_seconds` (that many seconds in all); `waiting` says it was. It
+  detects the wait as `answer_keys` does (the KERNAL's GETIN and input wait
+  with the keyboard buffer empty), so a program that reads the keyboard
+  matrix is never seen waiting. Right after `run`, `type` first waits (within
+  `timeout_seconds`) until the program has started (the start gate of
+  `wait_for_screen`) and refuses if it has not: keys typed on the boot screen
+  would spoil the autostart's RUN.
+- `answer_keys`: answers every wait for a key of the running program with
+  keys from a list (items in the notation of `type`, one for each wait,
+  cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,
+  `max_answers` (default 100) waits were answered, or `timeout_seconds` (at
+  most 120) passed. It needs the debugger on the C64: it puts two conditional
+  breakpoints in, at the KERNAL's GETIN with the keyboard buffer empty
+  (`$F142`, behind `$FFE4` and the vector at `$032A`; BASIC GET and any
+  machine code that calls GETIN, also a polling loop, which is answered on
+  every poll) and at the wait loop of the keyboard input line (`$E5D4`,
+  INPUT, only while a program runs: the READY prompt is never answered). At
+  each stop it feeds the next item and lets the program go on, so every wait
+  costs a stop: use it with `run` `warp`. A program that reads the keyboard
+  matrix (most games) never waits there. The answer has the reason it ended
+  (`until_text`, `max_answers`, `timeout`, `stopped` when something else
+  stopped the program, `interrupted`), the counts and the screen (rows with
+  text). Your own breakpoint at one of the two addresses makes it refuse.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  A BASIC program with no SYS line (`entry = "basic"` in the test, or
+  nothing given) is loaded as `LOAD` does and started with `RUN`; see
+  [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
 - `listing`: builds a BASIC or structured BASIC target and returns the
   numbered BASIC listing read back from the built PRG (PageZero's own
   detokeniser, petcat's text: lower case keywords, `{control codes}`), with
@@ -605,6 +712,74 @@ never trusts a folder by itself, and the agent has no tool for it.
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
   sources changed after the build.
+- `basic_cost`: builds a BASIC or structured BASIC target and returns the
+  cost of every stored BASIC line: `bytes` in memory (the link, the line
+  number, the tokenised text and the closing zero), `list_length` with
+  `over_screen_line` past the 80 characters of the C64 screen editor, the
+  keyword `tokens` and the `address`, plus the program's total (lines, bytes
+  with the end marker, start and end address). For structured BASIC each
+  line has `source`: the `.sbas` lines in it with what each adds; the first
+  carries the 5-byte line header, the others start with their `:`, and the
+  parts add up to the line. `file` keeps only the lines with code from one
+  project file (an include), `max_lines` caps the list (default 300, at most
+  2000). `profile` adds a measured run:
+  - `"builtin"` builds and runs the program headless on the built-in
+    emulator (C64 only, the ROMs as for the emulator panel) for `seconds`
+    of C64 time (default 10) or `frames`, and by default stops when the
+    program ends at READY (`until_ready`); `type` puts up to 64 characters
+    in the keyboard buffer once the program runs. Every CPU cycle is counted
+    for the BASIC line in CURLIN (`$39`/`$3A`), ROM routines and interrupts
+    included; a line's `count` is how often it started (a NEXT or RETURN
+    that goes on in the middle of a line does not start it). Time at READY
+    and in direct mode is reported as `direct`, not given to a line. This is
+    exact (`approximate: false`).
+  - `"vice"` samples CURLIN of the program running under the debugger (call
+    `run` first) every 20 ms for `seconds` (default 5, at most 120): the
+    result has `samples` and percent only, and `approximate: true`. A
+    program that waits at READY keeps its last line in CURLIN, so those
+    samples go to that line.
+
+  `hot` lists the top lines by time (`top`, default 20, at most 500), with
+  their `.bas` or `.sbas` line. For structured BASIC, `subs` sums the time
+  per `sub`, `proc` and `function`: the BASIC lines of its own block, with
+  `entries` (the starts of its first line: its calls, plus the turns of a
+  loop that begins there). It is not inclusive: the time of a SUB it calls
+  counts for that SUB, as `subs_note` says.
+
+  `from` and `to` (with `profile: "builtin"`) time a span without changing
+  the program: each is a BASIC line number (`"120"`) or a source line
+  (`"src/main.sbas:12"`; a line with no code moves to the next one that has
+  some). `span` says how often the run went from a start of the `from` line
+  to the next start of the `to` line, with the min, average and max CPU
+  cycles (interrupts included) and jiffies (the change of TI, `$A0`-`$A2`,
+  as the program would read it), and `avg_seconds`. The same line for both
+  times one pass to the next (a game loop). The resolution is the BASIC
+  line: a source line packed into a line after other code is timed from the
+  start of that line, and the note says so. `open` says the run passed
+  `from` last without reaching `to`.
+- `profile`: where the program spends its CPU time. A flat list of routines
+  with `cycles`, `percent` and `calls`: the project's routines by name with
+  file and line, ROM code by the name of its documented routine (`PTRGET
+  $B08B`, `CHRGET $0073`, from the same tables as the memory documentation;
+  code with no documented routine as its address page), and for a BASIC or
+  structured BASIC target the time per BASIC line with its source line (the
+  same counts as `basic_cost`; `basic_lines` turns them on or off).
+  `emulator: "builtin"` (default) builds and runs the target headless on the
+  built-in emulator with the same `seconds`, `frames`, `until_ready` and
+  `type` as `basic_cost`: exact. `emulator: "vice"` measures the program
+  running under the debugger with VICE's own profiler: `action: "measure"`
+  (default) counts for `seconds` (default 5, at most 600), `"start"` resets
+  the counts and returns at once, `"stop"` returns what was counted since
+  the start. VICE counts every cycle of the routines; the BASIC lines are
+  sampled and marked `approximate`. `top` bounds the lists (default 30, at
+  most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
+  and `from` and `to` time a span on the built-in emulator the same way.
+
+**After an upgrade, restart the MCP client.** A client may keep the tool
+schemas it read from the old `pagezero` (some, Claude Code among them, still
+show them after a reconnect, so new arguments such as `stop_at_ready` or
+`graphics` are missing); a restart of the client reads them again. The
+server itself always answers with the new tools.
 
 Every path is relative to the project with forward slashes. Paths with `..`,
 absolute paths, drive letters and symbolic links that lead out of the project
@@ -844,6 +1019,11 @@ PageZero. The full list is in `CHANGELOG.md`.
   a BASIC program is back at READY, `#pack off` in structured BASIC, Move
   Line Up and Down and Duplicate Line in the editor, and the debugger on the
   built-in emulator.
+- 1.10.0 (2026-12-25): BASIC line cost in the editor gutter and the BASIC
+  line profile (exact on the built-in emulator), the MCP tools `basic_cost`,
+  `profile` and `answer_keys`, `warp` and `ti` for `run`, game tests for pure
+  BASIC programs, and constant folding, `var const` and constant `if` in
+  structured BASIC.
 
 
 ## 4. A first session
@@ -1718,6 +1898,124 @@ listings with checksummed DATA, where one DATA statement per line is the norm:
     #pack on
 
 A `#dialect` line must still come before every other line, `#pack` included.
+
+**The cost of each BASIC line.** In BASIC, dialect and structured BASIC files
+the gutter shows, next to the line number, the cost of the numbered line the
+source line makes, with no build (see [section 10](#10-the-6502-panel-memory-map-and-gutter)):
+the address of the BASIC line, the characters LIST shows for it (in the
+warning colour past the 80 characters of the screen editor) and the bytes it
+takes in memory (the 2-byte link, the 2-byte line number, the tokenised text
+and the closing zero). In structured BASIC several source lines can share one
+numbered line: the first one shows the address, the LIST length of the whole
+line and its own bytes with the 5-byte header; the others show only the bytes
+they add, as `+7` (their `:` included). The parts add up to the line, and the
+tooltip says how many source lines share it. The BASIC line profile
+([section 12](#12-profiler-and-raster-timeline)) measures the time of each
+line. MCP agents read the same numbers with `basic_cost`
+([section 3.5](#35-ai-agents-mcp)).
+
+**Keeping debug code out of a release listing.** An `if` whose condition is a
+constant costs nothing: the compiler decides it and emits no test. With
+`const debug = 0` the block below leaves no trace in the numbered listing; with
+`const debug = 1` the block stays and the `if` line goes:
+
+    const debug = 0
+    if debug then
+      print "frame "; fr
+    end if
+
+The condition may use whole numbers, strings, consts, `+ - * /`, the
+comparisons and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2,
+so `not 1` is -2, which counts as true). A number with a fraction or beyond
+2 to the power 31, a value outside -32768 to 32767 for `and`, `or` and `not`,
+and a division that is not exact are not folded: the C64 decides them. Strings
+are compared as PETSCII (lower case before capitals, `\` equal to `|`), and a
+string with a `{control code}` is folded only when both sides are the same
+text; any other comparison stays a test. A false `if` drops its block and keeps
+the `else`; a true one keeps the block and drops the `else`; `elseif`
+conditions that are constants are folded the same way, and the first one that
+is not goes back to a normal test. The one-line `if debug then print x` at
+the start of a line works too (it is dropped, or kept as the plain
+statement). A condition with a variable, a function call or `^` is a normal
+test. The dropped lines of a block are not compiled at all, so their mistakes
+and warnings are not reported either. The text after `then` of a dropped
+one-line `if` is checked (a label that does not exist, an `else` there) but
+not emitted. `data` is the exception: it is kept and emitted in order, because
+READ finds DATA wherever a statement starts, whatever the `if` decides (as in
+BASIC V2). READ never sees a `data` right after `then`, so it is dropped with
+its `if` (and in a true one-line `if` it is left out, not moved to the start
+of a statement). A label inside a dropped block that other code jumps
+to is an error ("label ... is inside an IF block that its constant condition
+removes"), and a `sub`, `proc` or `function` defined there is an error too:
+define those outside the block.
+
+**Constant expressions.** A `const` may be an expression of numbers, strings
+and earlier consts: `const cursor = screen_base + 40 + 6 * 40 + 5`. It can use
+`+ - * /`, parentheses, comparisons, `and`, `or` and `not`, and strings can be
+joined with `+`. Every step must give a whole number (within 2 to the power
+31, and a division must be exact), so the compiler gets exactly what the C64
+would; anything else (a variable, a function, `^`, `1/3`) is an error that
+points at the part that is not constant. Constant arithmetic in normal
+expressions is folded too: `peek(data_line + 1)` becomes `peek(64)` and
+`map_a + 20 + o` becomes `49172+o`. Only a constant start of an expression
+and constant products after `+` or `-` are folded, so the order of evaluation
+(and every result) stays as BASIC V2 would compute it; `y + 1 + 2` is left
+alone.
+
+**Literals cost time, variables are faster: `var const`.** BASIC V2 parses
+every number in the listing again each time the line runs, while a variable
+is found by name. One `plot` call with literal addresses took 25 ms against
+10 ms with variables in VICE, and a number such as `3.14159265` costs far more
+than a variable. A plain `const` is a literal everywhere it is used, so the
+readable form is the slow one in a hot loop. `var const NAME = value` takes
+the same constant expressions, but the name stays a variable: the compiler
+assigns it once at the start of the program (before all other code, in the
+order of the declarations) and every use reads the variable.
+
+    var const screen = 1024
+    var const title$ = "frostline"
+    poke screen + 1, 1
+
+A string name needs a string value and a number name a number. Use plain
+`const` where speed does not matter or where the value must fold (`if debug`,
+`const` expressions); a `var const` is a variable at run time and does not
+fold. It is an ordinary variable: `clr` erases it (it reads 0 or "" after
+that, as does a `run` that starts past the first line), because the value is
+assigned once at the start of the program, and the program can assign to it
+without a warning.
+
+**A FOR body runs at least once.** In BASIC V2 `for k = 1 to 0` runs its body
+once, whatever the end value. When the end value is not a constant (`for k =
+1 to died`) the compiler reports an information message at it, because the
+loop needs a test before it when the value can be too small
+(`if died > 0 then`). FOR itself is compiled as written.
+
+**Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
+`for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
+be a variable name". Long names that only contain a keyword (`score`, `tofu`)
+are fine, because every long name becomes a short BASIC name of its own.
+
+**DIM and subroutines.** The "DIM after its use" warning follows the order
+the program runs: a use inside a `sub`, `proc` or `function` body does not
+count as before a DIM in the main code, since the body only runs when it is
+called. A use in the main code before the DIM still warns.
+
+**Shorter code.** `if c then exit do`, `exit for` and other jumps compile to
+`if c then 120` (no `goto`). A loop that tests a single comparison (`loop until
+key$ <> ""`) gets the opposite comparison (`if key$="" then 70`), strings and
+numbers alike; a condition that is a plain number expression becomes `x=0`.
+A condition with `and`, `or`, `not` or several comparisons keeps the `(...)=0`
+form, because those operators work on the bits of -1 and 0 in BASIC V2. No
+jump-over line is written before a `sub`, `proc` or `function` when the code
+before it ends with `end`, `goto`, `return` or `run`; the jump over a routine
+at the very end of the program is an `end`, and a chain of jump-overs
+(`goto 190` to a line that is only `goto 320`) is cut to one jump. A label
+that `restore` points to keeps its line (the jump-over), because `restore`
+reads the line itself. After `stop` the jump-over line stays, since `cont`
+continues after `stop`. After `end`, `goto`, `return` or `run` it is not
+written, so `cont` after an `end` that is followed by a routine continues
+into the routine's body (and ends with ?RETURN WITHOUT GOSUB); this matters
+only while debugging.
 
 ### 7.5 Other external programs
 
@@ -5147,6 +5445,20 @@ the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
 have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
 
+**BASIC gutter.** In BASIC, dialect and structured BASIC files the gutter
+shows the cost of each line instead, updated about 150 ms after you stop
+typing, with no build: the address of its BASIC line, the characters LIST
+shows for it (in the warning colour when it is longer than the 80 characters
+of the C64 screen editor, so it cannot be typed in) and its bytes in memory.
+A structured BASIC line that continues a numbered line another source line
+started shows only the bytes it adds (`+7`); an included `.sbas` file is
+measured inside the program that includes it, at that program's addresses.
+The tooltip of the columns gives the BASIC line number, the token count, what
+the source line adds, the program's total (lines, bytes, start and end) and,
+after a BASIC line profile, the measured time. `View > Editor > Show BASIC
+Line Cost in Gutter` (or the setting in `File > Settings > Editor`) turns it
+off; like the assembler columns it is hidden when the window is narrow.
+
 **Variables Map.** The zero page and RAM variables of a project that has a
 `vars.toml` are shown cell by cell in `View > Panels > Variables Map`, next to
 the KERNAL and BASIC cells (see section 8.13).
@@ -5290,7 +5602,7 @@ toolbar is hidden) and an `Add assertion` button, the same as the two Build menu
 commands. `Stop Recording` writes `tests/play.gametest.toml` (the status bar
 says where) and opens it. Add assertions (`Build > Add Screen Assertion to
 Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
-run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+run them with Ctrl+Shift+T together with the 6502 unit tests (a pure BASIC program is loaded as LOAD does and started with RUN; see game-tests.md): each file is
 replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
 [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
@@ -6333,6 +6645,44 @@ start of the program; the first is frame 2, after the start-up), T switches
 PAL and NTSC, 1 to 5 switch the layers, + and - zoom, 0 fits the width, Escape
 cancels a run or closes the panel. The wheel pans, Cmd or Ctrl and the wheel
 zoom, and dragging pans.
+
+### 12.4 BASIC line profile
+
+`Debug > Profiler > Profile BASIC Lines` measures where a BASIC program spends
+its time, line by line. It works on the program that runs now:
+
+- On the built-in emulator (the emulator panel, or a debug session on it) it
+  is exact: every CPU cycle is counted for the BASIC line in CURLIN
+  (`$39`/`$3A`), including the time in the ROM routines it calls and the
+  interrupts, and each line counts how often it started (a NEXT or RETURN that
+  goes on in the middle of a line does not start it). Time at READY and in
+  direct mode goes to no line.
+- Under the VICE debugger it is approximate: PageZero reads CURLIN every 20 ms
+  and counts samples, so only the share of each line is known, not its
+  cycles. A program waiting at READY keeps its last line in CURLIN, so stop
+  the profile before the program ends. The panel, the tooltip and MCP say
+  "approximate".
+
+`Stop BASIC Line Profile` ends it. The gutter of the BASIC files then shows
+the heat of each line (from the colour of a cold line to that of the hottest),
+the tooltip of the cost columns gives its cycles, starts and percent, and the
+`BASIC Profile` panel (a tab of the result area, `View > Show BASIC Profile
+Panel`) lists the lines hottest first, with the source line of each (the
+`.sbas` line for structured BASIC). A click on a heading sorts by that column
+(again: the other way round), and `S` steps through the columns with the
+keyboard; a click selects a line, a double click or Enter opens its source
+line, Escape closes the panel. In structured BASIC the time is that of the
+whole numbered line, which several source lines may share; the tooltip says
+so. `By SUB` in the panel's header (or `P`) lists the time per `sub`,
+`proc` and `function` of a structured BASIC program instead: the time of
+the lines of its own block, so the SUBs it calls are not included, and its
+entries (the starts of its first line); Enter opens its definition. `Clear
+BASIC Line Profile` drops the result. The commands are off, with
+the reason, when no program runs, when no profile runs, or when there is no
+result. MCP agents use the same counts through `basic_cost` and `profile`
+([section 3.5](#35-ai-agents-mcp)), which can also time the way between two
+lines (`from` and `to`) on the built-in emulator; the editor has no span
+marks.
 
 ## 13. Documentation of every memory cell
 
@@ -8252,6 +8602,13 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   `^`) the shortcut is named by whatever the layout gives, so the macOS
   table names it as the US key (Cmd+dead acute fires Cmd+=) and Linux leaves
   the name alone.
+- **The cost of BASIC lines**: the static cost (bytes, LIST length, tokens,
+  addresses, the structured BASIC parts) is tested against known lines and
+  the built-in tokeniser. The exact line profile was tested on the built-in
+  emulator with real C64 ROMs (the line starts and cycles of a known program
+  add up to the run); the VICE sampling was tested with a fake debugger only,
+  not against a running VICE. The editor columns, the heat and the BASIC
+  Profile panel were tested in the window's test harness, not by hand.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC

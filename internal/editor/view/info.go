@@ -2,6 +2,7 @@ package view
 
 import (
 	"strconv"
+	"sync"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -26,6 +27,17 @@ type InfoCell struct {
 	// NoAddr leaves the address column empty (the source was read, not
 	// assembled, so the address is not known).
 	NoAddr bool
+
+	// Basic shows the cost of a line of BASIC instead: Addr is the address
+	// of its BASIC line, List the characters LIST shows for that line (in
+	// the middle column, drawn in the warning colour when Warn) and Bytes
+	// the bytes the source line adds. Cont marks a source line that
+	// continues a BASIC line another source line started: no address and
+	// no LIST length, and the bytes as "+7".
+	Basic bool
+	List  int
+	Warn  bool
+	Cont  bool
 }
 
 // The info columns, in characters of the editor font: the address as four
@@ -62,8 +74,12 @@ func (e *Editor) infoW() int {
 // drawInfo paints the info columns of a line at pixel row y. The columns lie
 // right of the line number and left of the fold column; xEnd is the pixel
 // where they end.
-func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp, c InfoCell, y, xEnd int) {
+func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat, warn op.CallOp, c InfoCell, y, xEnd int) {
 	if !c.OK {
+		return
+	}
+	if c.Basic {
+		e.drawBasicInfo(tgtx, label, mat, warn, c, y, xEnd)
 		return
 	}
 	ch := int(e.gutAdv)
@@ -100,4 +116,74 @@ func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp
 		x := x0 + (infoAddrCh+1+infoCycCh+1+infoBytesCh)*ch/64 - len(bb)*ch/64
 		e.drawGutterText(tgtx, label, string(bb), float32(x), y, mat)
 	}
+}
+
+// drawBasicInfo paints the cost of a BASIC line: the address of its BASIC
+// line, its LIST length and the bytes the source line adds. The texts come
+// from small caches, so a frame allocates nothing for them.
+func (e *Editor) drawBasicInfo(tgtx layout.Context, label widget.Label, mat, warn op.CallOp, c InfoCell, y, xEnd int) {
+	ch := int(e.gutAdv)
+	x0 := xEnd - infoWidthCh*ch/64
+	if !c.Cont && !c.NoAddr {
+		e.drawGutterText(tgtx, label, hex4Text(c.Addr), float32(x0), y, mat)
+	}
+	if !c.Cont && c.List > 0 {
+		t := numText(c.List, false)
+		x := x0 + (infoAddrCh+1+infoCycCh)*ch/64 - len(t)*ch/64
+		m := mat
+		if c.Warn {
+			m = warn
+		}
+		e.drawGutterText(tgtx, label, t, float32(x), y, m)
+	}
+	if c.Bytes > 0 {
+		t := numText(c.Bytes, c.Cont)
+		x := x0 + (infoAddrCh+1+infoCycCh+1+infoBytesCh)*ch/64 - len(t)*ch/64
+		e.drawGutterText(tgtx, label, t, float32(x), y, mat)
+	}
+}
+
+// The texts of the BASIC info columns: numbers up to 999 (a BASIC line is
+// at most 255 bytes and LIST shows at most about 250 characters), with and
+// without a "+" (made at start), and addresses (made once each).
+var (
+	numTexts  [2][1000]string
+	hexTexts  = map[int]string{}
+	hexTextMu sync.Mutex
+)
+
+func init() {
+	for n := range numTexts[0] {
+		numTexts[0][n] = strconv.Itoa(n)
+		numTexts[1][n] = "+" + numTexts[0][n]
+	}
+}
+
+func numText(n int, plus bool) string {
+	if n < 0 || n >= len(numTexts[0]) {
+		return itoa(min(max(n, 0), 9999))
+	}
+	if plus {
+		return numTexts[1][n]
+	}
+	return numTexts[0][n]
+}
+
+// maxHexTexts bounds the address cache: a frame shows a few dozen.
+const maxHexTexts = 4096
+
+func hex4Text(a int) string {
+	a = min(max(a, 0), 0xFFFF)
+	hexTextMu.Lock()
+	defer hexTextMu.Unlock()
+	if t, ok := hexTexts[a]; ok {
+		return t
+	}
+	if len(hexTexts) >= maxHexTexts {
+		clear(hexTexts)
+	}
+	b := [4]byte{hexDigitsLow[a>>12], hexDigitsLow[a>>8&15], hexDigitsLow[a>>4&15], hexDigitsLow[a&15]}
+	t := string(b[:])
+	hexTexts[a] = t
+	return t
 }

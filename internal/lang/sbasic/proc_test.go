@@ -125,7 +125,7 @@ func TestEvaluationOrder(t *testing.T) {
 func TestCallAfterThenBecomesABlock(t *testing.T) {
 	src := "function f(a)\n  return a\nend function\nif x > 1 then y = f(2) : print y\nprint 9\n"
 	l := listing(t, src)
-	if !strings.Contains(strings.Join(l, "\n"), "if(x>1)=0 then") {
+	if !strings.Contains(strings.Join(l, "\n"), "if x<=1 then") {
 		t.Errorf("%v", l)
 	}
 }
@@ -221,7 +221,7 @@ func TestGeneratedLinesFit80(t *testing.T) {
 		}
 	}
 	// the line limit
-	_, ds = Compile([]byte(sb.String()), Options{Path: "m.sbas", Start: 63900, Step: 10})
+	_, ds = Compile([]byte(sb.String()), Options{Path: "m.sbas", Start: 63980, Step: 10})
 	found := false
 	for _, d := range ds {
 		found = found || d.Code == CodeLineNumber && d.Severity == Error

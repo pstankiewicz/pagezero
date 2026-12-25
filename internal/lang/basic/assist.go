@@ -124,10 +124,17 @@ const (
 // stay as they are. It is for programs made by a compiler (structured
 // BASIC), whose findings are mapped back to another source.
 func AssistChecks(src []byte, d *Dialect, which Checks) []Finding {
+	return AssistChecksRoutines(src, d, which, nil)
+}
+
+// AssistChecksRoutines is AssistChecks with the numbers of the lines that
+// hold subroutine bodies (see program.routine).
+func AssistChecksRoutines(src []byte, d *Dialect, which Checks, routine map[int]bool) []Finding {
 	if len(src) > MaxAssistBytes {
 		return nil
 	}
 	p := parseProgram(src, ResolveDialect(src, d))
+	p.routine = routine
 	out := p.check(which)
 	sortFindings(out)
 	return out
@@ -219,6 +226,10 @@ type program struct {
 	lines   []*aLine
 	byNum   map[int]int // line number -> index in lines
 	ordered bool        // line numbers go up
+	// routine holds the line numbers of subroutine bodies (a compiler told
+	// us): a use there does not count as "before" a DIM in other code, as
+	// the body only runs when called.
+	routine map[int]bool
 	vars    []varUse
 	words   []wordUse
 

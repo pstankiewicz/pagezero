@@ -327,7 +327,7 @@ const sbasMain = "main.sbas"
 // sbasWords are the words of structured BASIC the completion offers.
 var sbasWords = []string{
 	"do", "loop", "while", "wend", "end while", "until", "repeat", "exit do", "exit", "else", "elseif", "else if", "end if",
-	"const", "sub", "end sub", "call", "include", "proc", "end proc", "exit proc", "function", "end function",
+	"const", "var const", "sub", "end sub", "call", "include", "proc", "end proc", "exit proc", "function", "end function",
 	"local", "select case", "case", "case else", "end select",
 }
 
@@ -429,6 +429,10 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 		}
 		if v, ok := res.Consts[tk.Text]; ok {
 			h.Markdown = p.env.TF("lang_hover_sbas_const", map[string]any{"Name": tk.Text, "Value": v})
+			return h, true
+		}
+		if v, ok := res.VarConsts[tk.Text]; ok {
+			h.Markdown = p.env.TF("lang_hover_sbas_varconst", map[string]any{"Name": tk.Text, "Value": v})
 			return h, true
 		}
 		if s, ok := res.Subs[tk.Text]; ok {

@@ -81,6 +81,11 @@ func TestParityStructuredHoversAndNavigation(t *testing.T) {
 		t.Errorf("score: %q", got)
 	}
 	contains(t, hoverOf(t, p, b, at(sbas, "BORDER,", 0)), "const = `53280`")
+	vc := "var const limit = 3 * 4\nx = limit\n"
+	pv := For("sbasic", Env{})
+	contains(t, hoverOf(t, pv, buf(vc), at(vc, "limit =", 0)), "var const = `12`")
+	contains(t, hoverOf(t, pv, buf(vc), at(vc, "limit\n", 0)), "var const = `12`")
+	contains(t, hoverOf(t, pv, buf(vc), at(vc, "var", 0)), "VAR")
 	if got := hoverOf(t, p, b, at(sbas, "goto main", 6)); got != "**main** · label, BASIC line 20" {
 		t.Errorf("main: %q", got)
 	}
@@ -132,7 +137,7 @@ func TestParityBasicCompletion(t *testing.T) {
 	}
 	text := sbas + "go"
 	c, _ = For("sbasic", Env{}).Complete(buf(text), len(text))
-	if m := set(c); !m["main"] || !m["done"] || !m["end if"] || !m["goto"] {
+	if m := set(c); !m["main"] || !m["done"] || !m["end if"] || !m["goto"] || !m["var const"] {
 		t.Errorf("structured: %v", m)
 	}
 	// variables and line numbers of a numbered program

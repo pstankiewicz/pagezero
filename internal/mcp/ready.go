@@ -85,7 +85,7 @@ func (s *Server) armReady(ws *cli.Workspace) *toolResult {
 func (s *Server) disarmReady() {
 	s.cmu.Lock()
 	h, added := s.readyAt, s.readyAdded
-	s.readyAt, s.readyAdded = readyHooks{}, false
+	s.readyAt, s.readyAdded, s.readyByRun = readyHooks{}, false, false
 	ctl := s.ctl
 	s.cmu.Unlock()
 	if h.end == 0 || ctl == nil {
@@ -134,4 +134,27 @@ func (s *Server) settleReady(ctx context.Context, d *ide.Debug) (map[string]any,
 	s.wait(ctx, 10*time.Second, func() bool { st := d.Status(); return st.Stopped() && stopSeq(d) != prev || !st.Active })
 	info["ready"] = d.Status().Stopped() && d.Status().Stop != nil && d.Status().Stop.PC == h.loop
 	return info, true
+}
+
+// atReadyNow reports whether BASIC is already at READY: the program of this
+// run is loaded, RUN has been taken from the keyboard buffer and BASIC is in
+// direct mode (CURLIN's high byte is $FF), so a program that ended before the
+// stop at READY was armed is seen. The read pauses a running program for a
+// moment.
+func (s *Server) atReadyNow() bool {
+	at := false
+	_ = s.controller().WithHalted(func(h debugger.Halted) error {
+		zp, err := h.Read(debugger.BankRAM, zpVarTab, zpCurLin+2-zpVarTab)
+		if err != nil {
+			return err
+		}
+		key, err := h.Read(debugger.BankRAM, zpKeyLen, 1)
+		if err != nil {
+			return err
+		}
+		end := int(zp[0]) | int(zp[1])<<8
+		at = end > emptyProg && key[0] == 0 && zp[zpCurLin-zpVarTab+1] == 0xFF
+		return nil
+	})
+	return at
 }

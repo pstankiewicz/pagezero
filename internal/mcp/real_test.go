@@ -3,6 +3,7 @@ package mcp
 import (
 	"bufio"
 	"context"
+	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -50,7 +51,7 @@ func realRig(t *testing.T, files map[string]string) *rig {
 			return ide.NewController(deps, wake)
 		},
 	}
-	r := &rig{t: t, root: root}
+	r := &rig{t: t, root: root, slow: 150 * time.Second}
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	r.in, r.out = inW, bufio.NewReader(outR)
@@ -118,6 +119,16 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(r.root, "build", "shot.png")); err != nil || st.Size() < 100 {
 		t.Fatalf("png %v", err)
 	}
+	// stopped at READY: the picture is drawn from memory, full display size
+	if f, err := os.Open(filepath.Join(r.root, "build", "shot.png")); err != nil {
+		t.Fatal(err)
+	} else {
+		img, err := png.Decode(f)
+		f.Close()
+		if err != nil || img.Bounds().Dx() != 384 || img.Bounds().Dy() != 272 {
+			t.Fatalf("stopped png %v %v", err, img.Bounds())
+		}
+	}
 	if s := r.ok("stop", nil); s["stopped"] != true {
 		t.Fatalf("stop %v", s)
 	}
@@ -129,5 +140,53 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	f := rows[0].(map[string]any)["failures"].([]any)
 	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 6 {
 		t.Fatalf("failures %v", rows[0])
+	}
+}
+
+// A pure BASIC program (no SYS line) is a game test target: it is loaded as
+// LOAD does and started with RUN, as in the IDE.
+func TestRealGameTestPureBasic(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 poke 2,7\n20 print \"hi there\"\n30 goto 30\n",
+		"src/game.asm":  realGame,
+		"tests/basic.gametest.toml": "[[assert]]\nframe = 120\nmem = \"$02\"\neq = \"7\"\n" +
+			"[[assert]]\nframe = 120\nscreen = \"hi there\"\n",
+		"tests/forced.gametest.toml": "entry = \"basic\"\n[[assert]]\nframe = 120\nscreen = \"hi there\"\n",
+	})
+	gt := r.ok("game_test", map[string]any{"target": "main"})
+	if gt["passed"].(float64) != 2 || gt["failed"].(float64) != 0 {
+		t.Fatalf("game_test %v", gt)
+	}
+}
+
+// Right after run, wait_for_screen does not match the boot screen (the
+// BASIC banner has READY.): it matches once the program has started, and the
+// graphics characters show as look-alikes.
+func TestRealWaitForScreenAfterBoot(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 print chr$(147);\"hello\";chr$(13);chr$(192);chr$(221);chr$(123)\n20 goto 20\n",
+		"src/game.asm":  realGame,
+	})
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	// run returns once the program has started (RUN taken), so the banner may
+	// still be on the screen here; the program's own output is what to wait for.
+	got := r.ok("wait_for_screen", map[string]any{"text": "hello", "timeout_seconds": 30})
+	if got["found"] != true {
+		t.Fatalf("hello %v", got)
+	}
+	sc := r.ok("screen", nil)
+	if l := sc["lines"].([]any)[1].(string); !strings.HasPrefix(l, "─│") {
+		t.Fatalf("graphics %q", l)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "─│", "timeout_seconds": 5}); got["found"] != true {
+		t.Fatalf("unicode text %v", got)
+	}
+	sc = r.ok("screen", map[string]any{"graphics": "shade"})
+	if l := sc["lines"].([]any)[1].(string); !strings.HasPrefix(l, "▒▒") {
+		t.Fatalf("shade %q", l)
 	}
 }

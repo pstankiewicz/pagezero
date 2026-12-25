@@ -373,3 +373,39 @@ func TestSysoBuildsIntoExe(t *testing.T) {
 		})
 	}
 }
+
+func TestVersionLineOK(t *testing.T) {
+	for _, tc := range []struct {
+		got  string
+		want bool
+	}{
+		{"pagezero 1.10.0", true},
+		{"pagezero 1.10.0 (commit ad27ce0ff178, 2026-12-25T16:30:23Z)", true},
+		{"pagezero 1.10.0 (commit ad27ce0ff178, 2026-12-25T16:30:23Z, modified)\n", true},
+		{"pagezero 1.10.0x", false},
+		{"pagezero 1.10.0 (unclosed", false},
+		{"pagezero 1.9.0", false},
+		{"other 1.10.0", false},
+	} {
+		if got := versionLineOK(tc.got, "1.10.0"); got != tc.want {
+			t.Errorf("versionLineOK(%q) = %v", tc.got, got)
+		}
+	}
+}
+
+func TestVCSLdflags(t *testing.T) {
+	if got := (vcsInfo{}).ldflags(); got != nil {
+		t.Errorf("empty: %v", got)
+	}
+	got := strings.Join(vcsInfo{commit: "abc", date: "2026-12-25T16:30:23Z", dirty: true}.ldflags(), " ")
+	want := "-X pagezero/internal/buildinfo.commit=abc -X pagezero/internal/buildinfo.date=2026-12-25T16:30:23Z -X pagezero/internal/buildinfo.dirty=true"
+	if got != want {
+		t.Errorf("got %q", got)
+	}
+	if got := utcTime("2026-12-25T17:30:23+01:00"); got != "2026-12-25T16:30:23Z" {
+		t.Errorf("utcTime: %q", got)
+	}
+	if utcTime("junk") != "" {
+		t.Error("junk")
+	}
+}

@@ -23,11 +23,35 @@ type runState struct {
 	// readyAdded says that the breakpoint at the end hook is the server's
 	// own (the agent's breakpoints are never removed).
 	readyAdded bool
+	// readyByRun says that run (stop_at_ready) armed the stop at READY, not
+	// a wait_stop: only that one outlives a wait.
+	readyByRun bool
+	// gate says that wait_for_screen must not match before the BASIC
+	// program of this run has started (see startGate); gateOpen is set
+	// once it has.
+	gate, gateOpen bool
+	// vprof is a VICE profile the profile tool started (profile.go).
+	vprof *viceProfile
+	// warpOn says that run turned the speed limit off.
+	warpOn bool
+	// gateHead is the first bytes of the program file after its load
+	// address ($0801 on), and gateEnd the address after its last byte: a
+	// program that is in RAM or has its code running tells the start gate
+	// that the run began, even when it uses $2D/$2E for its own purposes.
+	gateHead []byte
+	gateEnd  int
+	// gateLoaded says that the program's first bytes were seen at $0801,
+	// with VARTAB gateVar then; gateKey is the last keyboard buffer count
+	// the gate saw. They tell a sure "not started" from a missed start.
+	gateLoaded bool
+	gateVar    int
+	gateKey    byte
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
 // ends, whatever the reason, so VICE never outlives the process.
 func (s *Server) shutdownRun() {
+	s.viceProfDrop()
 	s.cmu.Lock()
 	ctl := s.ctl
 	s.cmu.Unlock()
@@ -123,23 +147,41 @@ var toolRun = &tool{
 	description: "Build the target and start it in the emulator, as Build and Run does. By default the program runs under the " +
 		"debugger, so breakpoints, pause, registers, memory and step work; with debug false it only runs. Only one program runs at a " +
 		"time (call stop first). The emulator ends when this server ends. VICE and its ROMs come from PageZero's settings.",
-	schema: obj(map[string]any{
+	schema: obj(withProps(map[string]any{
 		"target": strProp("Target name. Default: the first target.", 100),
 		"debug":  boolProp("Run under the debugger. Default true."),
 		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
 			"reason \"BASIC ready\"."),
-	}),
+		"ti": map[string]any{
+			"description": "Set the jiffy clock TI (0 to 5183999, 60 a second) before the program starts, so that rnd(-ti) seeds differ " +
+				"between runs; \"random\" picks a value (the answer says which). Default: left as VICE has it after the reset, " +
+				"so runs are repeatable. Under the debugger on the C64 it is set when BASIC's RUN begins; otherwise right after the start.",
+			"oneOf": []map[string]any{{"type": "integer", "minimum": 0, "maximum": maxTI}, {"type": "string", "enum": []string{"random"}}},
+		},
+		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
+			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
+	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target      string `json:"target"`
-			Debug       *bool  `json:"debug"`
-			StopAtReady bool   `json:"stop_at_ready"`
+			Target      string          `json:"target"`
+			Debug       *bool           `json:"debug"`
+			StopAtReady bool            `json:"stop_at_ready"`
+			Warp        bool            `json:"warp"`
+			TI          json.RawMessage `json:"ti"`
+			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
+		if r := a.check(); r != nil {
+			return r
+		}
 		debug := a.Debug == nil || *a.Debug
+		ti, useTI, tiMsg := parseTI(a.TI)
+		if tiMsg != "" {
+			return errResult(tiMsg)
+		}
 		if a.StopAtReady && !debug {
 			return errResult("stop_at_ready needs the debugger: leave debug true.")
 		}
@@ -156,7 +198,21 @@ var toolRun = &tool{
 			if r := s.armReady(ws); r != nil {
 				return r
 			}
+			s.cmu.Lock()
+			s.readyByRun = true
+			s.cmu.Unlock()
 		}
+		tiHook := func() {}
+		if useTI && debug {
+			if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" {
+				c, r := armRunHook(ctl, ws)
+				if r != nil {
+					return r
+				}
+				tiHook = c
+			}
+		}
+		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
 		if err := ctl.Start(job); err != nil {
 			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
@@ -173,7 +229,7 @@ var toolRun = &tool{
 		st := ctl.Status()
 		out := map[string]any{"target": ws.Target(), "debug": debug}
 		if st.Result != nil {
-			out["problems"] = cli.ProblemsOf(st.Result.Diagnostics)
+			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel
@@ -192,6 +248,47 @@ var toolRun = &tool{
 			return &toolResult{text: string(b), isError: true}
 		}
 		out["started"] = true
+		s.setStartGate(ws, st.Result)
+		s.cmu.Lock()
+		was := s.warpOn
+		s.cmu.Unlock()
+		if a.Warp || was {
+			if err := ctl.SetWarp(a.Warp); err != nil {
+				out["warp"] = false
+				out["warp_error"] = cli.OneLine(err.Error(), 200)
+			} else {
+				out["warp"] = a.Warp
+				s.cmu.Lock()
+				s.warpOn = a.Warp
+				s.cmu.Unlock()
+			}
+		}
+		if useTI {
+			out["ti"], out["ti_applied"] = s.applyTI(ctx, ctl, ws, ti, debug)
+			tiHook()
+			tiHook = func() {}
+		}
+		// The autostart can fail (keys typed on the boot screen, a hung
+		// machine): say so instead of reporting a start.
+		mach := ""
+		if m, ok := ws.Project().MachineProfile(); ok {
+			mach = m.ID
+		}
+		if ok, certain, err := s.waitAutostart(ctx, mach); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
+			if certain {
+				out["started"] = false
+				out["autostart"] = "not started"
+				out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() + " after the BASIC prompt" +
+					" (BASIC never ran RUN, or the machine hung). Call stop and run again; do not type before the program has started."
+				b, _ := marshal(out)
+				return &toolResult{text: string(b), isError: true}
+			}
+			// The program is in RAM and RUN was taken, but the check did not
+			// see it begin: only a warning.
+			out["autostart"] = "unconfirmed"
+			out["warning"] = "The start of the program was not confirmed within " + autostartWait.String() + " after the BASIC prompt " +
+				"(the program may clear the zero page or overwrite its start). Look with screen or wait_for_screen."
+		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
 				out["session"] = stateJSON(d)
@@ -214,6 +311,9 @@ var toolStop = &tool{
 			return r
 		}
 		s.disarmReady()
+		s.cmu.Lock()
+		s.gate, s.gateOpen, s.gateHead, s.warpOn = false, false, nil, false
+		s.cmu.Unlock()
 		ctl := s.controller()
 		if !ctl.Stop() {
 			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
@@ -451,7 +551,8 @@ var toolWaitStop = &tool{
 	description: "Wait until the running program stops (a breakpoint, a run time error) or the timeout passes (at most 30 s). " +
 		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted). " +
 		"With until_ready (or after run with stop_at_ready) a BASIC program that ends is let on to READY: the result has " +
-		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error.",
+		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error. If BASIC is at READY already, it returns at " +
+		"once (already_ready true). On timeout a stop at READY that this wait armed is removed (ready_stop_disarmed true); one armed by run stays.",
 	schema: obj(map[string]any{
 		"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30),
 		"until_ready": boolProp("BASIC V2 programs on the C64 only: also stop when the program ends and BASIC is back " +
@@ -475,6 +576,11 @@ var toolWaitStop = &tool{
 		if r != nil {
 			return r
 		}
+		// A stop at READY that run's stop_at_ready armed belongs to the run:
+		// a timeout of this wait must leave it.
+		s.cmu.Lock()
+		runArmed := s.readyByRun
+		s.cmu.Unlock()
 		if a.UntilReady {
 			ws, r := s.open("")
 			if r != nil {
@@ -482,6 +588,15 @@ var toolWaitStop = &tool{
 			}
 			if r := s.armReady(ws); r != nil {
 				return r
+			}
+			// A program that ended before the stop was armed is at READY
+			// already: answer at once, and leave nothing armed.
+			if !d.Status().Stopped() && s.atReadyNow() {
+				s.disarmReady()
+				m := stateJSON(d)
+				m["reason"], m["ready"], m["already_ready"], m["timed_out"] = "BASIC ready", true, true, false
+				m["message"] = "BASIC was at READY already (the program had ended before the stop was armed), so there was nothing to wait for."
+				return okResult(m)
 			}
 		}
 		seen := s.intr.Load()
@@ -506,6 +621,21 @@ var toolWaitStop = &tool{
 			m["reason"] = "BASIC ready"
 		}
 		m["timed_out"] = !got
+		if a.UntilReady && !runArmed {
+			// armed by this wait: left armed it would fire on the END of a
+			// later RUN, or be taken for run's stop by a later wait.
+			s.disarmReady()
+		}
+		if a.UntilReady && !got {
+			if runArmed {
+				// armed by run with stop_at_ready: it stays, for the run
+				m["ready_stop_disarmed"] = false
+				m["message"] = "The program did not end in time. The stop at READY that run armed (stop_at_ready) stays armed."
+			} else {
+				m["ready_stop_disarmed"] = true
+				m["message"] = "The program did not end in time. The stop at READY was removed; call wait_stop with until_ready again, or run with stop_at_ready, to arm it."
+			}
+		}
 		if interrupted {
 			m["interrupted"] = true
 		}

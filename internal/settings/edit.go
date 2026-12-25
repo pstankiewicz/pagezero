@@ -69,6 +69,11 @@ func SetEditorWordWrap(path, mode string) error {
 	})
 }
 
+// SetEditorBasicCost writes "basic_cost = on" in the [editor] table.
+func SetEditorBasicCost(path string, on bool) error {
+	return setEditorBool(path, "basic_cost", on)
+}
+
 // SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorAsmInfo(path string, on bool) error {

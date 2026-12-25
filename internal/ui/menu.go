@@ -158,6 +158,9 @@ func (s *state) cmdState(c ide.Command) (bool, string) {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return gate(en, whyGeneric)
 	}
+	if slices.Contains(ide.BasicCostCommands, c) {
+		return s.basicCostCmdState(c)
+	}
 	if slices.Contains(ide.FlowCommands, c) {
 		return gate(s.flowReason(c) == "", whyGeneric)
 	}
@@ -516,7 +519,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewToolbar), sepItem,
 				subm(s.tr.T("menu_view_panels"), ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdProblemsTestsOnly, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdViewBookmarks, ide.CmdViewVarsMap, ide.CmdViewFlow, ide.CmdFlowRefresh, ide.CmdViewScratchpad, ide.CmdEmuToggle, ide.CmdScratchpadRun, ide.CmdScratchpadReset, ide.CmdScratchpadCopy, ide.CmdScratchpadSymbols, ide.CmdToggleHelp),
 				subm(s.tr.T("menu_view_split"), ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup),
-				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
+				subm(s.tr.T("menu_view_editor"), ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewFoldComments, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewBasicCost, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewStickyScroll, ide.CmdViewBreadcrumbs),
 				sepItem,
 				[]menuItem{{label: s.tr.T("menu_appearance"), sub: s.appearanceItems},
 					{label: s.tr.T("menu_view_language"), sub: func() []menuItem { return cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl) }},
@@ -572,7 +575,8 @@ func (s *state) initMenu() {
 				sub(s.tr.T("menu_debug_stop_on"), ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI),
 				sub(s.tr.T("menu_debug_snapshots"), ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList, ide.CmdSnapshotRename, ide.CmdSnapshotNote, ide.CmdSnapshotDelete),
 				sub(s.tr.T("menu_debug_stopwatch"), ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel),
-				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV),
+				sub(s.tr.T("menu_debug_profiler"), ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV,
+					ide.CmdBasicProfileStart, ide.CmdBasicProfileStop, ide.CmdBasicProfileClear, ide.CmdViewBasicProfile),
 				sub(s.tr.T("menu_debug_frame"), ide.CmdCaptureFrame, ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear, ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear, ide.CmdDebugFrameXray, ide.CmdXrayRefresh),
 				cmds(ide.CmdRecordCapture, ide.CmdStopCapture),
 				sub(s.tr.T("menu_debug_coverage"), ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
@@ -1065,6 +1069,10 @@ func (s *state) itemChecked(it menuItem) bool {
 		return t != nil && t.od != nil && t.ed.Wrap()
 	case ide.CmdViewAsmInfo:
 		return s.asmInfo
+	case ide.CmdViewBasicCost:
+		return s.bc.on
+	case ide.CmdViewBasicProfile:
+		return s.resultOpen(resBasicProf)
 	case ide.CmdViewGitMarkers:
 		return s.gitMarks
 	case ide.CmdViewStickyScroll:

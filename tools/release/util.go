@@ -18,7 +18,7 @@ import (
 
 // baseVersion is the version of the next release; development builds are
 // named <baseVersion>-dev+<commit>.
-const baseVersion = "1.9.0"
+const baseVersion = "1.10.0"
 
 // licensesName is the generated third-party licenses file in each package.
 const licensesName = "LICENSES-THIRD-PARTY.txt"
@@ -220,4 +220,56 @@ func writeChecksums(dir string) error {
 		fmt.Fprintf(&b, "%s  %s\n", sum, n)
 	}
 	return os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(b.String()), 0o644)
+}
+
+// vcsInfo is what the release stamps into every binary, so all systems print
+// the same build line. Go's own vcs.* stamps are off (-buildvcs=false): they
+// count untracked files as modified and are missing in the read-only container.
+type vcsInfo struct {
+	commit string // full hash of HEAD; empty when unknown
+	date   string // commit time, UTC, RFC 3339 with a Z
+	dirty  bool   // tracked files differ from HEAD
+}
+
+// gitVCS reads the build information from git; zero value when unavailable.
+func gitVCS(root string) vcsInfo {
+	commit, err := capture(root, "git", "rev-parse", "HEAD")
+	if err != nil {
+		return vcsInfo{}
+	}
+	v := vcsInfo{commit: commit}
+	if s, err := capture(root, "git", "log", "-1", "--format=%cI"); err == nil {
+		v.date = utcTime(s)
+	}
+	st, err := capture(root, "git", "status", "--porcelain", "--untracked-files=no")
+	v.dirty = err != nil || st != ""
+	return v
+}
+
+// utcTime converts a strict ISO 8601 time to UTC RFC 3339; "" if unparsable.
+func utcTime(s string) string {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
+	if err != nil {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05Z")
+}
+
+// ldflags are the -X settings for internal/buildinfo; none without a commit.
+func (v vcsInfo) ldflags() []string {
+	if v.commit == "" {
+		return nil
+	}
+	const pkg = "pagezero/internal/buildinfo."
+	return []string{"-X", pkg + "commit=" + v.commit, "-X", pkg + "date=" + v.date, "-X", pkg + "dirty=" + strconv.FormatBool(v.dirty)}
+}
+
+// versionLineOK reports whether the output of `pagezero -version` is
+// "pagezero <version>", optionally followed by " (commit ..., ...)".
+func versionLineOK(got, version string) bool {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(got), "pagezero "+version)
+	if !ok {
+		return false
+	}
+	return rest == "" || strings.HasPrefix(rest, " (") && strings.HasSuffix(rest, ")")
 }

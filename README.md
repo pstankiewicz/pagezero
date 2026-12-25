@@ -11,6 +11,12 @@ C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
 music, and step through your code in VICE. Written in Go with the
 [Gio](https://gioui.org) GUI toolkit. No Electron, no telemetry, no accounts.
 
+**Built for AI agents too.** `pagezero mcp` is a built-in MCP server: an agent
+such as Claude Code edits, builds, tests, runs and debugs your project in VICE,
+reads the C64 screen, types keys into the running program and replays game
+tests, all on your machine with no network listener
+([manual 3.5](docs/manual.md#35-ai-agents-mcp)).
+
 ![PageZero stopped at a breakpoint in an interrupt handler, with registers and the I/O chips](docs/images/debugger.png)
 
 *PageZero debugging a small demo project through VICE. All screenshots show
@@ -18,7 +24,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.9](#new-in-19) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.10](#new-in-110) · [New in 1.9](#new-in-19) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -31,6 +37,7 @@ synthetic data.*
 | Native on macOS, Windows and Linux (also arm64) | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Built-in C64 emulator in the editor window (no VICE needed to run) | ✅ | ❌ | ◐ | ❌ | ✅ | ✅ | ✅ |
 | Free and open source | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ❌ |
+| MCP server for AI agents: build, test, run, debug, read the screen | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ◐ |
 | Six assemblers, three C compilers, Prog8 and BASIC dialects in one IDE | ✅ | ◐ | ◐ | ◐ | ❌ | ❌ | ❌ |
 | Source-level debugger in VICE | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ | ❌ |
 | Step back (reverse debugging) | ✅ | ❌ | ❌ | ❌ | ◐ | ❌ | ❌ |
@@ -72,10 +79,22 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
 | **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes, `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
 | **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer, TSCrunch, dali), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
+| **AI agents (MCP)** | `pagezero mcp`: an agent reads and writes the project, builds, runs unit and game tests, runs and debugs in VICE, reads the screen and types keys; standard input and output only, no network listener |
 | **Assistants and tutorials** | A BASIC assistant, a machine code assistant, built-in help pages and step-by-step tutorials |
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.10
+
+- BASIC line cost in the editor gutter, with no build: the address, LIST length and bytes of each BASIC line, for BASIC, dialect and structured BASIC files.
+- BASIC line profile (Debug > Profiler > Profile BASIC Lines): exact on the built-in emulator (every cycle counted for the line being run, ROM routines included), sampled under the VICE debugger. Heat in the gutter, a sortable BASIC Profile panel, and a profile per SUB, PROC and FUNCTION.
+- More for AI agents over MCP: `basic_cost` (static cost and profile of every BASIC line), `profile`, `answer_keys` for BASIC GET and INPUT, `warp`, `ti` (set the jiffy clock), a short warnings summary, and the screen as a PNG drawn from memory with PETSCII graphics as Unicode.
+- `pagezero -version` shows the commit and its date.
+- Game tests also start pure BASIC programs.
+- Structured BASIC: constant `if` conditions emit no test, `const` takes constant expressions, `var const` declares a constant that stays a variable, constant arithmetic is folded, shorter code, and fewer false warnings.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## New in 1.9
 
@@ -211,8 +230,11 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.9.0** (2026-12-24); see the
-[changelog](CHANGELOG.md). 1.9 gives AI agents screen, typing and listing
+Version **1.10.0** (2026-12-25); see the
+[changelog](CHANGELOG.md). 1.10 shows the cost of every BASIC line in the
+editor and profiles BASIC programs (exactly on the built-in emulator), gives
+agents `basic_cost`, `profile` and `answer_keys`, and makes structured BASIC
+fold constants and produce shorter code. 1.9 gives AI agents screen, typing and listing
 tools, adds Move Line and Duplicate Line, a `#pack` directive for structured
 BASIC, a window that remembers its size and place, more Git operations and
 debugger fixes. 1.8 is a visual review of 1.7: consistent buttons,
@@ -230,7 +252,7 @@ the IDE to other tools and added new ways to look at your code: a command line
 and an agent interface, bookmarks, snippets, macros and local history, Frame
 X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
 builds, a zero page allocator, and sending programs to real hardware. See
-[New in 1.9](#new-in-19).
+[New in 1.10](#new-in-110).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,

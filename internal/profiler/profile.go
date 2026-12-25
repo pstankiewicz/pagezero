@@ -57,6 +57,10 @@ type Profile struct {
 	Sampled bool
 	// Windows is how many history windows a sampled profile has.
 	Windows int
+	// ByAddress marks a profile with no VICE functions (the built-in
+	// emulator's): code outside the project is grouped by the ROM routine
+	// that holds it, else by its page.
+	ByAddress bool
 }
 
 // Covered is the number of cycles the instructions account for.

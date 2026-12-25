@@ -80,6 +80,13 @@ func (w *Workspace) DescribeRun(st ide.Status) string {
 
 // ProblemsOf converts the diagnostics of a tool to problems, as the commands
 // print them.
+// AllProblemsOf converts the diagnostics of a tool without a cap, for a caller
+// that filters before it caps (see CapProblems).
+func AllProblemsOf(ds []toolchain.Diagnostic) []Problem { return problemsOf(ds) }
+
+// CapProblems bounds a list as the commands do, errors first.
+func CapProblems(ps []Problem) []Problem { return capProblems(ps) }
+
 func ProblemsOf(ds []toolchain.Diagnostic) []Problem { return capProblems(problemsOf(ds)) }
 
 // OneLine makes text from outside fit one line, cut after max bytes.

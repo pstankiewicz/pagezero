@@ -10,6 +10,46 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
+### Added
+
+- MCP `wait_for_screen` allows up to 600 s and has `warp`. `type` waits until the program has started and refuses otherwise; `run` waits up to 20 s after the BASIC prompt and reports `autostart: "not started"` as an error only when sure (else `"unconfirmed"` with a warning). It returns at once when a breakpoint stops the boot.
+- MCP `type` has `wait: "read"`: returns when the keys are taken and the program waits for a key again (C64, debugger; shares the detection of `answer_keys`). `wait_for_screen` has `stable_ms`: the screen must stay unchanged that long, the blinking cursor excepted (text optional).
+- MCP `run` has `ti` (a number or `"random"`): sets the jiffy clock before the program starts (at BASIC's RUN under the debugger), so `rnd(-ti)` seeds differ. Default unchanged, runs repeat.
+- `pagezero -version` and MCP `project_info` (and the `serverInfo` title) show the commit and its date, `modified` for a changed tree, read from the Go build information when `-ldflags` set only the version.
+- MCP `run` has `warp` (VICE speed limit off through the monitor). New `answer_keys`: answers each BASIC GET/INPUT wait (KERNAL GETIN `$F142`, input wait `$E5D4`, buffer empty) with keys from a list until a screen text, N answers or a timeout; output is bounded. Tested on real VICE.
+- Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
+- BASIC line cost in the gutter of BASIC, dialect and structured BASIC files, with no build: the address of each BASIC line, its LIST length (warning colour past 80 characters) and its bytes. Shared structured BASIC lines show what each source line adds (`+7`); the tooltip has tokens and the program total. Toggle in View > Editor and Settings; manual 7.4, 10.
+- BASIC line profile (Debug > Profiler > Profile BASIC Lines): exact on the built-in emulator (every cycle counted for the line in CURLIN, ROM routines included, line starts counted), sampled under the VICE debugger. Heat in the gutter, a tooltip and a sortable BASIC Profile panel; asm lines of a .sbas file keep the routine heat. Manual 12.4.
+- MCP `basic_cost`: the static cost of every BASIC line (bytes, LIST length, tokens, address, the .sbas parts) and an optional profile: exact on the built-in emulator for seconds, frames or until READY, or sampled on a running VICE (`approximate: true`). Bounded output (max_lines, top). Manual 3.5.
+- BASIC profile per SUB, PROC and FUNCTION (the time of its own lines, calls not included; MCP `subs`, the panel's By SUB), and span timing in MCP `profile` and `basic_cost`: `from`/`to` as BASIC or .sbas lines give the passes and the min/avg/max cycles and TI jiffies between them on the built-in emulator, without changing the program. Manual 3.5, 12.4.
+- MCP `profile`: a flat list of routines with cycles, percent and calls, ROM code named after its routine (PTRGET $B08B, CHRGET $0073), plus the time per BASIC line mapped to the .sbas line. Built-in emulator (exact) or VICE's profiler with measure, start and stop. Top-N bounded. Manual 3.5.
+- Structured BASIC: an `if` whose condition folds to a constant (`const debug = 0`; whole numbers, strings, consts, + - * /, comparisons, and/or/not) emits no test. False drops the block and keeps the `else`; true keeps the block; the one-line form too. DATA that READ would find is kept; a dropped one-line IF is still checked for errors. Manual 7.4.
+- Structured BASIC: `const` takes constant expressions (`const cursor = screen_base + 40 + 6 * 40 + 5`) of numbers, strings and earlier consts with + - * /, parentheses, comparisons and AND/OR/NOT; whole-number steps only. The error points at the part that is not constant and names why (a variable, `^`, a fraction, inexact division).
+- Structured BASIC: constant arithmetic in expressions is folded (`peek(data_line + 1)` gives `peek(64)`, `map_a + 20 + o` gives `49172+o`). Only constant starts and products after + or - are folded, so evaluation order and results stay those of BASIC V2. `list 10-20` and other line-range statements are left alone.
+- Structured BASIC: `var const NAME = value` declares a constant that stays a variable, assigned once at the start of the program, so uses skip the slow re-parsing of a literal (a plain `const` is a literal). Manual 7.4 explains the cost. The editor knows it: `var const` is coloured as keywords, hover shows its value, and completion offers it.
+- Structured BASIC: an information message at the end value of a `for` that is not a constant (a V2 body runs once even when the end value is below the start); a name that is a BASIC keyword (`log$`, `step = 1`) gets "LOG is a BASIC keyword and cannot be a variable name".
+- MCP `screen` and `wait_for_screen` show PETSCII graphics as Unicode look-alikes (box drawing, suits, blocks, `╱╲╳`, `π`, `●○`) in both character sets; `graphics: "shade"` gives the 1.9.0 `▒` text (a saved wait for `▒▒` needs it). Manual 3.5.
+
+### Changed
+
+- MCP `build` and `run` return warnings as counts by kind (`warning_summary`) instead of every one; `warnings` is `summary`, `all` or `none`, `severity` filters `all`. Errors are always listed, also when the list is cut at 1000 (errors first).
+- Structured BASIC: no jump-over `goto` line before a sub, proc or function after `end`, `goto`, `return` or `run`; chains of jump-overs collapse, and a jump to the end of the program becomes `end`. Saves lines in type-in listings.
+- Structured BASIC: shorter code. `if c then exit do` and other jumps compile to `if c then 120` (no `goto`), and a loop condition that is one comparison gets the opposite comparison (`if ke$="" then 70`, not `if(ke$<>"")=0 then 70`). AND, OR and NOT keep the `(c)=0` form.
+
+### Fixed
+
+- MCP `screen` `png` of a stopped program is drawn from current memory (screen, colour RAM, registers, character set), so it matches the text; a running program still gets VICE's last frame.
+- MCP `wait_for_screen` right after `run` no longer matches the boot screen (uninitialised RAM, the BASIC banner): it matches once the program has loaded and RUN has run (C64, loads at $0801; also a machine code program that uses $2D/$2E), and says `started: false` otherwise.
+- MCP `wait_stop` `until_ready` returns at once when BASIC is already at READY (the program ended before the stop was armed; `already_ready`), and removes a stop at READY it armed itself, on timeout (`ready_stop_disarmed`) or when another stop ends the wait (one from `run` `stop_at_ready` stays), so it no longer fires on a later END. `already_ready` is a guess: see manual 3.5.
+- Structured BASIC: the "DIM after its use" warning follows run order: a use inside a `sub`, `proc` or `function` body no longer counts as before a DIM in the main code.
+- Structured BASIC: no false "used before it gets a value" warning for a global that a `sub`, `proc` or `function` body reads when the program assigns it somewhere. The check follows the text, not the calls. Locals, parameters and globals never assigned still warn.
+
+### Documentation
+
+- `docs/game-tests.md` describes the MCP `game_test` tool and the BASIC mode; manual 3.5 says to restart the MCP client after an upgrade (some clients keep the old tool schemas) and that a build deletes the previous output first.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added
