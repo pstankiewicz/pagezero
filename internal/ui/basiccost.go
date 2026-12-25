@@ -77,7 +77,7 @@ type bcUI struct {
 
 	// The profile.
 	mode     int
-	sess     *emu.Session      // the built-in machine measured
+	sess     *emu.Session       // the built-in machine measured
 	sampler  *basiccost.Sampler // VICE
 	stopSamp chan struct{}
 	sampDone chan struct{}

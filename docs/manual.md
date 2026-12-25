@@ -637,6 +637,51 @@ never trusts a folder by itself, and the agent has no tool for it.
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
   sources changed after the build.
+- `basic_cost`: builds a BASIC or structured BASIC target and returns the
+  cost of every stored BASIC line: `bytes` in memory (the link, the line
+  number, the tokenised text and the closing zero), `list_length` with
+  `over_screen_line` past the 80 characters of the C64 screen editor, the
+  keyword `tokens` and the `address`, plus the program's total (lines, bytes
+  with the end marker, start and end address). For structured BASIC each
+  line has `source`: the `.sbas` lines in it with what each adds; the first
+  carries the 5-byte line header, the others start with their `:`, and the
+  parts add up to the line. `file` keeps only the lines with code from one
+  project file (an include), `max_lines` caps the list (default 300, at most
+  2000). `profile` adds a measured run:
+  - `"builtin"` builds and runs the program headless on the built-in
+    emulator (C64 only, the ROMs as for the emulator panel) for `seconds`
+    of C64 time (default 10) or `frames`, and by default stops when the
+    program ends at READY (`until_ready`); `type` puts up to 64 characters
+    in the keyboard buffer once the program runs. Every CPU cycle is counted
+    for the BASIC line in CURLIN (`$39`/`$3A`), ROM routines and interrupts
+    included; a line's `count` is how often it started (a NEXT or RETURN
+    that goes on in the middle of a line does not start it). Time at READY
+    and in direct mode is reported as `direct`, not given to a line. This is
+    exact (`approximate: false`).
+  - `"vice"` samples CURLIN of the program running under the debugger (call
+    `run` first) every 20 ms for `seconds` (default 5, at most 120): the
+    result has `samples` and percent only, and `approximate: true`. A
+    program that waits at READY keeps its last line in CURLIN, so those
+    samples go to that line.
+
+  `hot` lists the top lines by time (`top`, default 20, at most 500), with
+  their `.bas` or `.sbas` line.
+- `profile`: where the program spends its CPU time. A flat list of routines
+  with `cycles`, `percent` and `calls`: the project's routines by name with
+  file and line, ROM code by the name of its documented routine (`PTRGET
+  $B08B`, `CHRGET $0073`, from the same tables as the memory documentation;
+  code with no documented routine as its address page), and for a BASIC or
+  structured BASIC target the time per BASIC line with its source line (the
+  same counts as `basic_cost`; `basic_lines` turns them on or off).
+  `emulator: "builtin"` (default) builds and runs the target headless on the
+  built-in emulator with the same `seconds`, `frames`, `until_ready` and
+  `type` as `basic_cost`: exact. `emulator: "vice"` measures the program
+  running under the debugger with VICE's own profiler: `action: "measure"`
+  (default) counts for `seconds` (default 5, at most 600), `"start"` resets
+  the counts and returns at once, `"stop"` returns what was counted since
+  the start. VICE counts every cycle of the routines; the BASIC lines are
+  sampled and marked `approximate`. `top` bounds both lists (default 30, at
+  most 500).
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
