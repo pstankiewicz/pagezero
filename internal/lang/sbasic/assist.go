@@ -48,7 +48,7 @@ func assistMapped(r *Result) []mapped {
 		return nil
 	}
 	var out []mapped
-	for _, f := range basic.AssistChecks([]byte(r.Text), r.Dialect, assistChecks) {
+	for _, f := range basic.AssistChecksRoutines([]byte(r.Text), r.Dialect, assistChecks, r.routineLines()) {
 		if f.Line < 0 || f.Line >= len(r.Lines) {
 			continue
 		}
@@ -198,4 +198,31 @@ func inQuotes(text []byte, i int) bool {
 		}
 	}
 	return q
+}
+
+// routineLines returns the numbers of the BASIC lines made only of SUB,
+// PROC and FUNCTION bodies: they run when called, not in listing order.
+func (r *Result) routineLines() map[int]bool {
+	if len(r.Subs) == 0 {
+		return nil
+	}
+	in := func(p Part) bool {
+		for _, s := range r.Subs {
+			if s.End > 0 && s.File == p.File && p.Line >= s.Pos.Line && p.Line <= s.End {
+				return true
+			}
+		}
+		return false
+	}
+	out := map[int]bool{}
+	for _, ln := range r.Lines {
+		all := len(ln.Parts) > 0
+		for _, p := range ln.Parts {
+			all = all && in(p)
+		}
+		if all {
+			out[ln.Number] = true
+		}
+	}
+	return out
 }

@@ -14,19 +14,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
 - MCP `screen` and `wait_for_screen` show PETSCII graphics as Unicode look-alikes (box drawing, suits, blocks, `╱╲╳`, `π`, `●○`) in both character sets; `graphics: "shade"` gives the old `▒`. Table-driven; manual 3.5.
-
-### Fixed
-
-- MCP `screen` `png` of a stopped program is drawn from current memory (screen, colour RAM, registers, character set), so it matches the text; a running program still gets VICE's last frame.
-- MCP `wait_for_screen` right after `run` no longer matches the boot screen (uninitialised RAM, the BASIC banner): it matches once the program has loaded and RUN has run (C64, loads at $0801), and says `started: false` otherwise.
-- MCP `wait_stop` `until_ready` returns at once when BASIC is already at READY (the program ended before the stop was armed; `already_ready`), and on timeout removes the stop at READY (`ready_stop_disarmed`), so it no longer fires on the END of a later RUN.
-
-### Documentation
-
-- `docs/game-tests.md` describes the MCP `game_test` tool and the BASIC mode; manual 3.5 says to restart the MCP client after an upgrade (some clients keep the old tool schemas) and that a build deletes the previous output first.
-- Structured BASIC: an `if` whose condition folds to a constant (`const debug = 0`; numbers, strings, consts, arithmetic, comparisons, and/or/not) emits no test. False drops the block and keeps the `else`, true keeps the block. Also the one-line `if const then stmt`. Debug code costs nothing in a release listing. Manual 7.4.
-- Structured BASIC: `const` takes constant expressions (`const cursor = screen_base + 40 + 6 * 40 + 5`) of numbers, strings and earlier consts with + - * /, parentheses, comparisons and AND/OR/NOT; whole-number steps only. A non-constant part is an error that points at it.
-- Structured BASIC: constant arithmetic in expressions is folded (`peek(data_line + 1)` gives `peek(64)`, `map_a + 20 + o` gives `49172+o`). Only constant starts and products after + or - are folded, so evaluation order and results stay those of BASIC V2.
+- Structured BASIC: an `if` whose condition folds to a constant (`const debug = 0`; whole numbers, strings, consts, + - * /, comparisons, and/or/not) emits no test. False drops the block and keeps the `else`; true keeps the block. DATA in a dropped block is kept (READ finds it anyway). Also the one-line form. Manual 7.4.
+- Structured BASIC: `const` takes constant expressions (`const cursor = screen_base + 40 + 6 * 40 + 5`) of numbers, strings and earlier consts with + - * /, parentheses, comparisons and AND/OR/NOT; whole-number steps only. The error points at the part that is not constant and names why (a variable, `^`, a fraction, inexact division).
+- Structured BASIC: constant arithmetic in expressions is folded (`peek(data_line + 1)` gives `peek(64)`, `map_a + 20 + o` gives `49172+o`). Only constant starts and products after + or - are folded, so evaluation order and results stay those of BASIC V2. `list 10-20` and other line-range statements are left alone.
+- Structured BASIC: `var const NAME = value` declares a constant that stays a variable, assigned once at the start of the program, so uses skip the slow re-parsing of a literal (a plain `const` is a literal). Manual 7.4 explains the cost.
+- Structured BASIC: an information message at the end value of a `for` that is not a constant (a V2 body runs once even when the end value is below the start); a name that is a BASIC keyword (`log$`, `step = 1`) gets "LOG is a BASIC keyword and cannot be a variable name".
 
 ### Changed
 
@@ -35,7 +27,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Structured BASIC: the "DIM after its use" warning follows run order: a use inside a `sub`, `proc` or `function` body no longer counts as before a DIM in the main code.
+- MCP `screen` `png` of a stopped program is drawn from current memory (screen, colour RAM, registers, character set), so it matches the text; a running program still gets VICE's last frame.
+- MCP `wait_for_screen` right after `run` no longer matches the boot screen (uninitialised RAM, the BASIC banner): it matches once the program has loaded and RUN has run (C64, loads at $0801), and says `started: false` otherwise.
+- MCP `wait_stop` `until_ready` returns at once when BASIC is already at READY (the program ended before the stop was armed; `already_ready`), and on timeout removes the stop at READY (`ready_stop_disarmed`), so it no longer fires on the END of a later RUN.
 - Structured BASIC: no false "used before it gets a value" warning for a global that a `sub`, `proc` or `function` body reads when the program assigns it somewhere. The check follows the text, not the calls. Locals, parameters and globals never assigned still warn.
+
+### Documentation
+
+- `docs/game-tests.md` describes the MCP `game_test` tool and the BASIC mode; manual 3.5 says to restart the MCP client after an upgrade (some clients keep the old tool schemas) and that a build deletes the previous output first.
 
 ## [1.9.0] - 2026-12-24
 

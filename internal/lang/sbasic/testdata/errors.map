@@ -8,4 +8,4 @@ testdata/errors.sbas:3:1: error: label a again (first on line 2)
 testdata/errors.sbas:4:1: error: IF without its end (END IF)
 testdata/errors.sbas:4:4: warning: x is used before it gets a value (it starts as 0)
 testdata/errors.sbas:6:6: error: a condition is missing
-testdata/errors.sbas:7:11: error: const k is not a constant expression: use numbers, strings and earlier consts with + - * /, parentheses, AND, OR, NOT and comparisons; every step must give a whole number (this part does not)
+testdata/errors.sbas:7:11: error: const k uses a name that is not an earlier const: a const can use only numbers, strings and consts defined before it

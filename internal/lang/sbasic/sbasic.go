@@ -97,6 +97,7 @@ const (
 	CodeBlock       = "block"           // unbalanced or misplaced block words
 	CodeName        = "name"            // name collisions and exhausted names
 	CodeConst       = "const"
+	CodeFor         = "for-once" // FOR with a bound that is not a constant
 	CodeSub         = "sub"
 	CodeInclude     = "include"
 	CodeDialect     = "dialect" // an unknown or misplaced #dialect line

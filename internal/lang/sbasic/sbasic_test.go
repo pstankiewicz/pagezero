@@ -103,7 +103,7 @@ func TestProblemTable(t *testing.T) {
 		{"for unclosed", "for i = 1 to 3\nprint i\n", "1: FOR without its end"},
 		{"sub unclosed", "sub f()\nprint 1\n", "1: SUB without its end (END SUB)"},
 		{"nested sub", "sub f()\nsub g()\nend sub\nend sub\n", "2: a SUB cannot be inside"},
-		{"const", "const x = y\n", "1: const x is not a constant expression"},
+		{"const", "const x = y\n", "1: const x uses a name that is not an earlier const"},
 		{"const twice", "const x = 1\nconst x = 2\n", "2: const x again"},
 		{"hex too big", "poke 1, $10000\n", "1: $10000 is over 65535"},
 		{"stray byte", "print 1 \x01\n", "1: '\x01' cannot be used here"},

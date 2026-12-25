@@ -1767,16 +1767,23 @@ constant costs nothing: the compiler decides it and emits no test. With
       print "frame "; fr
     end if
 
-The condition may use numbers, strings, consts, `+ - * /`, the comparisons
-and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2, so
-`not 1` is -2, which counts as true). A false `if` drops its block and keeps
+The condition may use whole numbers, strings, consts, `+ - * /`, the
+comparisons and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2,
+so `not 1` is -2, which counts as true). A number with a fraction or beyond
+2 to the power 31, a value outside -32768 to 32767 for `and`, `or` and `not`,
+and a division that is not exact are not folded: the C64 decides them. Strings
+are compared as PETSCII (lower case before capitals, `\` equal to `|`), and a
+string with a `{control code}` is folded only when both sides are the same
+text; any other comparison stays a test. A false `if` drops its block and keeps
 the `else`; a true one keeps the block and drops the `else`; `elseif`
 conditions that are constants are folded the same way, and the first one that
 is not goes back to a normal test. The one-line `if debug then print x` at
 the start of a line works too (it is dropped, or kept as the plain
 statement). A condition with a variable, a function call or `^` is a normal
 test. The dropped code is not compiled at all, so its mistakes and warnings
-are not reported either. A label inside a dropped block that other code jumps
+are not reported either. `data` in it is the exception: it is kept and
+emitted in order, because READ finds DATA wherever it is, whatever the `if`
+decides (as in BASIC V2). A label inside a dropped block that other code jumps
 to is an error ("label ... is inside an IF block that its constant condition
 removes"), and a `sub`, `proc` or `function` defined there is an error too:
 define those outside the block.
@@ -1794,6 +1801,41 @@ and constant products after `+` or `-` are folded, so the order of evaluation
 (and every result) stays as BASIC V2 would compute it; `y + 1 + 2` is left
 alone.
 
+**Literals cost time, variables are faster: `var const`.** BASIC V2 parses
+every number in the listing again each time the line runs, while a variable
+is found by name. One `plot` call with literal addresses took 25 ms against
+10 ms with variables in VICE, and a number such as `3.14159265` costs far more
+than a variable. A plain `const` is a literal everywhere it is used, so the
+readable form is the slow one in a hot loop. `var const NAME = value` takes
+the same constant expressions, but the name stays a variable: the compiler
+assigns it once at the start of the program (before all other code, in the
+order of the declarations) and every use reads the variable.
+
+    var const screen = 1024
+    var const title$ = "frostline"
+    poke screen + 1, 1
+
+A string name needs a string value and a number name a number. Use plain
+`const` where speed does not matter or where the value must fold (`if debug`,
+`const` expressions); a `var const` is a variable at run time and does not
+fold.
+
+**A FOR body runs at least once.** In BASIC V2 `for k = 1 to 0` runs its body
+once, whatever the end value. When the end value is not a constant (`for k =
+1 to died`) the compiler reports an information message at it, because the
+loop needs a test before it when the value can be too small
+(`if died > 0 then`). FOR itself is compiled as written.
+
+**Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
+`for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
+be a variable name". Long names that only contain a keyword (`score`, `tofu`)
+are fine, because every long name becomes a short BASIC name of its own.
+
+**DIM and subroutines.** The "DIM after its use" warning follows the order
+the program runs: a use inside a `sub`, `proc` or `function` body does not
+count as before a DIM in the main code, since the body only runs when it is
+called. A use in the main code before the DIM still warns.
+
 **Shorter code.** `if c then exit do`, `exit for` and other jumps compile to
 `if c then 120` (no `goto`). A loop that tests a single comparison (`loop until
 key$ <> ""`) gets the opposite comparison (`if key$="" then 70`), strings and
@@ -1803,7 +1845,13 @@ form, because those operators work on the bits of -1 and 0 in BASIC V2. No
 jump-over line is written before a `sub`, `proc` or `function` when the code
 before it ends with `end`, `goto`, `return` or `run`; the jump over a routine
 at the very end of the program is an `end`, and a chain of jump-overs
-(`goto 190` to a line that is only `goto 320`) is cut to one jump.
+(`goto 190` to a line that is only `goto 320`) is cut to one jump. A label
+that `restore` points to keeps its line (the jump-over), because `restore`
+reads the line itself. After `stop` the jump-over line stays, since `cont`
+continues after `stop`. After `end`, `goto`, `return` or `run` it is not
+written, so `cont` after an `end` that is followed by a routine continues
+into the routine's body (and ends with ?RETURN WITHOUT GOSUB); this matters
+only while debugging.
 
 ### 7.5 Other external programs
 
