@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -256,6 +257,13 @@ func TestHardwareSDFolderClickDoesNoFileIO(t *testing.T) {
 	if err := settings.SetHardwareString(s.cfg.SettingsPath(), "sd_folder", ""); err != nil {
 		t.Fatal(err)
 	}
+	// The write told the subscriber, which marked the cache stale; the next
+	// read would start a background reload that legitimately sees the new
+	// file (a race with the loop below on a busy host). Mark the cache fresh
+	// so any read of the file in the loop is a read on the click path.
+	s.hw.mu.Lock()
+	s.hw.at = time.Now()
+	s.hw.mu.Unlock()
 	for i := 0; i < 20; i++ {
 		if got := s.hwSDFolder(); got != dir {
 			t.Fatalf("hwSDFolder read the settings file: %q", got)
