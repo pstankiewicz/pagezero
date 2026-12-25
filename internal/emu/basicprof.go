@@ -84,9 +84,15 @@ type ProfileRun struct {
 	NTSC bool
 }
 
+// maxBootFrames bounds the frames a ProfileRun waits for the READY prompt
+// (a stock C64 is there after about 130; an unknown KERNAL autostarts after
+// 3.5 million cycles, 180 frames).
+const maxBootFrames = 400
+
 // ProfileResult is what a ProfileRun found.
 type ProfileResult struct {
 	Profile *basiccost.Profile
+	// Frames counts from the moment the program is in memory.
 	// Routines is the instruction profile of the same run, from the
 	// autostart on.
 	Routines *profiler.Profile
@@ -121,6 +127,20 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 	}
 	p := m.StartLineProfile()
 	res := ProfileResult{CountsStarts: p.CountsStarts}
+	// The boot to READY (about 130 frames) does not count against Frames.
+	for boot := 0; m.AutostartPending() && boot < maxBootFrames; boot++ {
+		if boot%25 == 0 {
+			if err := ctx.Err(); err != nil {
+				res.Profile, res.Routines = ProfileOf(p), RoutineProfileOf(p)
+				return res, err
+			}
+		}
+		if m.RunFrame() == c64emu.StopJam {
+			res.Jammed = true
+			res.Profile, res.Routines = ProfileOf(m.StopLineProfile()), RoutineProfileOf(p)
+			return res, nil
+		}
+	}
 	typed := r.Type == ""
 	var cerr error
 	for res.Frames < max(r.Frames, 1) {

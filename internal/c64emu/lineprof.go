@@ -112,3 +112,7 @@ func (m *Machine) lineTick(p *LineProfile, pc int, cycles uint64) {
 	}
 	p.Cycles[int(lo)|int(hi)<<8] += cycles
 }
+
+// AutostartPending reports whether an autostart waits for the READY prompt
+// (the program is not in memory yet).
+func (m *Machine) AutostartPending() bool { return m.auto != nil }

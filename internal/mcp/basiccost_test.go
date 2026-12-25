@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/profiler"
 	"pagezero/internal/settings"
 )
 
@@ -121,5 +122,90 @@ func TestBasicCostVICESampled(t *testing.T) {
 	hot := got["hot"].([]any)
 	if len(hot) != 1 || hot[0].(map[string]any)["basic_line"].(float64) != 100 || hot[0].(map[string]any)["percent"].(float64) != 100 {
 		t.Errorf("hot %v", hot)
+	}
+}
+
+const loopAsm = `* = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+start   ldx #0
+spin    inx
+        bne spin
+        jsr $ffe4
+        jmp start
+`
+
+// The profile tool on the built-in emulator: the project's routines by
+// label and line, the ROM's by name, and the BASIC lines of a BASIC target.
+func TestProfileBuiltin(t *testing.T) {
+	exe, err := exec.LookPath("x64sc")
+	if err != nil {
+		t.Skip("no VICE installation (x64sc) on the PATH")
+	}
+	r := newRig(t, opts{files: costFiles(map[string]string{"src/main.asm": loopAsm}),
+		set: func(s *settings.Settings) { s.Vice = map[string]string{"c64": exe} }})
+	r.init()
+	got := r.ok("profile", map[string]any{"target": "asm", "seconds": 1, "top": 5})
+	rows, _ := got["routines"].([]any)
+	if len(rows) == 0 || len(rows) > 5 || got["approximate"] != false {
+		t.Fatalf("%v", got)
+	}
+	first := rows[0].(map[string]any)
+	if first["name"] != "spin" || first["project"] != true || first["file"] != "src/main.asm" || first["percent"].(float64) < 50 {
+		t.Errorf("hottest %v", first)
+	}
+	named := false // a ROM routine by its name (CRUNCH tokenizes the typed SYS)
+	for _, x := range rows {
+		m := x.(map[string]any)
+		named = named || m["project"] == false && !strings.HasPrefix(m["name"].(string), "$")
+	}
+	if !named {
+		t.Errorf("no named ROM routine in %v", rows)
+	}
+	if got["basic_lines"] != nil {
+		t.Errorf("BASIC lines for an assembler target: %v", got["basic_lines"])
+	}
+	got = r.ok("profile", map[string]any{"target": "bas"})
+	if bl := got["basic_lines"].([]any); len(bl) != 4 || bl[0].(map[string]any)["basic_line"].(float64) != 10 {
+		t.Errorf("BASIC lines %v", got["basic_lines"])
+	}
+	if _, isErr, text := r.tool("profile", map[string]any{"action": "start"}); !isErr || !strings.Contains(text, "vice") {
+		t.Errorf("start on the built-in emulator: %q", text)
+	}
+}
+
+// The profile tool on VICE: start, stop, and a measure with the BASIC lines.
+func TestProfileVICE(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{files: costFiles(nil)})
+	r.init()
+	if _, isErr, text := r.tool("profile", map[string]any{"emulator": "vice"}); !isErr || !strings.Contains(text, "run") {
+		t.Fatalf("no session: %q", text)
+	}
+	r.dbg.Prof = &profiler.Profile{Total: 100, Instrs: []profiler.InstrStat{
+		{Addr: 0xB0A0, Cycles: 60, Count: 1, Func: 0xB08B}, {Addr: 0x0810, Cycles: 40, Count: 1, Func: 0x0810},
+	}}
+	if run := r.ok("run", map[string]any{"target": "asm"}); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	r.dbg.Mem[0x39], r.dbg.Mem[0x3A] = 20, 0
+	if _, isErr, text := r.tool("profile", map[string]any{"emulator": "vice", "action": "stop"}); !isErr || !strings.Contains(text, "start") {
+		t.Errorf("stop before start: %q", text)
+	}
+	got := r.ok("profile", map[string]any{"emulator": "vice", "target": "bas", "seconds": 1})
+	rows := got["routines"].([]any)
+	if len(rows) != 2 || rows[0].(map[string]any)["name"] != "PTRGET" || rows[0].(map[string]any)["address"] != "$B08B" {
+		t.Errorf("routines %v", rows)
+	}
+	bl := got["basic_lines"].([]any)
+	if len(bl) != 1 || bl[0].(map[string]any)["basic_line"].(float64) != 20 || bl[0].(map[string]any)["line"].(float64) != 2 {
+		t.Errorf("BASIC lines %v", bl)
+	}
+	if st := r.ok("profile", map[string]any{"emulator": "vice", "action": "start"}); st["counting"] != true {
+		t.Errorf("start %v", st)
+	}
+	if got := r.ok("profile", map[string]any{"emulator": "vice", "action": "stop"}); got["routines"] == nil {
+		t.Errorf("stop %v", got)
 	}
 }

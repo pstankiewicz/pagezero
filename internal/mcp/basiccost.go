@@ -108,25 +108,11 @@ var toolBasicCost = &tool{
 			res.isError = true
 			return res
 		}
-		if len(t.Sources) != 1 {
-			return errResult("The target needs exactly one source.")
-		}
-		srcAbs, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
-		if err != nil {
-			return errResult("The source is not in the project folder.")
-		}
-		data, err := fsutil.ReadCapped(srcAbs, maxSourceRead)
-		if err != nil {
-			return errResult("Cannot read the source: " + cli.OneLine(err.Error(), 200))
+		st, r := costStatic(p, t, structured)
+		if r != nil {
+			return r
 		}
 		mach, _ := p.MachineProfile()
-		relOf := func(f string) (string, bool) {
-			rel, ok := p.Rel(filepath.FromSlash(f))
-			return filepath.ToSlash(rel), ok
-		}
-		mainRel, _ := relOf(srcAbs)
-		st, _ := basiccost.Compute(basiccost.Source{Structured: structured, Path: srcAbs, Rel: mainRel, Data: data, Machine: mach,
-			Dialect: t.Dialect, BasicStart: t.BasicStart, Root: p.Root, FS: projectFS{p}, RelOf: relOf})
 
 		out := map[string]any{"target": ws.Target(), "output": doc.Output, "total": st.Total, "screen_line": st.Screen}
 		var prof *basiccost.Profile
@@ -168,58 +154,98 @@ var toolBasicCost = &tool{
 			return errResult("profile is none, builtin or vice.")
 		}
 
-		type costLine struct {
-			basiccost.Line
-			Measured *basiccost.Stat `json:"measured,omitempty"`
-		}
-		var lines []costLine
-		shown := 0
-		for _, l := range st.Lines {
-			if a.File != "" && !hasPart(l, a.File) {
-				continue
-			}
-			shown++
-			if len(lines) >= a.MaxLines {
-				continue
-			}
-			cl := costLine{Line: l}
-			if ms, ok := prof.Stat(l.Number); ok {
-				cl.Measured = &ms
-			}
-			lines = append(lines, cl)
-		}
-		out["lines"] = lines
-		if shown > len(lines) {
-			out["truncated"] = fmt.Sprintf("%d of %d lines shown; raise max_lines or use file.", len(lines), shown)
-		}
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "%d BASIC lines, %d bytes ($%04X-$%04X), %d tokens, %d over the screen line.\n",
 			st.Total.Lines, st.Total.Bytes, st.Total.Start, st.Total.End-1, st.Total.Tokens, st.Total.ListOver)
+		costLinesOut(out, st, prof, a.File, a.MaxLines)
 		if prof != nil {
-			type hot struct {
-				basiccost.Stat
-				File string `json:"file,omitempty"`
-				Line int    `json:"line,omitempty"`
-			}
-			var hots []hot
-			for _, h := range prof.Top(a.Top) {
-				f, ln, _ := st.SourceOf(h.Line)
-				hots = append(hots, hot{Stat: h, File: f, Line: ln})
-				where := ""
-				if f != "" {
-					where = " (" + f + ":" + strconv.Itoa(ln) + ")"
-				}
-				if prof.Approximate {
-					fmt.Fprintf(&sb, "line %d%s: ~%.2f%% (%d samples)\n", h.Line, where, h.Percent, h.Samples)
-				} else {
-					fmt.Fprintf(&sb, "line %d%s: %.2f%%, %d cycles, %d starts\n", h.Line, where, h.Percent, h.Cycles, h.Count)
-				}
-			}
-			out["hot"] = hots
+			out["hot"] = costHot(&sb, st, prof, a.Top)
 		}
 		b, _ := marshal(out)
 		return textResult(sb.String()+"\n"+string(b), out)
 	},
+}
+
+// costStatic is the static cost of a BASIC or structured BASIC target, read
+// from its source as the build reads it.
+func costStatic(p *project.Project, t *project.Target, structured bool) (*basiccost.Static, *toolResult) {
+	if len(t.Sources) != 1 {
+		return nil, errResult("The target needs exactly one source.")
+	}
+	srcAbs, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
+	if err != nil {
+		return nil, errResult("The source is not in the project folder.")
+	}
+	data, err := fsutil.ReadCapped(srcAbs, maxSourceRead)
+	if err != nil {
+		return nil, errResult("Cannot read the source: " + cli.OneLine(err.Error(), 200))
+	}
+	mach, _ := p.MachineProfile()
+	relOf := func(f string) (string, bool) {
+		rel, ok := p.Rel(filepath.FromSlash(f))
+		return filepath.ToSlash(rel), ok
+	}
+	mainRel, _ := relOf(srcAbs)
+	st, _ := basiccost.Compute(basiccost.Source{Structured: structured, Path: srcAbs, Rel: mainRel, Data: data, Machine: mach,
+		Dialect: t.Dialect, BasicStart: t.BasicStart, Root: p.Root, FS: projectFS{p}, RelOf: relOf})
+	return st, nil
+}
+
+// costLine is a BASIC line of the result, with what a profile measured.
+type costLine struct {
+	basiccost.Line
+	Measured *basiccost.Stat `json:"measured,omitempty"`
+}
+
+// costLinesOut puts the BASIC lines (at most max, only those with code from
+// file when it is set) into out.
+func costLinesOut(out map[string]any, st *basiccost.Static, prof *basiccost.Profile, file string, maxLines int) {
+	var lines []costLine
+	shown := 0
+	for _, l := range st.Lines {
+		if file != "" && !hasPart(l, file) {
+			continue
+		}
+		shown++
+		if len(lines) >= maxLines {
+			continue
+		}
+		cl := costLine{Line: l}
+		if ms, ok := prof.Stat(l.Number); ok {
+			cl.Measured = &ms
+		}
+		lines = append(lines, cl)
+	}
+	out["lines"] = lines
+	if shown > len(lines) {
+		out["truncated"] = fmt.Sprintf("%d of %d lines shown; raise max_lines or use file.", len(lines), shown)
+	}
+}
+
+// costHotLine is one of the hottest BASIC lines, with its source line.
+type costHotLine struct {
+	basiccost.Stat
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
+}
+
+// costHot lists the top hottest BASIC lines, also as text into sb.
+func costHot(sb *strings.Builder, st *basiccost.Static, prof *basiccost.Profile, top int) []costHotLine {
+	var hots []costHotLine
+	for _, h := range prof.Top(top) {
+		f, ln, _ := st.SourceOf(h.Line)
+		hots = append(hots, costHotLine{Stat: h, File: f, Line: ln})
+		where := ""
+		if f != "" {
+			where = " (" + f + ":" + strconv.Itoa(ln) + ")"
+		}
+		if prof.Approximate {
+			fmt.Fprintf(sb, "line %d%s: ~%.2f%% (%d samples)\n", h.Line, where, h.Percent, h.Samples)
+		} else {
+			fmt.Fprintf(sb, "line %d%s: %.2f%%, %d cycles, %d starts\n", h.Line, where, h.Percent, h.Cycles, h.Count)
+		}
+	}
+	return hots
 }
 
 // hasPart reports whether a BASIC line has code from a project file.
