@@ -737,3 +737,31 @@ func TestAutostartUnconfirmedIsWarning(t *testing.T) {
 		t.Fatalf("type refused: %q", text)
 	}
 }
+
+// Item 39: a stop nobody asked for (the emulator halted at reset) while run
+// waits for RUN does not stay: run says "late", takes the hook out and leaves
+// the program running.
+func TestRunTILateLeavesRunning(t *testing.T) {
+	old := runHookWait
+	runHookWait = 300 * time.Millisecond
+	defer func() { runHookWait = old }()
+	r := newRig(t, opts{})
+	r.init()
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(20 * time.Millisecond)
+		r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	}()
+	run := r.ok("run", map[string]any{"ti": "random", "warp": true})
+	if run["ti_applied"] != "late (RUN was not seen)" {
+		t.Fatalf("%v", run)
+	}
+	if sess, _ := run["session"].(map[string]any); sess == nil || sess["state"] != "running" {
+		t.Fatalf("the program is not running: %v", run["session"])
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(hookRun); ok {
+		t.Error("the RUN hook stayed")
+	}
+}

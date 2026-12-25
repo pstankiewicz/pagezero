@@ -268,6 +268,9 @@ var toolRun = &tool{
 			tiHook()
 			tiHook = func() {}
 		}
+		if debug {
+			s.settleRun(ctx, ctl.Debug())
+		}
 		// The autostart can fail (keys typed on the boot screen, a hung
 		// machine): say so instead of reporting a start.
 		mach := ""

@@ -159,3 +159,16 @@ func TestRealDriveStableAtInput(t *testing.T) {
 		t.Fatalf("stable %v", got)
 	}
 }
+
+// Item 39: ti random with warp leaves the program running.
+func TestRealDriveTIWarp(t *testing.T) {
+	r := driveRig(t, "10 print \"hr\";int(ti/216000);\"x\"\n20 goto 20\n")
+	run := r.ok("run", map[string]any{"ti": "random", "warp": true})
+	t.Logf("run %v", run)
+	if run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "hr", "timeout_seconds": 30}); got["found"] != true {
+		t.Fatalf("screen %v", got)
+	}
+}
