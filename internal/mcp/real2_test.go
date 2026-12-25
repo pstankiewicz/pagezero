@@ -172,3 +172,21 @@ func TestRealDriveTIWarp(t *testing.T) {
 		t.Fatalf("screen %v", got)
 	}
 }
+
+// R70-B1: run with ti continues once; a breakpoint at line 20 stops the
+// program every time.
+func TestRealDriveTIKeepsBreakpoint(t *testing.T) {
+	r := driveRig(t, "10 a=ti\n20 print a\n30 goto 30\n")
+	r.ok("set_breakpoint", map[string]any{"file": "src/a.bas", "line": 2})
+	for i := range 10 {
+		run := r.ok("run", map[string]any{"ti": 1000})
+		if run["started"] != true {
+			t.Fatalf("round %d: run %v", i, run)
+		}
+		ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 15})
+		if ws["timed_out"] != false {
+			t.Fatalf("round %d: the breakpoint was let go: %v", i, ws)
+		}
+		r.ok("stop", nil)
+	}
+}
