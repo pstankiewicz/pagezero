@@ -41,6 +41,15 @@ type LineProfile struct {
 	// Running says a program line started and READY was not reached
 	// since (known ROM only).
 	Running bool
+	// PCCycles and PCCount are the cycles and the executions of the
+	// instruction at each address (the routine profile), counted from the
+	// moment an autostart has put the program in memory (or from the start,
+	// without one). The 7 cycles of an interrupt sequence go to
+	// IntrCycles; banking is not told apart (RAM under a ROM counts at the
+	// same address).
+	PCCycles   [0x10000]uint64
+	PCCount    [0x10000]uint64
+	IntrCycles uint64
 }
 
 // StartLineProfile starts a new BASIC line profile (dropping one that runs).
@@ -71,11 +80,20 @@ func (m *Machine) basicHas(addr int, code []byte) bool {
 	return true
 }
 
-// lineTick adds the cycles of one step to the current line; pc is the
-// address of the instruction that ran (-1 for an interrupt sequence or a
-// trap).
+// lineTick adds the cycles of one step to the current line and the
+// instruction; pc is the
+// address of the instruction that ran, or of the trapped KERNAL entry (-1
+// for an interrupt sequence).
 func (m *Machine) lineTick(p *LineProfile, pc int, cycles uint64) {
 	p.Elapsed += cycles
+	if m.auto == nil {
+		if pc >= 0 {
+			p.PCCycles[pc] += cycles
+			p.PCCount[pc]++
+		} else {
+			p.IntrCycles += cycles
+		}
+	}
 	lo, hi := m.ram[0x39], m.ram[0x3A]
 	if p.CountsStarts && pc >= 0 && m.rmap[0xA] == mBasic {
 		switch pc {

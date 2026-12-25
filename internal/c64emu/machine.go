@@ -529,7 +529,7 @@ func (m *Machine) run(end uint64) StopReason {
 			if pc >= 0xE000 && m.rmap[0xE] == mKernal && m.trap(pc) {
 				c.Cycles += trapCycles
 				if p := m.lprof; p != nil {
-					m.lineTick(p, -1, c.Cycles-before)
+					m.lineTick(p, int(pc), c.Cycles-before)
 				}
 				if m.stopReq { // a watchpoint on memory the LOAD wrote
 					m.stopReq = false

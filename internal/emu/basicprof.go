@@ -5,6 +5,7 @@ import (
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/c64emu"
+	"pagezero/internal/profiler"
 	"pagezero/internal/vicii"
 )
 
@@ -44,6 +45,24 @@ func ProfileOf(p *c64emu.LineProfile) *basiccost.Profile {
 	return basiccost.FromCounts(p.Cycles[:], starts, p.Direct, p.Elapsed)
 }
 
+// RoutineProfileOf turns the instruction counts of a machine's profile into
+// a profile for profiler.Analyze (by address: there are no VICE functions);
+// the cycles of interrupt sequences are in Total but in no instruction. nil
+// for nil.
+func RoutineProfileOf(p *c64emu.LineProfile) *profiler.Profile {
+	if p == nil {
+		return nil
+	}
+	out := &profiler.Profile{ByAddress: true, Total: p.IntrCycles}
+	for a := range p.PCCycles {
+		if c := p.PCCycles[a]; c != 0 {
+			out.Instrs = append(out.Instrs, profiler.InstrStat{Addr: uint16(a), Cycles: c, Count: p.PCCount[a], Func: uint16(a)})
+			out.Total += c
+		}
+	}
+	return out
+}
+
 // ProfileRun is a headless run of a program on a machine of its own, with a
 // BASIC line profile: what the MCP tool basic_cost runs.
 type ProfileRun struct {
@@ -68,6 +87,9 @@ type ProfileRun struct {
 // ProfileResult is what a ProfileRun found.
 type ProfileResult struct {
 	Profile *basiccost.Profile
+	// Routines is the instruction profile of the same run, from the
+	// autostart on.
+	Routines *profiler.Profile
 	Frames  int
 	Started bool // the program ran program lines
 	Ended   bool // and went back to direct mode
@@ -127,6 +149,7 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 			}
 		}
 	}
-	res.Profile = ProfileOf(m.StopLineProfile())
+	lp := m.StopLineProfile()
+	res.Profile, res.Routines = ProfileOf(lp), RoutineProfileOf(lp)
 	return res, cerr
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/profiler"
 )
 
 // The BASIC line profile on the real ROMs: every cycle is in a line or in
@@ -84,5 +85,31 @@ func TestRealBasicProfileFrames(t *testing.T) {
 func TestSessionBasicProfileOff(t *testing.T) {
 	if ProfileOf(nil) != nil {
 		t.Error("no profile gives nil")
+	}
+}
+
+// The same run gives the routine profile: BASIC's own routines by name, and
+// every counted cycle in some routine.
+func TestRealRoutineProfile(t *testing.T) {
+	roms := realROMs(t)
+	src := "10 fori=1to300:ab=ab+cd:next\n"
+	prg, _, _ := basic.Tokenize([]byte(src), basic.Options{})
+	res, err := RunProfile(context.Background(), ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true})
+	if err != nil || !res.Ended || res.Routines == nil {
+		t.Fatalf("err %v ended %v", err, res.Ended)
+	}
+	a := profiler.Analyze(res.Routines, profiler.NewInfoSource(nil, nil).WithROM(profiler.C64ROMNames()))
+	names := map[string]float64{}
+	var sum uint64
+	for _, h := range a.Hot {
+		names[h.Name] = h.Percent
+		sum += h.Cycles
+	}
+	t.Logf("%v", names)
+	if names["PTRGET"] == 0 || names["CHRGET"] == 0 {
+		t.Errorf("no PTRGET or CHRGET in %v", names)
+	}
+	if sum == 0 || sum > res.Routines.Total {
+		t.Errorf("routines %d of %d", sum, res.Routines.Total)
 	}
 }
