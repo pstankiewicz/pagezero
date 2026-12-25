@@ -465,7 +465,7 @@ type bpArgs struct {
 
 var bpSchema = obj(map[string]any{
 	"address": addrProp("Instruction address (use this or file and line)."),
-	"file":    strProp("Source file relative to the project (with line).", maxPathArg),
+	"file":    strProp("Source file (with line): the path from the project root, a path from the folder of the target's source, or a file name only one file has.", maxPathArg),
 	"line":    intProp("1-based source line (with file).", 1, 1000000),
 })
 
@@ -482,7 +482,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	}
 	ctl := s.controller()
 	ctl.Breakpoints.SetProject(ws.Project())
-	var where string
+	var where, note string
 	var exists bool
 	var toggle func() bool
 	switch {
@@ -499,6 +499,13 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		if err := project.CheckRelPath(file); err != nil {
 			return errResult("The file must be a path inside the project: " + cli.OneLine(err.Error(), 200))
 		}
+		if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
+			return errResult(cli.OneLine(err.Error(), 600) + ".")
+		} else if found {
+			file = rel
+		} else {
+			note = "No file " + cli.OneLine(file, 100) + " in the project (a path is from the project root, or from the source folder, or a file name only one file has); the breakpoint is kept as given."
+		}
 		_, exists = ctl.Breakpoints.Get(file, a.Line)
 		toggle = func() bool { return ctl.ToggleBreakpoint(file, a.Line) }
 		where = fmt.Sprintf("%s:%d", file, a.Line)
@@ -511,7 +518,11 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	if exists != want {
 		toggle()
 	}
-	return okResult(map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()})
+	out := map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()}
+	if note != "" {
+		out["warning"] = note
+	}
+	return okResult(out)
 }
 
 var toolSetBreakpoint = &tool{

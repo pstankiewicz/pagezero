@@ -297,3 +297,24 @@ func TestProfileSubsAndSpan(t *testing.T) {
 		t.Errorf("subs %v", got["subs"])
 	}
 }
+
+// Item 40: a file:line argument takes a file name or a path from the source
+// folder; an ambiguous name lists the candidates.
+func TestBreakpointFileByName(t *testing.T) {
+	f := subsFiles()
+	f["src/a/util.sbas"], f["lib/util.sbas"] = "x = 1\n", "y = 1\n"
+	r := newRig(t, opts{files: f})
+	r.init()
+	got := r.ok("set_breakpoint", map[string]any{"file": "subs.sbas", "line": 7})
+	if got["location"] != "src/subs.sbas:7" || got["warning"] != nil {
+		t.Errorf("by name %v", got)
+	}
+	_, isErr, text := r.tool("set_breakpoint", map[string]any{"file": "util.sbas", "line": 1})
+	if !isErr || !strings.Contains(text, "ambiguous") || !strings.Contains(text, "lib/util.sbas") || !strings.Contains(text, "src/a/util.sbas") {
+		t.Errorf("ambiguous: %v %q", isErr, text)
+	}
+	got = r.ok("set_breakpoint", map[string]any{"file": "none.sbas", "line": 3})
+	if got["location"] != "none.sbas:3" || got["warning"] == nil {
+		t.Errorf("no match %v", got)
+	}
+}
