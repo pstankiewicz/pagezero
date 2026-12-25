@@ -11,17 +11,22 @@ import (
 var toolBuild = &tool{
 	name: "build", title: "Build a target",
 	description: "Build a target of the project the way Build > Build does (incremental: it says up_to_date when nothing changed). " +
-		"Returns ok, the output file, its size and load address, and the problems (errors and warnings) with file, line and column.",
-	schema: obj(map[string]any{
+		"Returns ok, the output file, its size and load address, and the errors with file, line and column. Warnings come as " +
+		"counts by kind (warning_summary) unless warnings is \"all\".",
+	schema: obj(withProps(map[string]any{
 		"target":  strProp("Target name. Default: the first target.", 100),
 		"rebuild": boolProp("Build again even when nothing changed."),
-	}),
+	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Target  string `json:"target"`
 			Rebuild bool   `json:"rebuild"`
+			warnOpts
 		}
 		if r := decode(args, &a); r != nil {
+			return r
+		}
+		if r := a.check(); r != nil {
 			return r
 		}
 		ws, r := s.openWith(ctx, a.Target)
@@ -32,7 +37,12 @@ var toolBuild = &tool{
 		if ctx.Err() != nil {
 			return errResult("Cancelled.")
 		}
-		res := okResult(doc)
+		m, err := docMap(doc)
+		if err != nil {
+			return errResult("Cannot encode the result.")
+		}
+		applyWarnings(m, doc.Problems, a.warnOpts)
+		res := okResult(m)
 		if !doc.OK {
 			res.isError = false // a failed build is a result the agent works on
 		}

@@ -12,6 +12,7 @@ import (
 	"gioui.org/app"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/buildinfo"
 	"pagezero/internal/cli"
 	"pagezero/internal/crashlog"
 	"pagezero/internal/i18n"
@@ -59,7 +60,7 @@ func main() {
 	benchStartup, benchIdle, benchKeys, benchLayout, benchProject := w.benchStartup, w.benchIdle, w.benchKeys, w.benchLayout, w.benchProject
 	benchReport, showVersion, showLibs, smokeReport, lang := w.benchReport, w.showVersion, w.showLibs, w.smokeReport, w.lang
 	if *showVersion {
-		fmt.Println("pagezero", version)
+		fmt.Println("pagezero", buildinfo.Get(version))
 		return
 	}
 	if *showLibs {

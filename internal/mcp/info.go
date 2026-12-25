@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"pagezero/internal/buildinfo"
 	"pagezero/internal/cli"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -81,7 +82,7 @@ var toolProjectInfo = &tool{
 			set, trusted = st, st.Trusts(root)
 		}
 		_ = set
-		info := map[string]any{"root": root, "trusted": trusted}
+		info := map[string]any{"root": root, "trusted": trusted, "pagezero": buildinfo.Get(s.cfg.Version)}
 		if !trusted {
 			info["how_to_trust"] = "Open the folder in PageZero and choose File > Trust Project Folder. Until then only project_info, memory_doc and asm_info work."
 		}

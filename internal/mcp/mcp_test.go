@@ -313,6 +313,9 @@ func TestProjectInfoWorksUntrusted(t *testing.T) {
 	if len(targets) != 1 || targets[0].(map[string]any)["name"] != "main" {
 		t.Fatalf("%v", targets)
 	}
+	if pz, ok := info["pagezero"].(map[string]any); !ok || pz["version"] == nil {
+		t.Errorf("no build information: %v", info["pagezero"])
+	}
 }
 
 func TestUntrustedRefusesEverythingElse(t *testing.T) {

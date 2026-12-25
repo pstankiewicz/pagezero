@@ -133,20 +133,24 @@ var toolRun = &tool{
 	description: "Build the target and start it in the emulator, as Build and Run does. By default the program runs under the " +
 		"debugger, so breakpoints, pause, registers, memory and step work; with debug false it only runs. Only one program runs at a " +
 		"time (call stop first). The emulator ends when this server ends. VICE and its ROMs come from PageZero's settings.",
-	schema: obj(map[string]any{
+	schema: obj(withProps(map[string]any{
 		"target": strProp("Target name. Default: the first target.", 100),
 		"debug":  boolProp("Run under the debugger. Default true."),
 		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
 			"reason \"BASIC ready\"."),
-	}),
+	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
 			Target      string `json:"target"`
 			Debug       *bool  `json:"debug"`
 			StopAtReady bool   `json:"stop_at_ready"`
+			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
+			return r
+		}
+		if r := a.check(); r != nil {
 			return r
 		}
 		debug := a.Debug == nil || *a.Debug
@@ -183,7 +187,7 @@ var toolRun = &tool{
 		st := ctl.Status()
 		out := map[string]any{"target": ws.Target(), "debug": debug}
 		if st.Result != nil {
-			out["problems"] = cli.ProblemsOf(st.Result.Diagnostics)
+			applyWarnings(out, cli.ProblemsOf(st.Result.Diagnostics), a.warnOpts)
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel

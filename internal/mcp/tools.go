@@ -342,3 +342,11 @@ func init() {
 		toolScreen, toolWaitForScreen, toolType, toolGameTest, toolListing,
 	}
 }
+
+// withProps adds the properties of more to base.
+func withProps(base, more map[string]any) map[string]any {
+	for k, v := range more {
+		base[k] = v
+	}
+	return base
+}
