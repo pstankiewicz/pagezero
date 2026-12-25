@@ -7,6 +7,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -34,6 +35,9 @@ type BuildDoc struct {
 	// untrusted folder).
 	Error    string    `json:"error,omitempty"`
 	Problems []Problem `json:"problems"`
+	// Debug is the address-to-source information of the build (not in the
+	// JSON); nil when the build had none or was up to date.
+	Debug *debuginfo.Info `json:"-"`
 }
 
 // buildOutcome is what building one target gave.
@@ -116,6 +120,7 @@ func (c *cmd) buildReport(l *loaded, rebuild bool) (BuildDoc, buildOutcome) {
 		doc.DurationMS = r.Duration.Milliseconds()
 		if r.OK {
 			doc.Output, doc.Size, doc.UpToDate = rel(l.p, r.Output), r.Size, r.Skipped
+			doc.Debug = r.Debug
 			if r.LoadAddress != 0 {
 				la := int(r.LoadAddress)
 				doc.LoadAddress = &la

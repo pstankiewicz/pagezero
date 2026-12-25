@@ -52,6 +52,9 @@ type InfoSource struct {
 	// is the player and is attributed to that tune, also where the build has
 	// no code (a tune loaded as binary data).
 	Tunes []Tune
+	// ROM, when set, names the code outside the project after the ROM
+	// routine that holds it (romnames.go).
+	ROM *ROMNames
 }
 
 // Tune is the memory and the entry points of a music tune: the time in
@@ -251,12 +254,24 @@ func Analyze(p *Profile, src Source) *Analysis {
 	for _, in := range p.Instrs {
 		r, ok := src.RoutineAt(in.Addr)
 		if !ok {
-			// Outside the project: the VICE function stands for it.
+			// Outside the project: the VICE function stands for it, or the
+			// ROM routine that holds it when the source can name it.
 			entry := in.Func
-			if p.Sampled {
+			if p.Sampled || p.ByAddress {
 				entry = in.Addr
 			}
 			r = Routine{Name: fmt.Sprintf("$%04X", entry), Addr: entry}
+			named := false
+			if n, isNamer := src.(ROMNamer); isNamer {
+				if name, start, found := n.ROMRoutine(entry); found {
+					r, named = Routine{Name: name, Addr: start}, true
+				}
+			}
+			if !named && p.ByAddress {
+				// No function to group by: the page stands for it.
+				page := in.Addr &^ 0xFF
+				r = Routine{Name: fmt.Sprintf("$%04X", page), Addr: page}
+			}
 			a.Outside += in.Cycles
 		}
 		h := hot[r.Addr]

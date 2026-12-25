@@ -1158,7 +1158,9 @@ preset = "vscode"
 # music.export, music.sidchips, sfx.export, project.export, project.import,
 # project.portability, project.portabilityFix, settings.open, scripts.reload,
 # scripts.show, scripts.new, view.varsMap, project.allocateVars,
-# project.newVarsFile, debug.frameXray, xray.refresh, tools.window, machine.menu, file.importProject
+# project.newVarsFile, debug.frameXray, xray.refresh, tools.window, machine.menu, file.importProject,
+# view.basicCost, basicProfile.start, basicProfile.stop, basicProfile.clear,
+# view.basicProfile
 `
 
 // ParseKeymap builds a keymap from the text of keymap.toml. An entry it

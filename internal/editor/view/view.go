@@ -59,6 +59,10 @@ type Style struct {
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
+	// InfoWarn is the colour of a number in the info columns that is over a
+	// limit (a BASIC line longer than the screen line). Unset, GutterText
+	// is used.
+	InfoWarn color.NRGBA
 	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
 	// heat map.
 	HeatCold, HeatHot color.NRGBA
@@ -765,6 +769,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		mats[k] = material(gtx, e.Style.Kinds[k])
 	}
 	gutterMat := material(gtx, e.Style.GutterText)
+	warnMat := gutterMat
+	if e.Info != nil && e.Style.InfoWarn.A != 0 {
+		warnMat = material(gtx, e.Style.InfoWarn)
+	}
 	changedMat := material(gtx, e.Style.ValueChanged)
 	inlineMat := gutterMat
 	if e.Style.InlineText.A != 0 {
@@ -938,7 +946,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
 				e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
 				if e.Info != nil && !e.infoOff {
-					e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
+					e.drawInfo(tgtx, label, gutterMat, warnMat, e.Info(ln), y, e.gutterW-foldW)
 				}
 				if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
 					e.drawFoldMarker(gtx, folded, y)

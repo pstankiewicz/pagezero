@@ -76,6 +76,8 @@ type rig struct {
 type opts struct {
 	files     map[string]string
 	untrusted bool
+	// set changes the settings the server reads.
+	set func(*settings.Settings)
 }
 
 func newRig(t *testing.T, o opts) *rig {
@@ -95,6 +97,9 @@ func newRig(t *testing.T, o opts) *rig {
 			t.Fatal(err)
 		}
 		set.Vice = map[string]string{"c64": exe}
+	}
+	if o.set != nil {
+		o.set(&set)
 	}
 	env := cli.Env{
 		LoadSettings: func() (settings.Settings, error) { return set, nil },
@@ -326,7 +331,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"registers": nil, "read_memory": map[string]any{"address": 0, "length": 1},
 		"set_breakpoint": map[string]any{"address": 1}, "clear_breakpoint": map[string]any{"address": 1},
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
-		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil,
+		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
 	}
 	for _, tl := range allTools {
 		if tl.open {

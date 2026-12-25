@@ -27,11 +27,14 @@ type runState struct {
 	// program of this run has started (see startGate); gateOpen is set
 	// once it has.
 	gate, gateOpen bool
+	// vprof is a VICE profile the profile tool started (profile.go).
+	vprof *viceProfile
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
 // ends, whatever the reason, so VICE never outlives the process.
 func (s *Server) shutdownRun() {
+	s.viceProfDrop()
 	s.cmu.Lock()
 	ctl := s.ctl
 	s.cmu.Unlock()

@@ -33,6 +33,12 @@ type LineInfo struct {
 	SourceLine int    // 0-based line of the source text
 	Address    uint16 // address of the line's link pointer
 	Size       int    // bytes the line takes: link, number, text, terminator
+	// ListLen is the number of characters LIST shows for the line: the
+	// number, a space and the text with keywords spelled out.
+	ListLen int
+	// Tokens is the number of keyword tokens in the line (a dialect word
+	// of two bytes counts once).
+	Tokens int
 }
 
 // Tokenize turns petcat text into a .prg the way `petcat -w2` does, byte for
@@ -67,7 +73,9 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		srcLine = -1
 		out     = []byte{byte(load), byte(load >> 8)}
 		addr    = uint32(load)
+		ntok    int
 	)
+	count := func(uint16, int, int) { ntok++ }
 	for pos := 0; pos <= len(src); {
 		end := pos
 		for end < len(src) && src[end] != '\n' && src[end] != '\r' {
@@ -93,8 +101,9 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		num, numbered, rest := parseLineNumber(text)
 		start := len(text) - len(rest)
 		body = body[:0]
+		ntok = 0
 		var fat bool
-		body, fat = tokenizeBody(dialect, body, rest, start, &ld, nil)
+		body, fat = tokenizeBody(dialect, body, rest, start, &ld, count)
 		fatal = fatal || fat
 		diags = append(diags, ld.list...)
 		if numbered {
@@ -111,7 +120,8 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		}
 		diags = append(diags, checkLine(dialect, srcLine, text, num, numbered, rest, start, body, seen, &last)...)
 		size := len(body) + 5
-		lines = append(lines, LineInfo{Number: num, SourceLine: srcLine, Address: uint16(addr), Size: size})
+		lines = append(lines, LineInfo{Number: num, SourceLine: srcLine, Address: uint16(addr), Size: size,
+			ListLen: listLength(dialect, num, body), Tokens: ntok})
 		addr += uint32(size)
 		out = append(out, byte(addr), byte(addr>>8), byte(num), byte(num>>8))
 		out = append(out, body...)

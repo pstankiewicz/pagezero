@@ -92,6 +92,7 @@ Contents:
     - 12.1 [Code coverage](#121-code-coverage)
     - 12.2 [The Flow view](#122-the-flow-view)
     - 12.3 [The Frame X-ray](#123-the-frame-x-ray)
+    - 12.4 [BASIC line profile](#124-basic-line-profile)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
 14. [Graphics editors](#14-graphics-editors)
     - 14.1 [FLI pictures](#141-fli-pictures)
@@ -637,6 +638,68 @@ never trusts a folder by itself, and the agent has no tool for it.
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
   sources changed after the build.
+- `basic_cost`: builds a BASIC or structured BASIC target and returns the
+  cost of every stored BASIC line: `bytes` in memory (the link, the line
+  number, the tokenised text and the closing zero), `list_length` with
+  `over_screen_line` past the 80 characters of the C64 screen editor, the
+  keyword `tokens` and the `address`, plus the program's total (lines, bytes
+  with the end marker, start and end address). For structured BASIC each
+  line has `source`: the `.sbas` lines in it with what each adds; the first
+  carries the 5-byte line header, the others start with their `:`, and the
+  parts add up to the line. `file` keeps only the lines with code from one
+  project file (an include), `max_lines` caps the list (default 300, at most
+  2000). `profile` adds a measured run:
+  - `"builtin"` builds and runs the program headless on the built-in
+    emulator (C64 only, the ROMs as for the emulator panel) for `seconds`
+    of C64 time (default 10) or `frames`, and by default stops when the
+    program ends at READY (`until_ready`); `type` puts up to 64 characters
+    in the keyboard buffer once the program runs. Every CPU cycle is counted
+    for the BASIC line in CURLIN (`$39`/`$3A`), ROM routines and interrupts
+    included; a line's `count` is how often it started (a NEXT or RETURN
+    that goes on in the middle of a line does not start it). Time at READY
+    and in direct mode is reported as `direct`, not given to a line. This is
+    exact (`approximate: false`).
+  - `"vice"` samples CURLIN of the program running under the debugger (call
+    `run` first) every 20 ms for `seconds` (default 5, at most 120): the
+    result has `samples` and percent only, and `approximate: true`. A
+    program that waits at READY keeps its last line in CURLIN, so those
+    samples go to that line.
+
+  `hot` lists the top lines by time (`top`, default 20, at most 500), with
+  their `.bas` or `.sbas` line. For structured BASIC, `subs` sums the time
+  per `sub`, `proc` and `function`: the BASIC lines of its own block, with
+  `entries` (the starts of its first line: its calls, plus the turns of a
+  loop that begins there). It is not inclusive: the time of a SUB it calls
+  counts for that SUB, as `subs_note` says.
+
+  `from` and `to` (with `profile: "builtin"`) time a span without changing
+  the program: each is a BASIC line number (`"120"`) or a source line
+  (`"src/main.sbas:12"`; a line with no code moves to the next one that has
+  some). `span` says how often the run went from a start of the `from` line
+  to the next start of the `to` line, with the min, average and max CPU
+  cycles (interrupts included) and jiffies (the change of TI, `$A0`-`$A2`,
+  as the program would read it), and `avg_seconds`. The same line for both
+  times one pass to the next (a game loop). The resolution is the BASIC
+  line: a source line packed into a line after other code is timed from the
+  start of that line, and the note says so. `open` says the run passed
+  `from` last without reaching `to`.
+- `profile`: where the program spends its CPU time. A flat list of routines
+  with `cycles`, `percent` and `calls`: the project's routines by name with
+  file and line, ROM code by the name of its documented routine (`PTRGET
+  $B08B`, `CHRGET $0073`, from the same tables as the memory documentation;
+  code with no documented routine as its address page), and for a BASIC or
+  structured BASIC target the time per BASIC line with its source line (the
+  same counts as `basic_cost`; `basic_lines` turns them on or off).
+  `emulator: "builtin"` (default) builds and runs the target headless on the
+  built-in emulator with the same `seconds`, `frames`, `until_ready` and
+  `type` as `basic_cost`: exact. `emulator: "vice"` measures the program
+  running under the debugger with VICE's own profiler: `action: "measure"`
+  (default) counts for `seconds` (default 5, at most 600), `"start"` resets
+  the counts and returns at once, `"stop"` returns what was counted since
+  the start. VICE counts every cycle of the routines; the BASIC lines are
+  sampled and marked `approximate`. `top` bounds the lists (default 30, at
+  most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
+  and `from` and `to` time a span on the built-in emulator the same way.
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
@@ -1756,6 +1819,21 @@ listings with checksummed DATA, where one DATA statement per line is the norm:
     #pack on
 
 A `#dialect` line must still come before every other line, `#pack` included.
+
+**The cost of each BASIC line.** In BASIC, dialect and structured BASIC files
+the gutter shows, next to the line number, the cost of the numbered line the
+source line makes, with no build (see [section 10](#10-the-6502-panel-memory-map-and-gutter)):
+the address of the BASIC line, the characters LIST shows for it (in the
+warning colour past the 80 characters of the screen editor) and the bytes it
+takes in memory (the 2-byte link, the 2-byte line number, the tokenised text
+and the closing zero). In structured BASIC several source lines can share one
+numbered line: the first one shows the address, the LIST length of the whole
+line and its own bytes with the 5-byte header; the others show only the bytes
+they add, as `+7` (their `:` included). The parts add up to the line, and the
+tooltip says how many source lines share it. The BASIC line profile
+([section 12](#12-profiler-and-raster-timeline)) measures the time of each
+line. MCP agents read the same numbers with `basic_cost`
+([section 3.5](#35-ai-agents-mcp)).
 
 **Keeping debug code out of a release listing.** An `if` whose condition is a
 constant costs nothing: the compiler decides it and emits no test. With
@@ -5281,6 +5359,20 @@ the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
 have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
 
+**BASIC gutter.** In BASIC, dialect and structured BASIC files the gutter
+shows the cost of each line instead, updated about 150 ms after you stop
+typing, with no build: the address of its BASIC line, the characters LIST
+shows for it (in the warning colour when it is longer than the 80 characters
+of the C64 screen editor, so it cannot be typed in) and its bytes in memory.
+A structured BASIC line that continues a numbered line another source line
+started shows only the bytes it adds (`+7`); an included `.sbas` file is
+measured inside the program that includes it, at that program's addresses.
+The tooltip of the columns gives the BASIC line number, the token count, what
+the source line adds, the program's total (lines, bytes, start and end) and,
+after a BASIC line profile, the measured time. `View > Editor > Show BASIC
+Line Cost in Gutter` (or the setting in `File > Settings > Editor`) turns it
+off; like the assembler columns it is hidden when the window is narrow.
+
 **Variables Map.** The zero page and RAM variables of a project that has a
 `vars.toml` are shown cell by cell in `View > Panels > Variables Map`, next to
 the KERNAL and BASIC cells (see section 8.13).
@@ -6467,6 +6559,44 @@ start of the program; the first is frame 2, after the start-up), T switches
 PAL and NTSC, 1 to 5 switch the layers, + and - zoom, 0 fits the width, Escape
 cancels a run or closes the panel. The wheel pans, Cmd or Ctrl and the wheel
 zoom, and dragging pans.
+
+### 12.4 BASIC line profile
+
+`Debug > Profiler > Profile BASIC Lines` measures where a BASIC program spends
+its time, line by line. It works on the program that runs now:
+
+- On the built-in emulator (the emulator panel, or a debug session on it) it
+  is exact: every CPU cycle is counted for the BASIC line in CURLIN
+  (`$39`/`$3A`), including the time in the ROM routines it calls and the
+  interrupts, and each line counts how often it started (a NEXT or RETURN that
+  goes on in the middle of a line does not start it). Time at READY and in
+  direct mode goes to no line.
+- Under the VICE debugger it is approximate: PageZero reads CURLIN every 20 ms
+  and counts samples, so only the share of each line is known, not its
+  cycles. A program waiting at READY keeps its last line in CURLIN, so stop
+  the profile before the program ends. The panel, the tooltip and MCP say
+  "approximate".
+
+`Stop BASIC Line Profile` ends it. The gutter of the BASIC files then shows
+the heat of each line (from the colour of a cold line to that of the hottest),
+the tooltip of the cost columns gives its cycles, starts and percent, and the
+`BASIC Profile` panel (a tab of the result area, `View > Show BASIC Profile
+Panel`) lists the lines hottest first, with the source line of each (the
+`.sbas` line for structured BASIC). A click on a heading sorts by that column
+(again: the other way round), and `S` steps through the columns with the
+keyboard; a click selects a line, a double click or Enter opens its source
+line, Escape closes the panel. In structured BASIC the time is that of the
+whole numbered line, which several source lines may share; the tooltip says
+so. `By SUB` in the panel's header (or `P`) lists the time per `sub`,
+`proc` and `function` of a structured BASIC program instead: the time of
+the lines of its own block, so the SUBs it calls are not included, and its
+entries (the starts of its first line); Enter opens its definition. `Clear
+BASIC Line Profile` drops the result. The commands are off, with
+the reason, when no program runs, when no profile runs, or when there is no
+result. MCP agents use the same counts through `basic_cost` and `profile`
+([section 3.5](#35-ai-agents-mcp)), which can also time the way between two
+lines (`from` and `to`) on the built-in emulator; the editor has no span
+marks.
 
 ## 13. Documentation of every memory cell
 
@@ -8386,6 +8516,13 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   `^`) the shortcut is named by whatever the layout gives, so the macOS
   table names it as the US key (Cmd+dead acute fires Cmd+=) and Linux leaves
   the name alone.
+- **The cost of BASIC lines**: the static cost (bytes, LIST length, tokens,
+  addresses, the structured BASIC parts) is tested against known lines and
+  the built-in tokeniser. The exact line profile was tested on the built-in
+  emulator with real C64 ROMs (the line starts and cycles of a known program
+  add up to the run); the VICE sampling was tested with a fake debugger only,
+  not against a running VICE. The editor columns, the heat and the BASIC
+  Profile panel were tested in the window's test harness, not by hand.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC
