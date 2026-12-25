@@ -221,6 +221,7 @@ var toolRun = &tool{
 			s.cmu.Unlock()
 		}
 		tiHook := func() {}
+		hookArmed := false
 		if useTI && debug {
 			if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" {
 				c, r := armRunHook(ctl, ws)
@@ -228,6 +229,7 @@ var toolRun = &tool{
 					return r
 				}
 				tiHook = c
+				hookArmed = true
 			}
 		}
 		defer func() { tiHook() }()
@@ -281,13 +283,14 @@ var toolRun = &tool{
 				s.cmu.Unlock()
 			}
 		}
+		var tiSeq uint64
 		if useTI {
-			out["ti"], out["ti_applied"] = s.applyTI(ctx, ctl, ws, ti, debug)
+			out["ti"], out["ti_applied"], tiSeq = s.applyTI(ctx, ctl, ws, ti, debug)
 			tiHook()
 			tiHook = func() {}
 		}
 		if debug {
-			s.settleRun(ctx, ctl.Debug())
+			s.settleRun(ctx, ctl.Debug(), hookArmed, tiSeq)
 		}
 		// The autostart can fail (keys typed on the boot screen, a hung
 		// machine): say so instead of reporting a start.

@@ -788,3 +788,58 @@ func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
 		}
 	}
 }
+
+// R70-B1: run with ti continues exactly once. A user breakpoint that stops
+// the program right after the hook's Continue stays stopped.
+func TestRunTIKeepsUserBreakpointAfterHook(t *testing.T) {
+	for i := range 20 {
+		r := newRig(t, opts{})
+		r.init()
+		go func() {
+			for r.dbg.Count("AddBreakpoint") < 1 {
+				time.Sleep(2 * time.Millisecond)
+			}
+			time.Sleep(20 * time.Millisecond)
+			r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+			for r.dbg.Count("Continue") < 1 {
+				time.Sleep(time.Millisecond)
+			}
+			r.dbg.StopAt(0x0810, debugger.ReasonBreakpoint, "", 0)
+		}()
+		run := r.ok("run", map[string]any{"ti": 5})
+		if n := r.dbg.Count("Continue"); n != 1 {
+			t.Fatalf("round %d: %d Continue calls, run %v", i, n, run)
+		}
+		_ = run
+		ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 3})
+		if ws["timed_out"] != false {
+			t.Fatalf("round %d: the user breakpoint was let go: %v", i, ws)
+		}
+		if n := r.dbg.Count("Continue"); n != 1 {
+			t.Fatalf("round %d: %d Continue calls after the stop", i, n)
+		}
+		r.ok("stop", nil)
+	}
+}
+
+// R70-P1: a breakpoint of the user's own at $A871, set without ti, is never
+// let go by run.
+func TestRunKeepsUserBreakpointAtRunHook(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	r.ok("set_breakpoint", map[string]any{"address": hookRun})
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+	}()
+	r.ok("run", nil)
+	if ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 3}); ws["timed_out"] != false {
+		t.Fatalf("wait %v", ws)
+	}
+	if n := r.dbg.Count("Continue"); n != 0 {
+		t.Errorf("%d Continue calls", n)
+	}
+}
