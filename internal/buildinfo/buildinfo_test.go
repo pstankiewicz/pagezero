@@ -23,3 +23,21 @@ func TestString(t *testing.T) {
 		t.Error("Get")
 	}
 }
+
+func TestGetLinkerValues(t *testing.T) {
+	oc, od, odi := commit, date, dirty
+	defer func() { commit, date, dirty = oc, od, odi }()
+	commit, date, dirty = "0123456789abcdef0123", "2026-12-25T16:30:23Z", "false"
+	in := Get("1.10.0")
+	if want := "1.10.0 (commit 0123456789ab, 2026-12-25T16:30:23Z)"; in.String() != want {
+		t.Errorf("%q, want %q", in.String(), want)
+	}
+	dirty = "true"
+	if in := Get("1.10.0"); !in.Modified || in.String() != "1.10.0 (commit 0123456789ab, 2026-12-25T16:30:23Z, modified)" {
+		t.Errorf("dirty: %q", in.String())
+	}
+	commit = ""
+	if in := Get("x"); in.Date == "2026-12-25T16:30:23Z" {
+		t.Error("fallback used linker date")
+	}
+}

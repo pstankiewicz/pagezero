@@ -1,7 +1,8 @@
 // Package buildinfo tells builds of the same version apart: the commit and
 // the commit time the binary was built from, with a mark for a modified tree.
-// The Go tool stamps them into every plain "go build" inside a git checkout;
-// release builds set only the version with -ldflags, and get the rest here.
+// Release builds set them with -ldflags "-X pagezero/internal/buildinfo.commit=..."
+// (and date, dirty), so every OS gets the same text. A plain "go build" inside
+// a git checkout has the Go tool's vcs.* settings, which are the fallback.
 package buildinfo
 
 import (
@@ -17,8 +18,15 @@ type Info struct {
 	Modified bool   `json:"modified,omitempty"` // the tree had uncommitted changes
 }
 
+// Set at link time by the release tool. dirty is "true" for a tree with
+// uncommitted changes to tracked files.
+var commit, date, dirty string
+
 // Get returns the build information for the given version string.
 func Get(version string) Info {
+	if commit != "" {
+		return Info{Version: version, Commit: commit, Date: date, Modified: dirty == "true"}
+	}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return Info{Version: version}
