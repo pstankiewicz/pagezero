@@ -1,0 +1,125 @@
+package mcp
+
+import (
+	"os/exec"
+	"runtime"
+	"strings"
+	"testing"
+
+	"pagezero/internal/settings"
+)
+
+const costBas = "10 fori=1to200:a=a+1:next\n20 gosub 100\n30 end\n100 print\"{clr}\":return\n"
+
+func costFiles(src map[string]string) map[string]string {
+	files := map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/main.sbas\"]\n" +
+			"[[targets]]\nname = \"bas\"\nsources = [\"src/game.bas\"]\n" +
+			"[[targets]]\nname = \"asm\"\nsources = [\"src/main.asm\"]\n",
+		"src/main.sbas": sbasSrc, "src/game.bas": costBas, "src/main.asm": goodSrc,
+	}
+	for k, v := range src {
+		files[k] = v
+	}
+	return files
+}
+
+func TestBasicCostStatic(t *testing.T) {
+	r := newRig(t, opts{files: costFiles(nil)})
+	r.init()
+	got := r.ok("basic_cost", map[string]any{"target": "bas"})
+	lines := got["lines"].([]any)
+	if len(lines) != 4 {
+		t.Fatalf("lines %v", got)
+	}
+	l0 := lines[0].(map[string]any)
+	// FOR I = 1 TO 200 : A = A + 1 : NEXT, 81 49 B2 31 A4 32 30 30 3A 41 B2 41 AA 31 3A 82: 16 bytes and the header;
+	// LIST shows "10 FORI=1TO200:A=A+1:NEXT".
+	if l0["basic_line"].(float64) != 10 || l0["address"].(float64) != 0x0801 || l0["bytes"].(float64) != 21 || l0["tokens"].(float64) != 6 ||
+		l0["list_length"].(float64) != 25 {
+		t.Errorf("line 10 %v", l0)
+	}
+	src := l0["source"].([]any)[0].(map[string]any)
+	if src["file"] != "src/game.bas" || src["line"].(float64) != 1 {
+		t.Errorf("source %v", src)
+	}
+	total := got["total"].(map[string]any)
+	if total["lines"].(float64) != 4 || total["start"].(float64) != 0x0801 {
+		t.Errorf("total %v", total)
+	}
+	if got["profile"] != nil || got["hot"] != nil {
+		t.Errorf("a profile without asking: %v", got)
+	}
+	// structured BASIC: the .sbas lines in each BASIC line
+	got = r.ok("basic_cost", map[string]any{"max_lines": 2})
+	lines = got["lines"].([]any)
+	if len(lines) != 2 || !strings.Contains(got["truncated"].(string), "2 of") {
+		t.Fatalf("cap: %v", got)
+	}
+	parts := lines[0].(map[string]any)["source"].([]any)
+	if len(parts) != 2 || parts[0].(map[string]any)["line"].(float64) != 1 || parts[1].(map[string]any)["line"].(float64) != 2 {
+		t.Errorf("parts %v", parts)
+	}
+	sum := 0.0
+	for _, p := range parts {
+		sum += p.(map[string]any)["bytes"].(float64)
+	}
+	if sum != lines[0].(map[string]any)["bytes"].(float64) {
+		t.Errorf("parts add up to %v: %v", sum, lines[0])
+	}
+	if _, isErr, text := r.tool("basic_cost", map[string]any{"target": "asm"}); !isErr || !strings.Contains(text, "BASIC") {
+		t.Errorf("asm: %q", text)
+	}
+	if _, isErr, text := r.tool("basic_cost", map[string]any{"target": "bas", "profile": "vice"}); !isErr || !strings.Contains(text, "run") {
+		t.Errorf("vice without a run: %q", text)
+	}
+}
+
+// The exact profile runs on the built-in emulator with the ROMs of the local
+// VICE; it skips without one.
+func TestBasicCostBuiltinProfile(t *testing.T) {
+	exe, err := exec.LookPath("x64sc")
+	if err != nil {
+		t.Skip("no VICE installation (x64sc) on the PATH")
+	}
+	r := newRig(t, opts{files: costFiles(nil), set: func(s *settings.Settings) { s.Vice = map[string]string{"c64": exe} }})
+	r.init()
+	got := r.ok("basic_cost", map[string]any{"target": "bas", "profile": "builtin", "top": 2})
+	prof := got["profile"].(map[string]any)
+	if prof["approximate"] != false || prof["ended"] != true || prof["source"] != "builtin" {
+		t.Fatalf("profile %v", prof)
+	}
+	hot := got["hot"].([]any)
+	if len(hot) != 2 || hot[0].(map[string]any)["basic_line"].(float64) != 10 || hot[0].(map[string]any)["file"] != "src/game.bas" {
+		t.Errorf("hot %v", hot)
+	}
+	for _, l := range got["lines"].([]any) {
+		m := l.(map[string]any)
+		ms, _ := m["measured"].(map[string]any)
+		if ms == nil || ms["count"].(float64) != 1 || ms["cycles"].(float64) == 0 {
+			t.Errorf("line %v measured %v", m["basic_line"], ms)
+		}
+	}
+}
+
+// VICE: samples of CURLIN from the program running under the debugger.
+func TestBasicCostVICESampled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{files: costFiles(nil)})
+	r.init()
+	if run := r.ok("run", map[string]any{"target": "asm"}); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	r.dbg.Mem[0x39], r.dbg.Mem[0x3A] = 100, 0
+	got := r.ok("basic_cost", map[string]any{"target": "bas", "profile": "vice", "seconds": 1})
+	prof := got["profile"].(map[string]any)
+	if prof["approximate"] != true || prof["samples"].(float64) < 5 {
+		t.Fatalf("profile %v", prof)
+	}
+	hot := got["hot"].([]any)
+	if len(hot) != 1 || hot[0].(map[string]any)["basic_line"].(float64) != 100 || hot[0].(map[string]any)["percent"].(float64) != 100 {
+		t.Errorf("hot %v", hot)
+	}
+}

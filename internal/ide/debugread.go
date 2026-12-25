@@ -49,3 +49,34 @@ func (d *Debug) ReadMemory(addr uint16, n int) ([]byte, error) {
 	}
 	return mv.Data[:n], nil
 }
+
+// PeekBasicLine reads CURLIN ($39/$3A) of the running program, for a BASIC
+// line sampler: the session halts the CPU for the one read. ok is false
+// when the program is stopped (a stop is no sample) or a drive is the
+// target. It blocks for one monitor call (callTimeout at most): call it from
+// a worker.
+func (d *Debug) PeekBasicLine() (lo, hi byte, ok bool, err error) {
+	st := d.Status()
+	if !st.Active {
+		return 0, 0, false, ErrNoSession
+	}
+	if st.Stopped() || d.TargetUnit() != 0 {
+		return 0, 0, false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, 0x39, 2)
+	if err != nil {
+		if !d.Status().Active {
+			return 0, 0, false, ErrNoSession
+		}
+		if d.Status().Stopped() {
+			return 0, 0, false, nil // it stopped meanwhile
+		}
+		return 0, 0, false, err
+	}
+	if len(mv.Data) < 2 {
+		return 0, 0, false, errors.New("ide: short memory read")
+	}
+	return mv.Data[0], mv.Data[1], true, nil
+}
