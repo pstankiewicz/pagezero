@@ -89,9 +89,9 @@ func TestLineInfo(t *testing.T) {
 		t.Fatalf("no prg: %v", diags)
 	}
 	want := []LineInfo{
-		{Number: 10, SourceLine: 1, Address: 0x0801, Size: 10},
-		{Number: 20, SourceLine: 3, Address: 0x080b, Size: 9},
-		{Number: 22, SourceLine: 4, Address: 0x0814, Size: 6},
+		{Number: 10, SourceLine: 1, Address: 0x0801, Size: 10, ListLen: 12, Tokens: 1},
+		{Number: 20, SourceLine: 3, Address: 0x080b, Size: 9, ListLen: 10, Tokens: 1},
+		{Number: 22, SourceLine: 4, Address: 0x0814, Size: 6, ListLen: 8, Tokens: 1},
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("got %v", lines)

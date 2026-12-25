@@ -1,0 +1,132 @@
+package emu
+
+import (
+	"context"
+
+	"pagezero/internal/basiccost"
+	"pagezero/internal/c64emu"
+	"pagezero/internal/vicii"
+)
+
+// The BASIC line profile of the session's machine (c64emu.LineProfile):
+// started and read between frames on the session's goroutine, so the
+// counting never races with the UI.
+
+// StartBasicProfile starts a new BASIC line profile on the machine. It
+// reports false when the session is closed.
+func (s *Session) StartBasicProfile() bool {
+	return s.Do(func(m *c64emu.Machine) { m.StartLineProfile() })
+}
+
+// BasicProfile hands the result of the running BASIC line profile to done,
+// on the session's goroutine (nil when none runs); stop ends the profile.
+// It reports false when the session is closed (done is never called then).
+func (s *Session) BasicProfile(stop bool, done func(*basiccost.Profile)) bool {
+	return s.Do(func(m *c64emu.Machine) {
+		p := m.LineProfile()
+		if stop {
+			m.StopLineProfile()
+		}
+		done(ProfileOf(p))
+	})
+}
+
+// ProfileOf turns the counts of a machine's BASIC line profile into a
+// profile; nil for nil.
+func ProfileOf(p *c64emu.LineProfile) *basiccost.Profile {
+	if p == nil {
+		return nil
+	}
+	var starts []uint64
+	if p.CountsStarts {
+		starts = p.Starts[:]
+	}
+	return basiccost.FromCounts(p.Cycles[:], starts, p.Direct, p.Elapsed)
+}
+
+// ProfileRun is a headless run of a program on a machine of its own, with a
+// BASIC line profile: what the MCP tool basic_cost runs.
+type ProfileRun struct {
+	ROMs *c64emu.ROMSet
+	PRG  []byte
+	// Dir, when set, is mounted as drive 8 (the build folder), and Name is
+	// the file name LOAD would have been given (PETSCII).
+	Dir  string
+	Name []byte
+	// Frames is the most frames that are run (at least 1).
+	Frames int
+	// UntilReady ends the run when the program has ended: it ran program
+	// lines and the interpreter is back in direct mode (END, STOP, its last
+	// line, an error).
+	UntilReady bool
+	// Type is typed into the keyboard buffer once the program runs
+	// (plain text, see c64emu.Machine.Type; at most 64 characters).
+	Type string
+	NTSC bool
+}
+
+// ProfileResult is what a ProfileRun found.
+type ProfileResult struct {
+	Profile *basiccost.Profile
+	Frames  int
+	Started bool // the program ran program lines
+	Ended   bool // and went back to direct mode
+	Jammed  bool // the CPU stopped on a JAM instruction
+	// CountsStarts is false when the BASIC ROM is not the known one: the
+	// starts of the lines are not counted then.
+	CountsStarts bool
+}
+
+// RunProfile runs r on a new machine as fast as it goes, without picture or
+// sound, until its frames are run, the program ended (UntilReady) or ctx
+// ends. A cancelled run returns the profile so far and ctx's error.
+func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
+	cfg := c64emu.Config{ROMs: r.ROMs}
+	if r.NTSC {
+		cfg.Standard = vicii.NTSC
+	}
+	m, err := c64emu.New(cfg)
+	if err != nil {
+		return ProfileResult{}, err
+	}
+	if r.Dir != "" {
+		if err := m.Drive().MountFolder(r.Dir); err != nil {
+			return ProfileResult{}, err
+		}
+	}
+	if err := m.AutostartNamed(r.Name, r.PRG, c64emu.StartAuto, 0); err != nil {
+		return ProfileResult{}, err
+	}
+	p := m.StartLineProfile()
+	res := ProfileResult{CountsStarts: p.CountsStarts}
+	typed := r.Type == ""
+	var cerr error
+	for res.Frames < max(r.Frames, 1) {
+		if res.Frames%25 == 0 {
+			if cerr = ctx.Err(); cerr != nil {
+				break
+			}
+		}
+		stop := m.RunFrame()
+		res.Frames++
+		if stop == c64emu.StopJam {
+			res.Jammed = true
+			break
+		}
+		if !res.Started && p.Elapsed > p.Direct {
+			res.Started = true
+		}
+		if res.Started && !typed {
+			typed = true
+			m.Type(r.Type)
+		}
+		if res.Started && m.PeekRAM(0x3A) == 0xFF {
+			res.Ended = true
+			if r.UntilReady {
+				break
+			}
+		}
+	}
+	res.Profile = ProfileOf(m.StopLineProfile())
+	return res, cerr
+}
