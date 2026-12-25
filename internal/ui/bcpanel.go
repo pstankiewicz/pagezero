@@ -165,6 +165,7 @@ func (p *bcPanel) build(prof *basiccost.Profile, st *basiccost.Static, src func(
 	}
 	p.built, p.builtSt, p.builtBy = prof, st, p.bySub
 	p.sel = min(max(p.sel, 0), max(len(p.rows)-1, 0))
+	p.reveal()
 }
 
 // bcPanelStatic is the static cost the panel takes the sources and the
@@ -376,10 +377,9 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: p})
 	}
 	p.update(gtx)
+	// The wheel scrolls the list and may leave the selected row out of view;
+	// only a move by key (or a rebuild) reveals it.
 	p.top = min(max(p.top, 0), max(len(p.rows)-p.vis, 0))
-	if len(p.rows) > 0 {
-		p.reveal()
-	}
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	st := tok().Editor

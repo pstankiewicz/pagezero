@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/ide"
@@ -252,5 +255,52 @@ func TestBasicProfilePanelBySub(t *testing.T) {
 	h.frame()
 	if p.bySub || len(p.rows) != 3 {
 		t.Fatalf("back to lines: %+v", p.rows)
+	}
+}
+
+// R69-P3: the mouse wheel scrolls the BASIC Profile list although the
+// selection (row 0) stays where it is; a key move shows the selection again.
+func TestBasicProfilePanelWheelScrolls(t *testing.T) {
+	var src strings.Builder
+	for i := 1; i <= 80; i++ {
+		fmt.Fprintf(&src, "%d a=a+%d\n", i*10, i)
+	}
+	h := memProject(t, "en", map[string]string{"main.bas": src.String()}, "main.bas")
+	bcCell(h, 2)
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	for i := 1; i <= 80; i++ {
+		cycles[i*10], counts[i*10] = uint64(1000-i), 1
+	}
+	bcInject(h, basiccost.FromCounts(cycles, counts, 0, 80000))
+	h.frame()
+	h.frame()
+	p := &h.s.bc.panel
+	if len(p.rows) != 80 || p.sel != 0 || p.top != 0 || p.vis >= 80 {
+		t.Fatalf("rows %d sel %d top %d vis %d", len(p.rows), p.sel, p.top, p.vis)
+	}
+	moved := false
+	for y := h.size.Y - 8; y > h.size.Y/2 && !moved; y -= 12 {
+		h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(300, float32(y)), Scroll: f32.Pt(0, 30)})
+		h.frame()
+		h.frame()
+		moved = p.top > 0
+	}
+	if !moved {
+		t.Fatal("the wheel did not scroll the list")
+	}
+	if p.sel != 0 {
+		t.Errorf("the wheel moved the selection to %d", p.sel)
+	}
+	top := p.top
+	h.frame()
+	if p.top != top {
+		t.Errorf("a frame moved the list from %d to %d", top, p.top)
+	}
+	p.focusReq = true
+	h.frame()
+	h.press(key.NameDownArrow, 0)
+	h.frame()
+	if p.sel != 1 || p.top > p.sel || p.sel >= p.top+p.vis {
+		t.Errorf("the key move did not show the selection: sel %d top %d", p.sel, p.top)
 	}
 }
