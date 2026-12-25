@@ -1767,16 +1767,23 @@ constant costs nothing: the compiler decides it and emits no test. With
       print "frame "; fr
     end if
 
-The condition may use numbers, strings, consts, `+ - * /`, the comparisons
-and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2, so
-`not 1` is -2, which counts as true). A false `if` drops its block and keeps
+The condition may use whole numbers, strings, consts, `+ - * /`, the
+comparisons and `and`, `or`, `not` (bitwise on 16-bit values as in BASIC V2,
+so `not 1` is -2, which counts as true). A number with a fraction or beyond
+2 to the power 31, a value outside -32768 to 32767 for `and`, `or` and `not`,
+and a division that is not exact are not folded: the C64 decides them. Strings
+are compared as PETSCII (lower case before capitals, `\` equal to `|`), and a
+string with a `{control code}` is folded only when both sides are the same
+text; any other comparison stays a test. A false `if` drops its block and keeps
 the `else`; a true one keeps the block and drops the `else`; `elseif`
 conditions that are constants are folded the same way, and the first one that
 is not goes back to a normal test. The one-line `if debug then print x` at
 the start of a line works too (it is dropped, or kept as the plain
 statement). A condition with a variable, a function call or `^` is a normal
 test. The dropped code is not compiled at all, so its mistakes and warnings
-are not reported either. A label inside a dropped block that other code jumps
+are not reported either. `data` in it is the exception: it is kept and
+emitted in order, because READ finds DATA wherever it is, whatever the `if`
+decides (as in BASIC V2). A label inside a dropped block that other code jumps
 to is an error ("label ... is inside an IF block that its constant condition
 removes"), and a `sub`, `proc` or `function` defined there is an error too:
 define those outside the block.
@@ -1803,7 +1810,13 @@ form, because those operators work on the bits of -1 and 0 in BASIC V2. No
 jump-over line is written before a `sub`, `proc` or `function` when the code
 before it ends with `end`, `goto`, `return` or `run`; the jump over a routine
 at the very end of the program is an `end`, and a chain of jump-overs
-(`goto 190` to a line that is only `goto 320`) is cut to one jump.
+(`goto 190` to a line that is only `goto 320`) is cut to one jump. A label
+that `restore` points to keeps its line (the jump-over), because `restore`
+reads the line itself. After `stop` the jump-over line stays, since `cont`
+continues after `stop`. After `end`, `goto`, `return` or `run` it is not
+written, so `cont` after an `end` that is followed by a routine continues
+into the routine's body (and ends with ?RETURN WITHOUT GOSUB); this matters
+only while debugging.
 
 ### 7.5 Other external programs
 

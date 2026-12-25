@@ -83,25 +83,26 @@ type compiler struct {
 	noPack  bool // #pack off is in force while loading
 	alone   bool // the unit being compiled is under #pack off
 
-	lines    [][]tok // parallel to units; nil for asm
-	items    []item
-	pending  []string
-	counter  int
-	used     map[string]bool // generated and restore labels something jumps to
-	blocks   []*block
-	open     [16]int // open blocks per kind, kept by pushBlock and popBlock
-	labelTok map[string]tok
-	alias    map[string]string // generated and user labels that stand for another label
-	dead     *block            // the constant IF whose dropped branch is being skipped
-	deadIfs  int               // IF blocks opened inside the dropped branch
-	dropped  map[string]bool   // labels inside dropped branches
-	consts   map[string]string
-	subs     map[string]*subDef
-	refs     []Ref
-	names    map[string]string
-	asmNext  int
-	usesAddr bool
-	tempN    int
+	lines     [][]tok // parallel to units; nil for asm
+	items     []item
+	pending   []string
+	counter   int
+	used      map[string]bool // generated and restore labels something jumps to
+	blocks    []*block
+	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
+	labelTok  map[string]tok
+	restoreTo map[string]bool   // labels some RESTORE points to
+	alias     map[string]string // generated and user labels that stand for another label
+	dead      *block            // the constant IF whose dropped branch is being skipped
+	deadIfs   int               // IF blocks opened inside the dropped branch
+	dropped   map[string]bool   // labels inside dropped branches
+	consts    map[string]string
+	subs      map[string]*subDef
+	refs      []Ref
+	names     map[string]string
+	asmNext   int
+	usesAddr  bool
+	tempN     int
 
 	defs      []*subDef // in the order of the source
 	scope     *subDef   // the SUB, PROC or FUNCTION being compiled, nil outside
@@ -324,9 +325,13 @@ func (c *compiler) collectConst(toks []tok) {
 		c.consts[toks[1].text] = sb.String()
 		return
 	}
-	v, bad := c.foldConst(toks[3:])
+	v, bad, why := c.foldConst(toks[3:])
 	if bad != nil {
-		c.problem(*bad, Error, CodeConst, "sb_const_expr", toks[1].text)
+		key := "sb_const_expr"
+		if why != "" {
+			key += "_" + why
+		}
+		c.problem(*bad, Error, CodeConst, key, toks[1].text)
 		return
 	}
 	if v.str {
@@ -386,6 +391,14 @@ func (c *compiler) collectSub(toks []tok, kind defKind) *subDef {
 func (c *compiler) compile() {
 	c.lexUnits()
 	c.collect()
+	c.restoreTo = map[string]bool{}
+	for _, toks := range c.lines {
+		for i := 0; i+1 < len(toks); i++ {
+			if isKw(toks[i], "restore") && toks[i+1].kind == kName {
+				c.restoreTo[toks[i+1].text] = true
+			}
+		}
+	}
 	for ui, u := range c.units {
 		c.alone = u.alone
 		if u.asm != nil {
@@ -564,7 +577,15 @@ func (c *compiler) constIf(toks []tok) bool {
 	if isKw(toks[k], "goto") {
 		rest = toks[k:]
 	}
-	if !truth || len(rest) == 0 {
+	if len(rest) > 0 && rest[0].kind == kNum && isKw(toks[k], "then") {
+		c.fail(rest[0], "sb_no_numbers")
+		return true
+	}
+	if !truth {
+		c.keepData(rest)
+		return true
+	}
+	if len(rest) == 0 {
 		return true
 	}
 	if rest[0].kind == kName && c.isLabel(rest[0].text) && c.callable(rest[0].text) == nil {
@@ -573,6 +594,21 @@ func (c *compiler) constIf(toks []tok) bool {
 		c.stmts(rest)
 	}
 	return true
+}
+
+// keepData emits the DATA statements of dropped code: READ finds DATA
+// wherever it is, whether or not an IF around it runs.
+func (c *compiler) keepData(toks []tok) {
+	for i, t := range toks {
+		if !isKw(t, "data") {
+			continue
+		}
+		item := []tok{t}
+		if i+1 < len(toks) && toks[i+1].kind == kRaw {
+			item = append(item, toks[i+1])
+		}
+		c.emit(item, t, false)
+	}
 }
 
 // deadLine skips a line inside a branch that a constant IF removed. It
@@ -615,6 +651,7 @@ func (c *compiler) deadLine(toks []tok) bool {
 			c.dropped[label.text] = true
 		}
 	}
+	c.keepData(rest)
 	return true
 }
 
@@ -845,13 +882,20 @@ func (c *compiler) fallsOut() bool {
 // waiting here (the end of the previous routine, say) become other names of
 // the end label, so they jump straight to it and no GOTO to a GOTO is left.
 func (c *compiler) jumpOver(end string, head tok) {
+	// STOP is for CONT, which continues after it: the line stays. A label
+	// that RESTORE points to stays on the line too: RESTORE reads the line
+	// itself, so an alias would move it past the routine.
+	stay := c.endsInStop()
+	for _, l := range c.pending {
+		stay = stay || c.restoreTo[l]
+	}
 	if len(c.pending) == 0 {
-		if !c.endsInJump() {
+		if stay || !c.endsInJump() {
 			c.emit([]tok{mk(kKw, "goto", head), c.ref(end, head)}, head, true)
 		}
 		return
 	}
-	if !c.endsInJump() {
+	if stay || !c.endsInJump() {
 		c.emit([]tok{mk(kKw, "goto", head), c.ref(end, head)}, head, true)
 		return
 	}
@@ -874,6 +918,24 @@ func (c *compiler) resolve(label string) string {
 		label = next
 	}
 	return label
+}
+
+// endsInStop reports whether the last emitted statement is STOP.
+func (c *compiler) endsInStop() bool {
+	if len(c.items) == 0 {
+		return false
+	}
+	toks := c.items[len(c.items)-1].toks
+	last := -1
+	for i, t := range toks {
+		if isKw(t, "if") {
+			return false
+		}
+		if t.kind == kColon {
+			last = i
+		}
+	}
+	return last+1 < len(toks) && isKw(toks[last+1], "stop")
 }
 
 // endsInJump reports whether the last emitted statement is one that never

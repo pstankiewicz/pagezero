@@ -1,7 +1,9 @@
 package sbasic
 
 import (
+	"bytes"
 	"math"
+	"pagezero/internal/lang/basic"
 	"strconv"
 	"strings"
 )
@@ -22,8 +24,9 @@ type folder struct {
 	toks   []tok
 	pos    int
 	bad    bool
-	strict bool // only whole numbers within +-2^31, exact divisions: the C64 computes the same
-	errAt  int  // index of the token where it went wrong
+	strict bool   // only whole numbers within +-2^31, exact divisions: the C64 computes the same
+	errAt  int    // index of the token where it went wrong
+	why    string // the first cause: var, pow, frac, div or range ("" when none fits)
 }
 
 const foldLimit = 1 << 31
@@ -38,12 +41,20 @@ func (c *compiler) foldCond(cond []tok) (truth, ok bool) {
 	if len(cond) == 0 {
 		return false, false
 	}
-	f := &folder{c: c, toks: cond}
+	f := &folder{c: c, toks: cond, strict: true}
 	v := f.or()
 	if f.bad || f.pos != len(f.toks) || v.str {
 		return false, false
 	}
 	return v.n != 0, true
+}
+
+// failWhy fails and remembers the first cause.
+func (f *folder) failWhy(why string) foldValue {
+	if f.why == "" && !f.bad {
+		f.why = why
+	}
+	return f.fail()
 }
 
 func (f *folder) fail() foldValue {
@@ -62,17 +73,21 @@ func (f *folder) fail() foldValue {
 
 // foldConst evaluates a const expression: whole numbers and strings. On
 // failure it returns the offending token.
-func (c *compiler) foldConst(toks []tok) (foldValue, *tok) {
+func (c *compiler) foldConst(toks []tok) (foldValue, *tok, string) {
 	f := &folder{c: c, toks: toks, strict: true}
 	v := f.or()
 	if !f.bad && f.pos != len(toks) {
+		why := ""
+		if isOp(toks[f.pos], "^") {
+			why = "pow"
+		}
 		f.pos++
-		f.fail()
+		f.failWhy(why)
 	}
 	if f.bad {
-		return foldValue{}, &toks[f.errAt]
+		return foldValue{}, &toks[f.errAt], f.why
 	}
-	return v, nil
+	return v, nil, ""
 }
 
 func (f *folder) peek() tok {
@@ -103,7 +118,7 @@ func word16(v foldValue) (int16, bool) {
 	if v.str || v.n < -32768 || v.n > 32767 {
 		return 0, false
 	}
-	return int16(math.Trunc(v.n)), true
+	return int16(math.Floor(v.n)), true
 }
 
 func (f *folder) or() foldValue {
@@ -167,11 +182,9 @@ func (f *folder) cmp() foldValue {
 		}
 		d := 0
 		if v.str {
-			switch {
-			case v.s < w.s:
-				d = -1
-			case v.s > w.s:
-				d = 1
+			var ok bool
+			if d, ok = petsciiCompare(f.c.dialect, v.s, w.s); !ok {
+				return f.fail()
 			}
 		} else {
 			switch {
@@ -211,7 +224,7 @@ func (f *folder) add() foldValue {
 			v.n -= w.n
 		}
 		if f.strict && !v.str && !whole(v.n) {
-			return f.fail()
+			return f.failWhy("range")
 		}
 	}
 	return v
@@ -231,12 +244,15 @@ func (f *folder) mul() foldValue {
 		case times:
 			v.n *= w.n
 		case w.n == 0:
-			return f.fail()
+			return f.failWhy("div")
 		default:
 			v.n /= w.n
+			if f.strict && !whole(v.n) && v.n > -foldLimit && v.n < foldLimit {
+				return f.failWhy("div")
+			}
 		}
 		if f.strict && !whole(v.n) {
-			return f.fail()
+			return f.failWhy("range")
 		}
 	}
 	return v
@@ -263,14 +279,14 @@ func (f *folder) primary() foldValue {
 	if t.kind == kName {
 		val, ok := f.c.consts[t.text]
 		if !ok {
-			return f.fail()
+			return f.failWhy("var")
 		}
 		if val[0] == '"' {
 			return foldValue{str: true, s: unquote(val)}
 		}
 		n, err := strconv.ParseFloat(val, 64)
 		if err != nil || f.strict && !whole(n) {
-			return f.fail()
+			return f.failWhy(numWhy(n))
 		}
 		return foldValue{n: n}
 	}
@@ -278,7 +294,7 @@ func (f *folder) primary() foldValue {
 	case t.kind == kNum:
 		n, err := strconv.ParseFloat(t.text, 64)
 		if err != nil || f.strict && !whole(n) {
-			return f.fail()
+			return f.failWhy(numWhy(n))
 		}
 		return foldValue{n: n}
 	case t.kind == kStr:
@@ -291,6 +307,43 @@ func (f *folder) primary() foldValue {
 		return v
 	}
 	return f.fail()
+}
+
+// petsciiCompare orders two string constants the way the C64 does, byte by
+// byte in PETSCII (lower case is $41-$5A, capitals $C1-$DA). It reports false
+// when that cannot be known here: a string with {control codes} is folded
+// only when both are the same text.
+func petsciiCompare(d *basic.Dialect, a, b string) (int, bool) {
+	if a == b {
+		return 0, true
+	}
+	if strings.ContainsAny(a+b, "{}") {
+		return 0, false
+	}
+	pa, ok1 := petscii(d, a)
+	pb, ok2 := petscii(d, b)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	return bytes.Compare(pa, pb), true
+}
+
+// petscii converts the text of a string the way the tokenizer does.
+func petscii(d *basic.Dialect, s string) ([]byte, bool) {
+	prg, _, _ := basic.Tokenize([]byte(`1 "`+s+`"`), basic.Options{Dialect: d})
+	// load address, link, line number, "text", end of line, end of program
+	if len(prg) < 6+2+3 || prg[6] != '"' || prg[len(prg)-4] != '"' {
+		return nil, false
+	}
+	return prg[7 : len(prg)-4], true
+}
+
+// numWhy names why a number is not a whole number the folder can use.
+func numWhy(n float64) string {
+	if n != math.Trunc(n) {
+		return "frac"
+	}
+	return "range"
 }
 
 // unquote drops the quotes of a string token (the closing one may be absent).
@@ -397,6 +450,10 @@ var startOps = map[string]bool{"(": true, ",": true, "=": true, ";": true, "<": 
 
 var parenKw = map[string]bool{"print": true, "to": true, "step": true, "then": true}
 
+// lineArgKw are the statements whose arguments are line numbers or ranges
+// (LIST 10-20), which foldRuns must leave as they are.
+var lineArgKw = map[string]bool{"list": true, "delete": true, "renumber": true, "renum": true, "auto": true, "edit": true}
+
 // foldRuns replaces constant arithmetic in an expression: a constant prefix
 // of an expression (peek(63+1) becomes peek(64), map+20+o becomes 49172+o),
 // or a constant product after + or -. Nothing that could change a result is
@@ -410,6 +467,14 @@ func foldRuns(toks []tok) []tok {
 	changed := false
 	for i := 0; i < len(toks); {
 		t := toks[i]
+		if lineArgKw[t.text] && t.kind == kKw && (len(out) == 0 || out[len(out)-1].kind == kColon || isKw(out[len(out)-1], "then")) {
+			// the arguments are line numbers (LIST 10-20), not an expression
+			for i < len(toks) && toks[i].kind != kColon {
+				out = append(out, toks[i])
+				i++
+			}
+			continue
+		}
 		if t.kind == kNum || isOp(t, "(") {
 			var prev, prev2 *tok
 			if n := len(out); n > 0 {

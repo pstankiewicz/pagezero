@@ -38,7 +38,7 @@ func TestConstExpressionErrors(t *testing.T) {
 		"const a = \"x\" + 1\n",                  // mixed types
 	} {
 		got := diagAt(src, Options{Path: "m.sbas"})
-		if len(got) == 0 || !strings.HasSuffix(got[0], "sb_const_expr") {
+		if len(got) == 0 || !strings.Contains(got[0], "sb_const_expr") {
 			t.Errorf("%q: %v", src, got)
 		}
 	}
