@@ -112,3 +112,4 @@ history of this file.
 - 2026-12-24: release 1.8.0 prepared (visual UX review, Variables tab, collapsing panels)
 - 2026-12-24: release 1.9.0 prepared (MCP screen/type/listing/game_test, #pack, line moves, window placement, Git operations, built-in debugger)
 - 2026-12-25: release 1.10.0 prepared (BASIC line cost and profile, MCP basic_cost/profile/answer_keys, structured BASIC constant folding)
+- 2026-12-25: release 1.10.1 prepared (MCP run warp/ti fixes, stopped-emulator answers, profile file names and SUB spans)
