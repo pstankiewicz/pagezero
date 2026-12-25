@@ -27,7 +27,9 @@ cd /build
 
 if [ "${RUN_TESTS:-0}" = 1 ]; then
   echo "== go test ./... ($arch) =="
-  xvfb-run -a go test ./... 2>&1 | tee "$out/go-test.log"
+  # The Docker VM is small (about 2.8 GiB): the internal/ui test binary peaks
+  # near that with garbage included, so the GC is told to keep the heap lower.
+  GOMEMLIMIT=1500MiB xvfb-run -a go test ./... 2>&1 | tee "$out/go-test.log"
   # tee hides the exit status of go test: look at the log.
   if grep -q '^FAIL' "$out/go-test.log"; then
     echo "go test failed" >&2
