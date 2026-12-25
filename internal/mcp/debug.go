@@ -108,6 +108,24 @@ func (s *Server) session() (*ide.Debug, *toolResult) {
 	return d, nil
 }
 
+// stoppedRefusal is the refusal of a tool that waits for the running program
+// when the emulator is stopped (it would wait for nothing), or nil.
+func (s *Server) stoppedRefusal() *toolResult {
+	d := s.controller().Debug()
+	if d == nil {
+		return nil
+	}
+	st := d.Status()
+	if !st.Active || !st.Stopped() {
+		return nil
+	}
+	where := ""
+	if st.Stop != nil {
+		where = fmt.Sprintf(", pc $%04X", st.Stop.PC)
+	}
+	return errResult(fmt.Sprintf("The emulator is stopped (state stopped%s), so nothing changes on the screen and no key is read. Call resume to let the program run.", where))
+}
+
 // regsJSON is the registers as the tools show them.
 func regsJSON(r debugger.Registers) map[string]any {
 	return map[string]any{
@@ -267,6 +285,9 @@ var toolRun = &tool{
 			out["ti"], out["ti_applied"] = s.applyTI(ctx, ctl, ws, ti, debug)
 			tiHook()
 			tiHook = func() {}
+		}
+		if debug {
+			s.settleRun(ctx, ctl.Debug())
 		}
 		// The autostart can fail (keys typed on the boot screen, a hung
 		// machine): say so instead of reporting a start.
@@ -444,7 +465,7 @@ type bpArgs struct {
 
 var bpSchema = obj(map[string]any{
 	"address": addrProp("Instruction address (use this or file and line)."),
-	"file":    strProp("Source file relative to the project (with line).", maxPathArg),
+	"file":    strProp("Source file (with line): the path from the project root, a path from the folder of the target's source, or a file name only one file has.", maxPathArg),
 	"line":    intProp("1-based source line (with file).", 1, 1000000),
 })
 
@@ -461,7 +482,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	}
 	ctl := s.controller()
 	ctl.Breakpoints.SetProject(ws.Project())
-	var where string
+	var where, note string
 	var exists bool
 	var toggle func() bool
 	switch {
@@ -478,6 +499,13 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		if err := project.CheckRelPath(file); err != nil {
 			return errResult("The file must be a path inside the project: " + cli.OneLine(err.Error(), 200))
 		}
+		if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
+			return errResult(cli.OneLine(err.Error(), 600) + ".")
+		} else if found {
+			file = rel
+		} else {
+			note = "No file " + cli.OneLine(file, 100) + " in the project (a path is from the project root, or from the source folder, or a file name only one file has); the breakpoint is kept as given."
+		}
 		_, exists = ctl.Breakpoints.Get(file, a.Line)
 		toggle = func() bool { return ctl.ToggleBreakpoint(file, a.Line) }
 		where = fmt.Sprintf("%s:%d", file, a.Line)
@@ -490,7 +518,11 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	if exists != want {
 		toggle()
 	}
-	return okResult(map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()})
+	out := map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()}
+	if note != "" {
+		out["warning"] = note
+	}
+	return okResult(out)
 }
 
 var toolSetBreakpoint = &tool{

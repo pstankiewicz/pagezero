@@ -25,9 +25,10 @@ const (
 	// emulator's autostart does.
 	hookRun = 0xA871
 	condRun = "@cpu:$3a == $ff"
-	// runHookWait is how long run waits for the autostart to reach RUN.
-	runHookWait = 8 * time.Second
 )
+
+// runHookWait is how long run waits for the autostart to reach RUN.
+var runHookWait = 8 * time.Second
 
 // parseTI reads the ti argument: nothing, a number or "random".
 func parseTI(raw json.RawMessage) (v uint32, use bool, msg string) {
@@ -90,8 +91,10 @@ func (s *Server) applyTI(ctx context.Context, ctl *ide.Controller, ws *cli.Works
 	applied := "after the start"
 	if d := ctl.Debug(); debug && d != nil {
 		var last uint64
-		if sp := d.Status().Stop; sp != nil {
-			last = sp.Seq
+		atStart := false
+		if st := d.Status(); st.Stop != nil {
+			last = st.Stop.Seq
+			atStart = st.Stopped() && st.Stop.PC == hookRun
 		}
 		hit := false
 		seen := s.intr.Load()
@@ -100,7 +103,9 @@ func (s *Server) applyTI(ctx context.Context, ctl *ide.Controller, ws *cli.Works
 			if s.intr.Load() != seen || !st.Active {
 				return true
 			}
-			if st.Stopped() && st.Stop != nil && st.Stop.Seq != last && st.Stop.PC == hookRun {
+			// A stop at RUN that came before this wait began counts too (with
+			// warp the boot is over in a moment).
+			if st.Stopped() && st.Stop != nil && (st.Stop.Seq != last || atStart) && st.Stop.PC == hookRun {
 				hit = true
 				return true
 			}
@@ -120,4 +125,25 @@ func (s *Server) applyTI(ctx context.Context, ctl *ide.Controller, ws *cli.Works
 		return v, "failed: " + cli.OneLine(err.Error(), 200)
 	}
 	return v, applied
+}
+
+// settleRun leaves the program running after run's own business (the RUN
+// hook, warp): a stop at the hook, or one nobody asked for (the emulator
+// halted by a command), is let go. A stop at a breakpoint of the user stays.
+func (s *Server) settleRun(ctx context.Context, d *ide.Debug) {
+	if d == nil {
+		return
+	}
+	st := d.Status()
+	if !st.Active || !st.Stopped() || st.Stop == nil {
+		return
+	}
+	if st.Stop.PC == hookRun || st.Stop.Reason == debugger.ReasonOther {
+		seq := st.Stop.Seq
+		d.Continue()
+		s.wait(ctx, 3*time.Second, func() bool {
+			n := d.Status()
+			return !n.Active || !n.Stopped() || n.Stop == nil || n.Stop.Seq != seq
+		})
+	}
 }

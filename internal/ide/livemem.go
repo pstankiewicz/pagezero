@@ -157,5 +157,12 @@ func (c *Controller) SetWarp(on bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
+	if l.dbg != nil && l.dbg.TargetUnit() == 0 {
+		// A command sent behind the debugger's back stops the CPU for a
+		// moment: the debugger would report that as a stop nobody asked for
+		// (run with ti and warp stayed stopped at reset). Under the
+		// debugger the change is made while the CPU is held.
+		return l.dbg.sess.WithHalted(ctx, func(debugger.Halted) error { return set(ctx, l.sess, on) })
+	}
 	return set(ctx, l.sess, on)
 }

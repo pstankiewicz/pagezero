@@ -569,7 +569,11 @@ never trusts a folder by itself, and the agent has no tool for it.
   only for a RUN typed in direct mode), writes TI and lets it go on
   (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
   without the debugger, TI is written right after the start and the answer
-  says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
+  says `late` or `after the start`. The value used is in `ti`). `run` always
+  leaves the program running: its temporary checkpoint at RUN is taken out
+  on every path, and a stop it did not ask for (the emulator halted at
+  reset, or at its own RUN checkpoint) is let go; only a breakpoint of
+  yours keeps it stopped. `run` also waits up to 20 seconds for a
   C64 program that loads at $0801 to start (the same gate); if it did not
   and the cause is sure (the program never reached RAM, or RUN still waits in
   the keyboard buffer), the answer is an error with `started: false` and
@@ -651,6 +655,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   (100 to 10000) the screen must also have stayed the same (its text codes,
   read every 200 ms) for that long before it counts as found; the `text` may
   then be left out, to wait for the screen to settle (`stable` in the answer).
+  When the emulator is stopped (a breakpoint, a pause) `wait_for_screen`
+  and `type` answer at once with the state and the program counter and say to
+  call `resume`, instead of waiting for a screen that cannot change.
   The blinking cursor does not count: its cell is compared without the reverse
   bit, so `stable_ms` matches at INPUT and READY.
   With `warp` true the emulator runs without its speed limit while waiting
@@ -774,6 +781,23 @@ never trusts a folder by itself, and the agent has no tool for it.
   sampled and marked `approximate`. `top` bounds the lists (default 30, at
   most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
   and `from` and `to` time a span on the built-in emulator the same way.
+
+  A `file:line` argument (`from`, `to`, and the `file` of `set_breakpoint` and
+  `clear_breakpoint`) takes the path from the project root, a path from the
+  folder of the target's source (`main.sbas:164` for `src/main.sbas`), or a
+  file name only one file has. A name that fits several files is an error that
+  lists them; one that fits none says the path is from the project root and
+  lists the target's files with code. A span also lists the source lines
+  (`from_source`, `to_source`: file, line and the first characters) that the
+  BASIC line of each end holds, because several source lines may be packed
+  into one BASIC line, and a span starts and ends at the start of a whole BASIC
+  line. A span by SUB: `from_sub` and `to_sub` (a name, or `file:name`) take
+  the entry of a SUB, PROC or FUNCTION (the start of its first BASIC line) in
+  place of `from` and `to`, in any mix (`from_sub: "work"`, `to: "src/main.sbas:200"`).
+  `sub` alone times one SUB from its entry to its exit: from the start of its
+  first BASIC line to the start of its last one (the `END SUB` line), the calls
+  it makes included. A SUB that fits in one BASIC line has no exit of its own
+  and `sub` says so; read its cycles in `subs`.
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still

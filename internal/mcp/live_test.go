@@ -737,3 +737,54 @@ func TestAutostartUnconfirmedIsWarning(t *testing.T) {
 		t.Fatalf("type refused: %q", text)
 	}
 }
+
+// Item 39: a stop nobody asked for (the emulator halted at reset) while run
+// waits for RUN does not stay: run says "late", takes the hook out and leaves
+// the program running.
+func TestRunTILateLeavesRunning(t *testing.T) {
+	old := runHookWait
+	runHookWait = 300 * time.Millisecond
+	defer func() { runHookWait = old }()
+	r := newRig(t, opts{})
+	r.init()
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(20 * time.Millisecond)
+		r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	}()
+	run := r.ok("run", map[string]any{"ti": "random", "warp": true})
+	if run["ti_applied"] != "late (RUN was not seen)" {
+		t.Fatalf("%v", run)
+	}
+	if sess, _ := run["session"].(map[string]any); sess == nil || sess["state"] != "running" {
+		t.Fatalf("the program is not running: %v", run["session"])
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(hookRun); ok {
+		t.Error("the RUN hook stayed")
+	}
+}
+
+// Item 39: wait_for_screen and type do not wait for a stopped emulator; they
+// say so at once.
+func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"wait_for_screen", map[string]any{"text": "x", "timeout_seconds": 60}},
+		{"type", map[string]any{"text": "y"}},
+	} {
+		begin := time.Now()
+		_, isErr, text := r.tool(c.tool, c.args)
+		if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
+			t.Errorf("%s: %v %q", c.tool, isErr, text)
+		}
+		if time.Since(begin) > 2*time.Second {
+			t.Errorf("%s waited", c.tool)
+		}
+	}
+}

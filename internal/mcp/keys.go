@@ -179,6 +179,9 @@ var toolType = &tool{
 				return errResult("wait \"read\" needs the debugger: run with debug true.")
 			}
 		}
+		if r := s.stoppedRefusal(); r != nil {
+			return r
+		}
 		began := time.Now()
 		// Keys typed before the autostart has typed RUN reach the boot screen
 		// and spoil it: wait for the program (the start gate of

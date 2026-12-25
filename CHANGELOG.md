@@ -10,6 +10,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- MCP `run` with `ti` and `warp` no longer leaves VICE stopped at reset (`$FD75`, `ti_applied: "late"`): the warp command is sent while the debugger holds the CPU, `run` lets go of a stop it did not cause or at its RUN checkpoint, and always removes the checkpoint. A user breakpoint still stops it.
+- MCP `wait_for_screen` and `type` answer at once, with the state and pc and "use resume", when the emulator is stopped, instead of waiting out the timeout.
+
+### Added
+
+- MCP `file:line` arguments (span `from`/`to`, `set_breakpoint`/`clear_breakpoint` `file`) take a path from the target's source folder or a file name only one file has. An ambiguous name lists the candidates; no match says the path is from the project root and lists the target's files. Manual 3.5.
+- MCP spans list the source lines (`from_source`, `to_source`: file, line, first characters) of the two BASIC lines. New `from_sub`, `to_sub` (entry of a SUB, PROC or FUNCTION) and `sub` (its entry to its last BASIC line) for `profile` and `basic_cost`.
+
 ## [1.10.0] - 2026-12-25
 
 ### Added
