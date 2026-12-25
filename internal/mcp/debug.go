@@ -502,7 +502,11 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		if err := project.CheckRelPath(file); err != nil {
 			return errResult("The file must be a path inside the project: " + cli.OneLine(err.Error(), 200))
 		}
-		if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
+		// A breakpoint kept "as given" (the file did not exist then) is
+		// found by the same argument, whatever files exist now.
+		if _, asGiven := ctl.Breakpoints.Get(file, a.Line); asGiven {
+			// file stays as given
+		} else if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
 			return errResult(cli.OneLine(err.Error(), 600) + ".")
 		} else if found {
 			file = rel

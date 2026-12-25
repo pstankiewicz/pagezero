@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -316,5 +318,53 @@ func TestBreakpointFileByName(t *testing.T) {
 	got = r.ok("set_breakpoint", map[string]any{"file": "none.sbas", "line": 3})
 	if got["location"] != "none.sbas:3" || got["warning"] == nil {
 		t.Errorf("no match %v", got)
+	}
+}
+
+// R70-R2: a name that fits files in the source folders of several targets is
+// ambiguous, not the first target's file.
+func TestBreakpointFileInSeveralTargetFolders(t *testing.T) {
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml":   "name = \"demo\"\n[[targets]]\nname = \"a\"\nsources = [\"src/a/start.asm\"]\n[[targets]]\nname = \"b\"\nsources = [\"src/b/start.asm\"]\n",
+		"src/a/start.asm": "nop\n", "src/b/start.asm": "nop\n", "src/a/main.asm": "nop\n", "src/b/main.asm": "nop\n", "src/b/only.asm": "nop\n",
+	}})
+	r.init()
+	_, isErr, text := r.tool("set_breakpoint", map[string]any{"file": "main.asm", "line": 1})
+	if !isErr || !strings.Contains(text, "several targets") || !strings.Contains(text, "src/a/main.asm") || !strings.Contains(text, "src/b/main.asm") {
+		t.Errorf("several folders: %v %q", isErr, text)
+	}
+	if got := r.ok("set_breakpoint", map[string]any{"file": "only.asm", "line": 1}); got["location"] != "src/b/only.asm:1" {
+		t.Errorf("one folder: %v", got)
+	}
+}
+
+// R70-R2: past the search cap a single match may not be the only one.
+func TestFindProjectFileCap(t *testing.T) {
+	r := newRig(t, opts{files: map[string]string{"pagezero.toml": tomlOne, "src/main.asm": "nop\n", "lib/util.asm": "nop\n"}})
+	r.init()
+	ws, _ := r.srv.open("")
+	old := srcSearchMax
+	srcSearchMax = 2
+	defer func() { srcSearchMax = old }()
+	if rel, found, err := findProjectFile(ws.Project(), "util.asm"); err == nil || found || !strings.Contains(err.Error(), "too many files") {
+		t.Errorf("capped: %q %v %v", rel, found, err)
+	}
+}
+
+// R70-R3: a breakpoint kept as given is cleared by the same argument, also
+// after a file that fits the name appears.
+func TestClearBreakpointAsGiven(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	got := r.ok("set_breakpoint", map[string]any{"file": "util.asm", "line": 4})
+	if got["location"] != "util.asm:4" || got["warning"] == nil {
+		t.Fatalf("set %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(r.root, "src", "util.asm"), []byte("nop\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = r.ok("clear_breakpoint", map[string]any{"file": "util.asm", "line": 4})
+	if got["set"] != false || got["breakpoints"].(float64) != 0 {
+		t.Errorf("clear %v", got)
 	}
 }
