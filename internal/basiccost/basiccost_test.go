@@ -1,6 +1,7 @@
 package basiccost
 
 import (
+	"strings"
 	"testing"
 
 	"pagezero/internal/lang/sbasic"
@@ -225,5 +226,56 @@ func TestSpanFromCounts(t *testing.T) {
 	}
 	if z := SpanFromCounts(1, 2, 0, 5, 5, 5, 5, 5, 5, true); z.MinCycles != 0 || z.AvgJiffies != 0 || !z.Open {
 		t.Fatalf("%+v", z)
+	}
+}
+
+func TestLocateFilesAndSubs(t *testing.T) {
+	res, diags := sbasic.Compile([]byte(subsSrc), sbasic.Options{Path: "main.sbas"})
+	if len(diags) != 0 {
+		t.Fatal(diags)
+	}
+	st := FromSBAS(&res, 0, func(f string) (string, bool) { return "src/game/" + f, true })
+	want, _, _ := st.ResolveLine("src/game/main.sbas:7")
+	// from the project root, from the source folder, by file name, by a tail
+	for _, spec := range []string{"src/game/main.sbas:7", "main.sbas:7", "game/main.sbas:7", `SRC\game\Main.sbas:7`} {
+		p, err := st.Locate(spec, "src/game")
+		if err != nil || p.Number != want || p.File != "src/game/main.sbas" || p.Line != 7 {
+			t.Errorf("%q: %+v %v", spec, p, err)
+		}
+	}
+	if p, err := st.Locate("main.sbas:7", ""); err != nil || p.Number != want {
+		t.Errorf("unique name: %+v %v", p, err)
+	}
+	// a second file of the same name: the bare name is ambiguous
+	st.keys["src/other/main.sbas"] = "src/other/main.sbas"
+	st.cells["src/other/main.sbas"] = st.cells["src/game/main.sbas"]
+	_, err := st.Locate("main.sbas:7", "")
+	if err == nil || !strings.Contains(err.Error(), "ambiguous") || !strings.Contains(err.Error(), "src/game/main.sbas") || !strings.Contains(err.Error(), "src/other/main.sbas") {
+		t.Errorf("ambiguous: %v", err)
+	}
+	if p, err := st.Locate("main.sbas:7", "src/other"); err != nil || p.File != "src/other/main.sbas" {
+		t.Errorf("source folder first: %+v %v", p, err)
+	}
+	if _, err := st.Locate("nothing.sbas:7", ""); err == nil || !strings.Contains(err.Error(), "project root") || !strings.Contains(err.Error(), "src/game/main.sbas") {
+		t.Errorf("no match: %v", err)
+	}
+	delete(st.keys, "src/other/main.sbas")
+	delete(st.cells, "src/other/main.sbas")
+
+	// SUBs: name, case, file:name, entry and exit
+	in, err := st.FindSub("INNER", "")
+	if err != nil || in.Line != 6 || in.End != 8 {
+		t.Fatalf("inner: %+v %v", in, err)
+	}
+	if _, err := st.FindSub("game/main.sbas:inner", ""); err != nil {
+		t.Errorf("file:name: %v", err)
+	}
+	if _, err := st.FindSub("nope", ""); err == nil || !strings.Contains(err.Error(), "inner, outer") {
+		t.Errorf("unknown sub: %v", err)
+	}
+	entry, err1 := st.SubEntry(in)
+	exit, err2 := st.SubExit(in)
+	if err1 != nil || err2 != nil || entry.Line != 7 || entry.Number != want || exit.Line != 8 || exit.Number < entry.Number {
+		t.Errorf("entry %+v %v exit %+v %v", entry, err1, exit, err2)
 	}
 }

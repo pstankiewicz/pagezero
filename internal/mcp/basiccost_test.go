@@ -228,10 +228,17 @@ func TestProfileSpanArguments(t *testing.T) {
 		want string
 	}{
 		{"basic_cost", map[string]any{"target": "subs", "from": "10", "to": "20"}, "use profile \"builtin\""},
-		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "10"}, "needs both from and to"},
-		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "src/subs.sbas:99", "to": "10"}, "from: no BASIC line"},
-		{"profile", map[string]any{"target": "subs", "from": "10", "to": "nowhere.sbas:1"}, "to: no BASIC line"},
+		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "10"}, "needs a start"},
+		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "src/subs.sbas:99", "to": "10"}, "from: src/subs.sbas has no source line"},
+		{"profile", map[string]any{"target": "subs", "from": "10", "to": "nowhere.sbas:1"}, "to: no source file \"nowhere.sbas\""},
 		{"profile", map[string]any{"target": "subs", "emulator": "vice", "from": "10", "to": "20"}, "use emulator \"builtin\""},
+		{"profile", map[string]any{"target": "subs", "from": "nowhere.sbas:1", "to": "10"}, "path from the project root"},
+		{"profile", map[string]any{"target": "subs", "from": "nowhere.sbas:1", "to": "10"}, "src/subs.sbas"},
+		{"profile", map[string]any{"target": "subs", "from_sub": "nope", "to": "10"}, "inner, outer"},
+		{"profile", map[string]any{"target": "subs", "sub": "inner", "to": "10"}, "use it alone"},
+		{"profile", map[string]any{"target": "subs", "from": "10", "from_sub": "inner", "to": "10"}, "not both"},
+		{"profile", map[string]any{"target": "subs", "sub": "inner"}, "fits in BASIC line"},
+		{"profile", map[string]any{"target": "subs", "from_sub": "inner"}, "needs a start"},
 		{"profile", map[string]any{"target": "asm", "from": "10", "to": "20"}, "not interpreted BASIC"},
 	} {
 		_, isErr, text := r.tool(c.tool, c.args)
@@ -264,9 +271,22 @@ func TestProfileSubsAndSpan(t *testing.T) {
 		t.Errorf("note %v", got["subs_note"])
 	}
 	sp := got["span"].(map[string]any)
+	// the source lines the two BASIC lines hold, with their first characters
+	if fs, _ := sp["from_source"].([]any); len(fs) != 3 || fs[0].(map[string]any)["text"] != "y = y + 1" || fs[0].(map[string]any)["line"].(float64) != 10 {
+		t.Errorf("from_source %v", sp["from_source"])
+	}
 	if sp["from_basic_line"].(float64) != 30 || sp["to_basic_line"].(float64) != 20 || sp["count"].(float64) != 20 ||
 		sp["min_cycles"].(float64) == 0 || sp["avg_cycles"].(float64) < sp["min_cycles"].(float64) {
 		t.Errorf("span %v", sp)
+	}
+	// a bare file name and a SUB give the same span as the full path
+	byName := r.ok("profile", map[string]any{"target": "subs", "from": "subs.sbas:10", "to": "subs.sbas:7"})["span"].(map[string]any)
+	if byName["from_basic_line"] != sp["from_basic_line"] || byName["to_basic_line"] != sp["to_basic_line"] {
+		t.Errorf("by name %v", byName)
+	}
+	bySub := r.ok("profile", map[string]any{"target": "subs", "from_sub": "outer", "to_sub": "inner"})["span"].(map[string]any)
+	if bySub["count"].(float64) == 0 || bySub["from"] != "entry of outer" || bySub["to_source"] == nil {
+		t.Errorf("by SUB %v", bySub)
 	}
 	// basic_cost gives the same SUBs and the span.
 	got = r.ok("basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "20", "to": "20"})

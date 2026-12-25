@@ -2,8 +2,6 @@ package basiccost
 
 import (
 	"sort"
-	"strconv"
-	"strings"
 )
 
 // SubStat is the measured time of a SUB, PROC or FUNCTION: the sum over the
@@ -130,34 +128,11 @@ func SpanFromCounts(from, to int, count, minC, maxC, sumC, minJ, maxJ, sumJ uint
 	return s
 }
 
-// ResolveLine reads the end of a span: a BASIC line number ("120") or a
-// source line ("main.sbas:12", 1-based; a structured BASIC line with no
-// code moves to the next one that has some). It returns the BASIC line,
-// and for a source line inside a packed BASIC line, shared true: the span
-// then starts or ends at the start of that BASIC line.
+// ResolveLine reads the end of a span (see Locate, with paths from the
+// project root only). It returns the BASIC line, and for a source line inside
+// a packed BASIC line, shared true: the span then starts or ends at the
+// start of that BASIC line.
 func (st *Static) ResolveLine(spec string) (number int, shared bool, ok bool) {
-	spec = strings.TrimSpace(spec)
-	if st == nil || spec == "" || len(spec) > 400 {
-		return 0, false, false
-	}
-	if n, err := strconv.Atoi(spec); err == nil {
-		_, ok := st.LineIndex(n)
-		return n, false, ok
-	}
-	i := strings.LastIndexByte(spec, ':')
-	if i <= 0 {
-		return 0, false, false
-	}
-	line, err := strconv.Atoi(spec[i+1:])
-	if err != nil || line < 1 {
-		return 0, false, false
-	}
-	file := spec[:i]
-	cs := st.cells[fileKey(file)]
-	for l := line - 1; l < len(cs) && l < line-1+1000; l++ {
-		if c := cs[l]; c.OK {
-			return c.Basic, !c.First, true
-		}
-	}
-	return 0, false, false
+	p, err := st.Locate(spec, "")
+	return p.Number, p.Shared, err == nil
 }
