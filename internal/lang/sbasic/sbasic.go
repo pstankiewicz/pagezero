@@ -229,8 +229,10 @@ type Result struct {
 	Labels   map[string]int    // label -> BASIC line number
 	LabelPos map[string]Pos    // label -> where it is defined
 	Consts   map[string]string // const name -> value as put in the listing
-	Subs     map[string]Sub
-	Refs     []Ref // every use of a label, for go to definition
+	// VarConsts maps a var const name to its value as put in the listing.
+	VarConsts map[string]string
+	Subs      map[string]Sub
+	Refs      []Ref // every use of a label, for go to definition
 	// Dialect is the dialect the listing is in: tokenize it with
 	// basic.Options{Dialect: ...}. Never nil.
 	Dialect *basic.Dialect

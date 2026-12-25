@@ -1454,7 +1454,7 @@ type varConst struct {
 
 // isVarConst reports whether a line is a `var const` declaration.
 func isVarConst(toks []tok) bool {
-	return len(toks) >= 2 && toks[0].kind == kName && toks[0].text == "var" && isWord(toks[1], "const")
+	return len(toks) >= 2 && isWord(toks[0], "var") && isWord(toks[1], "const")
 }
 
 // collectVarConst reads `var const NAME = value`. The value is a constant

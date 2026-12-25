@@ -275,6 +275,10 @@ func (c *compiler) number() {
 	r.Labels = map[string]int{}
 	r.LabelPos = map[string]Pos{}
 	r.Consts = c.consts
+	r.VarConsts = map[string]string{}
+	for _, v := range c.varConsts {
+		r.VarConsts[v.name.text] = v.val.text
+	}
 	r.Subs = map[string]Sub{}
 	r.Refs = c.refs
 	r.Files = c.files
