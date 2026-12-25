@@ -1802,6 +1802,21 @@ listings with checksummed DATA, where one DATA statement per line is the norm:
 
 A `#dialect` line must still come before every other line, `#pack` included.
 
+**The cost of each BASIC line.** In BASIC, dialect and structured BASIC files
+the gutter shows, next to the line number, the cost of the numbered line the
+source line makes, with no build (see [section 10](#10-the-6502-panel-memory-map-and-gutter)):
+the address of the BASIC line, the characters LIST shows for it (in the
+warning colour past the 80 characters of the screen editor) and the bytes it
+takes in memory (the 2-byte link, the 2-byte line number, the tokenised text
+and the closing zero). In structured BASIC several source lines can share one
+numbered line: the first one shows the address, the LIST length of the whole
+line and its own bytes with the 5-byte header; the others show only the bytes
+they add, as `+7` (their `:` included). The parts add up to the line, and the
+tooltip says how many source lines share it. The BASIC line profile
+([section 12](#12-profiler-and-raster-timeline)) measures the time of each
+line. MCP agents read the same numbers with `basic_cost`
+([section 3.5](#35-ai-agents-mcp)).
+
 **Keeping debug code out of a release listing.** An `if` whose condition is a
 constant costs nothing: the compiler decides it and emits no test. With
 `const debug = 0` the block below leaves no trace in the numbered listing; with
@@ -5278,6 +5293,20 @@ the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
 have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
 
+**BASIC gutter.** In BASIC, dialect and structured BASIC files the gutter
+shows the cost of each line instead, updated about 150 ms after you stop
+typing, with no build: the address of its BASIC line, the characters LIST
+shows for it (in the warning colour when it is longer than the 80 characters
+of the C64 screen editor, so it cannot be typed in) and its bytes in memory.
+A structured BASIC line that continues a numbered line another source line
+started shows only the bytes it adds (`+7`); an included `.sbas` file is
+measured inside the program that includes it, at that program's addresses.
+The tooltip of the columns gives the BASIC line number, the token count, what
+the source line adds, the program's total (lines, bytes, start and end) and,
+after a BASIC line profile, the measured time. `View > Editor > Show BASIC
+Line Cost in Gutter` (or the setting in `File > Settings > Editor`) turns it
+off; like the assembler columns it is hidden when the window is narrow.
+
 **Variables Map.** The zero page and RAM variables of a project that has a
 `vars.toml` are shown cell by cell in `View > Panels > Variables Map`, next to
 the KERNAL and BASIC cells (see section 8.13).
@@ -6237,6 +6266,38 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 - The results stay after the session ends and are cleared with `Clear Profile`
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
+
+### 12.0a BASIC line profile
+
+`Debug > Profiler > Profile BASIC Lines` measures where a BASIC program spends
+its time, line by line. It works on the program that runs now:
+
+- On the built-in emulator (the emulator panel, or a debug session on it) it
+  is exact: every CPU cycle is counted for the BASIC line in CURLIN
+  (`$39`/`$3A`), including the time in the ROM routines it calls and the
+  interrupts, and each line counts how often it started (a NEXT or RETURN that
+  goes on in the middle of a line does not start it). Time at READY and in
+  direct mode goes to no line.
+- Under the VICE debugger it is approximate: PageZero reads CURLIN every 20 ms
+  and counts samples, so only the share of each line is known, not its
+  cycles. A program waiting at READY keeps its last line in CURLIN, so stop
+  the profile before the program ends. The panel, the tooltip and MCP say
+  "approximate".
+
+`Stop BASIC Line Profile` ends it. The gutter of the BASIC files then shows
+the heat of each line (from the colour of a cold line to that of the hottest),
+the tooltip of the cost columns gives its cycles, starts and percent, and the
+`BASIC Profile` panel (a tab of the result area, `View > Show BASIC Profile
+Panel`) lists the lines hottest first, with the source line of each (the
+`.sbas` line for structured BASIC). A click on a heading sorts by that column
+(again: the other way round), and `S` steps through the columns with the
+keyboard; a click selects a line, a double click or Enter opens its source
+line, Escape closes the panel. In structured BASIC the time is that of the
+whole numbered line, which several source lines may share; the tooltip says
+so. `Clear BASIC Line Profile` drops the result. The commands are off, with
+the reason, when no program runs, when no profile runs, or when there is no
+result. MCP agents use the same counts through `basic_cost` and `profile`
+([section 3.5](#35-ai-agents-mcp)).
 
 ### 12.0 Small debug comforts
 
@@ -8383,6 +8444,13 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   `^`) the shortcut is named by whatever the layout gives, so the macOS
   table names it as the US key (Cmd+dead acute fires Cmd+=) and Linux leaves
   the name alone.
+- **The cost of BASIC lines**: the static cost (bytes, LIST length, tokens,
+  addresses, the structured BASIC parts) is tested against known lines and
+  the built-in tokeniser. The exact line profile was tested on the built-in
+  emulator with real C64 ROMs (the line starts and cycles of a known program
+  add up to the run); the VICE sampling was tested with a fake debugger only,
+  not against a running VICE. The editor columns, the heat and the BASIC
+  Profile panel were tested in the window's test harness, not by hand.
 - Tested against **real tools**: VICE 3.10, KickAssembler 5.25, prog8c 12.3.5,
   64tass 1.60, cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0, clangd 21,
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC
