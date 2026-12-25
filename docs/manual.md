@@ -566,9 +566,15 @@ never trusts a folder by itself, and the agent has no tool for it.
   ended before `until_ready` was called is not seen as a stop, but `wait_stop`
   with `until_ready` checks whether BASIC is at READY already (program loaded,
   RUN taken, direct mode) and then returns at once with `already_ready`
-  true and nothing armed. When it times out it removes the stop at READY
-  (`ready_stop_disarmed` true), so the END of a later RUN does not stop
-  early; call it again to arm it. It needs the debugger
+  true and nothing armed. This check is a guess from memory, so it has
+  limits: during a disk (D64) autostart, in the gap between LOAD's READY and
+  the typed RUN, and for a machine code program started from direct mode (or
+  one that stores $FF at $3A), it can answer `already_ready` although the
+  program has not run; for those, use `wait_for_screen` or arm the stop with
+  `run` `stop_at_ready`. When it times out it removes the stop at READY if
+  this wait armed it (`ready_stop_disarmed` true), so the END of a later RUN
+  does not stop early; call it again to arm it. A stop that `run` armed with
+  `stop_at_ready` stays armed (`ready_stop_disarmed` false). It needs the debugger
   and the BASIC ROM (not a `#dialect` program whose cartridge replaces it).
 - `screen`: the text screen of the running program (it pauses the program
   for a moment, or reads a stopped one). On the C64 it is 40x25 from the
@@ -576,8 +582,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   $D018), not always $0400; on the VIC-20 the size and place come from the
   VIC. Letters follow the character set (`charset`: `rom upper`, `rom lower`
   (the VIC-20's reversed sets add `(reversed)`) or `ram $xxxx`), and `reverse` marks reverse
-  cells with `#`. A PETSCII graphics character shows as a Unicode
-  look-alike (`graphics: "unicode"`, the default): the lines and corners as
+  cells with `#`. A change from 1.9.0: a PETSCII graphics character now
+  shows as a Unicode look-alike by default (`graphics: "unicode"`), where
+  1.9.0 showed `▒`; a saved prompt that waits for `▒▒` needs
+  `graphics: "shade"`, which gives the 1.9.0 text. The look-alikes: the lines and corners as
   `─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` (rounded corners `╭ ╮ ╰ ╯`, heavy ones `┏ ┓ ┗ ┛`),
   the suits `♠ ♥ ♣ ♦`, `● ○ π ╱ ╲ ╳ ◤ ◥`, the blocks `▌ ▐ ▀ ▄ █ ▖ ▗ ▘ ▝ ▚`
   and the eighth blocks `▁ ▂ ▃ ▎ ▍ ▔ ▕` (`✓` at $7A in the lower case set).
@@ -602,7 +610,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   program has started, so the boot screen (uninitialised memory, then the
   BASIC banner with its own `READY.`) is never taken for the program's
   output: for a C64 program that loads at $0801 (a BASIC program or a SYS
-  stub) the start is the autostart having loaded the program and typed RUN;
+  stub) the start is the autostart having loaded the program and typed RUN
+  (a machine code program that uses $2D/$2E itself counts as started once
+  its bytes are at $0801, RUN is taken and BASIC runs a line or the CPU is in
+  the program);
   the answer has `started: false` and a message when that had not happened
   when the wait ended. Other programs are matched at once.
 - `type`: types keys into the running program through the KERNAL keyboard

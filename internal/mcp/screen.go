@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -211,27 +212,36 @@ const (
 // SYS stub); another program has no such start to wait for.
 func (s *Server) setStartGate(ws *cli.Workspace, res *build.Result) {
 	gate := false
+	var head []byte
+	end := 0
 	if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" && res != nil && res.OK {
 		if f, err := os.Open(res.Output); err == nil {
 			var b [2]byte
 			if _, err := io.ReadFull(f, b[:]); err == nil && b[0] == 0x01 && b[1] == 0x08 {
 				gate = true
+				buf := make([]byte, 8)
+				n, _ := io.ReadFull(f, buf)
+				head = buf[:n]
+				if fi, err := f.Stat(); err == nil && fi.Size() > 2 {
+					end = 0x0801 + int(fi.Size()) - 2
+				}
 			}
 			f.Close()
 		}
 	}
 	s.cmu.Lock()
-	s.gate, s.gateOpen = gate, false
+	s.gate, s.gateOpen, s.gateHead, s.gateEnd = gate, false, head, end
 	s.cmu.Unlock()
 }
 
 // startedNow reports whether the program of a gated run has started: it is
 // loaded (the end of the program is beyond an empty one) and RUN has left the
-// keyboard buffer, or BASIC is running a line (garbage RAM before the boot has no program end). Once true it stays true for
+// keyboard buffer, or BASIC is running a line (garbage RAM before the boot has no program end). A machine code program that uses $2D/$2E itself is
+// recognised by its bytes at $0801 instead. Once true it stays true for
 // the run.
 func (s *Server) startedNow(h debugger.Halted) bool {
 	s.cmu.Lock()
-	gate, open := s.gate, s.gateOpen
+	gate, open, head, progEnd := s.gate, s.gateOpen, s.gateHead, s.gateEnd
 	s.cmu.Unlock()
 	if !gate || open {
 		return true
@@ -247,6 +257,17 @@ func (s *Server) startedNow(h debugger.Halted) bool {
 	end := int(zp[0]) | int(zp[1])<<8
 	running := zp[zpCurLin-zpVarTab+1] != 0xFF
 	ok := end > emptyProg && (running || key[0] == 0)
+	if !ok && key[0] == 0 && len(head) > 0 {
+		// A machine code program may use $2D/$2E as its own zero page, so
+		// VARTAB says nothing. The program is in RAM (its first bytes are at
+		// $0801) and RUN has been taken: BASIC runs a line, or the CPU is
+		// in the program's own range. Uninitialised RAM before the boot
+		// matches neither.
+		if mem, err := h.Read(debugger.BankRAM, emptyProg-2, len(head)); err == nil && bytes.Equal(mem, head) {
+			pc, perr := h.PC()
+			ok = running || perr == nil && int(pc) >= emptyProg-2 && int(pc) < progEnd
+		}
+	}
 	if ok {
 		s.cmu.Lock()
 		s.gateOpen = true

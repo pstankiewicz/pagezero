@@ -337,6 +337,7 @@ func TestGraphicsGlyphs(t *testing.T) {
 func TestWaitForScreenGate(t *testing.T) {
 	r := liveRig(t)
 	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0x03, 0x08 // nothing loaded yet: the boot screen
+	clear(r.dbg.Mem[0x0801:0x0809])               // the fake already holds the program: the boot has not
 	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 1})
 	if got["found"] != false || got["started"] != false || got["message"] == nil {
 		t.Fatalf("before the start %v", got)
@@ -412,5 +413,48 @@ func TestUntilReadyTimeoutDisarms(t *testing.T) {
 	ws = r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
 	if ws["timed_out"] != true {
 		t.Fatalf("second wait %v", ws)
+	}
+}
+
+// A machine code program at $0801 that uses $2D/$2E as its own zero page:
+// VARTAB says nothing, but its bytes are in RAM and RUN was taken.
+func TestWaitForScreenGateMachineCode(t *testing.T) {
+	r := liveRig(t)
+	r.srv.cmu.Lock()
+	head, end := append([]byte(nil), r.srv.gateHead...), r.srv.gateEnd
+	r.srv.cmu.Unlock()
+	if len(head) == 0 || end <= 0x0801 {
+		t.Fatalf("gate does not know the program: %v %d", head, end)
+	}
+	args := map[string]any{"text": "ready.", "timeout_seconds": 1}
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0, 0 // the program's own zero page
+	r.dbg.Mem[0x3A], r.dbg.Mem[0xC6] = 0, 0 // CURLIN is line 10, RUN taken
+	// nothing of the program in RAM: the boot screen
+	clear(r.dbg.Mem[0x0801:0x0809])
+	if got := r.ok("wait_for_screen", args); got["found"] != false || got["started"] != false {
+		t.Fatalf("garbage RAM %v head %v", got, head)
+	}
+	copy(r.dbg.Mem[0x0801:], head)
+	r.dbg.Mem[0xC6] = 4 // RUN still in the buffer
+	if got := r.ok("wait_for_screen", args); got["found"] != false {
+		t.Fatalf("RUN not consumed %v", got)
+	}
+	r.dbg.Mem[0xC6] = 0
+	if got := r.ok("wait_for_screen", args); got["found"] != true {
+		t.Fatalf("machine code program %v", got)
+	}
+}
+
+// A stop at READY that run armed stays armed when a wait_stop until_ready
+// times out; the wait's own is removed (TestUntilReadyTimeoutDisarms).
+func TestUntilReadyTimeoutKeepsRunsStop(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"stop_at_ready": true})
+	r.dbg.Mem[0x3A] = 0
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	if ws["timed_out"] != true || ws["ready_stop_disarmed"] != false || !strings.Contains(ws["message"].(string), "stays armed") {
+		t.Fatalf("%v", ws)
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(0xA84B); !ok || r.srv.readyAt.end == 0 {
+		t.Fatal("the run's stop at READY was removed")
 	}
 }

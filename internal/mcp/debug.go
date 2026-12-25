@@ -27,6 +27,12 @@ type runState struct {
 	// program of this run has started (see startGate); gateOpen is set
 	// once it has.
 	gate, gateOpen bool
+	// gateHead is the first bytes of the program file after its load
+	// address ($0801 on), and gateEnd the address after its last byte: a
+	// program that is in RAM or has its code running tells the start gate
+	// that the run began, even when it uses $2D/$2E for its own purposes.
+	gateHead []byte
+	gateEnd  int
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
@@ -220,7 +226,7 @@ var toolStop = &tool{
 		}
 		s.disarmReady()
 		s.cmu.Lock()
-		s.gate, s.gateOpen = false, false
+		s.gate, s.gateOpen, s.gateHead = false, false, nil
 		s.cmu.Unlock()
 		ctl := s.controller()
 		if !ctl.Stop() {
@@ -460,7 +466,7 @@ var toolWaitStop = &tool{
 		"Returns the state; timed_out says the program still runs. A stop or pause call ends the wait early (interrupted). " +
 		"With until_ready (or after run with stop_at_ready) a BASIC program that ends is let on to READY: the result has " +
 		"reason \"BASIC ready\", ended (END, BREAK or error), basic_line and error. If BASIC is at READY already, it returns at " +
-		"once (already_ready true). On timeout the stop at READY is removed (ready_stop_disarmed true).",
+		"once (already_ready true). On timeout a stop at READY that this wait armed is removed (ready_stop_disarmed true); one armed by run stays.",
 	schema: obj(map[string]any{
 		"timeout_seconds": intProp("How long to wait, 1 to 30. Default 10.", 1, 30),
 		"until_ready": boolProp("BASIC V2 programs on the C64 only: also stop when the program ends and BASIC is back " +
@@ -484,6 +490,11 @@ var toolWaitStop = &tool{
 		if r != nil {
 			return r
 		}
+		// A stop at READY that run's stop_at_ready armed belongs to the run:
+		// a timeout of this wait must leave it.
+		s.cmu.Lock()
+		runArmed := s.readyAt.end != 0
+		s.cmu.Unlock()
 		if a.UntilReady {
 			ws, r := s.open("")
 			if r != nil {
@@ -525,11 +536,17 @@ var toolWaitStop = &tool{
 		}
 		m["timed_out"] = !got
 		if a.UntilReady && !got {
-			// The stop at READY belongs to this wait: left armed it would
-			// fire on the END of a later RUN.
-			s.disarmReady()
-			m["ready_stop_disarmed"] = true
-			m["message"] = "The program did not end in time. The stop at READY was removed; call wait_stop with until_ready again, or run with stop_at_ready, to arm it."
+			if runArmed {
+				// armed by run with stop_at_ready: it stays, for the run
+				m["ready_stop_disarmed"] = false
+				m["message"] = "The program did not end in time. The stop at READY that run armed (stop_at_ready) stays armed."
+			} else {
+				// armed by this wait: left armed it would fire on the END
+				// of a later RUN.
+				s.disarmReady()
+				m["ready_stop_disarmed"] = true
+				m["message"] = "The program did not end in time. The stop at READY was removed; call wait_stop with until_ready again, or run with stop_at_ready, to arm it."
+			}
 		}
 		if interrupted {
 			m["interrupted"] = true
