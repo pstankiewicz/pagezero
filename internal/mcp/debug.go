@@ -23,6 +23,9 @@ type runState struct {
 	// readyAdded says that the breakpoint at the end hook is the server's
 	// own (the agent's breakpoints are never removed).
 	readyAdded bool
+	// readyByRun says that run (stop_at_ready) armed the stop at READY, not
+	// a wait_stop: only that one outlives a wait.
+	readyByRun bool
 	// gate says that wait_for_screen must not match before the BASIC
 	// program of this run has started (see startGate); gateOpen is set
 	// once it has.
@@ -37,6 +40,12 @@ type runState struct {
 	// that the run began, even when it uses $2D/$2E for its own purposes.
 	gateHead []byte
 	gateEnd  int
+	// gateLoaded says that the program's first bytes were seen at $0801,
+	// with VARTAB gateVar then; gateKey is the last keyboard buffer count
+	// the gate saw. They tell a sure "not started" from a missed start.
+	gateLoaded bool
+	gateVar    int
+	gateKey    byte
 }
 
 // shutdownRun ends the emulator and the debugger. It runs when the server
@@ -189,6 +198,9 @@ var toolRun = &tool{
 			if r := s.armReady(ws); r != nil {
 				return r
 			}
+			s.cmu.Lock()
+			s.readyByRun = true
+			s.cmu.Unlock()
 		}
 		tiHook := func() {}
 		if useTI && debug {
@@ -262,13 +274,20 @@ var toolRun = &tool{
 		if m, ok := ws.Project().MachineProfile(); ok {
 			mach = m.ID
 		}
-		if ok, err := s.waitAutostart(ctx, mach); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
-			out["started"] = false
-			out["autostart"] = "not started"
-			out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() + " after the BASIC prompt" +
-				" (BASIC never ran RUN, or the machine hung). Call stop and run again; do not type before the program has started."
-			b, _ := marshal(out)
-			return &toolResult{text: string(b), isError: true}
+		if ok, certain, err := s.waitAutostart(ctx, mach); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
+			if certain {
+				out["started"] = false
+				out["autostart"] = "not started"
+				out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() + " after the BASIC prompt" +
+					" (BASIC never ran RUN, or the machine hung). Call stop and run again; do not type before the program has started."
+				b, _ := marshal(out)
+				return &toolResult{text: string(b), isError: true}
+			}
+			// The program is in RAM and RUN was taken, but the check did not
+			// see it begin: only a warning.
+			out["autostart"] = "unconfirmed"
+			out["warning"] = "The start of the program was not confirmed within " + autostartWait.String() + " after the BASIC prompt " +
+				"(the program may clear the zero page or overwrite its start). Look with screen or wait_for_screen."
 		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
@@ -560,7 +579,7 @@ var toolWaitStop = &tool{
 		// A stop at READY that run's stop_at_ready armed belongs to the run:
 		// a timeout of this wait must leave it.
 		s.cmu.Lock()
-		runArmed := s.readyAt.end != 0
+		runArmed := s.readyByRun
 		s.cmu.Unlock()
 		if a.UntilReady {
 			ws, r := s.open("")
@@ -602,15 +621,17 @@ var toolWaitStop = &tool{
 			m["reason"] = "BASIC ready"
 		}
 		m["timed_out"] = !got
+		if a.UntilReady && !runArmed {
+			// armed by this wait: left armed it would fire on the END of a
+			// later RUN, or be taken for run's stop by a later wait.
+			s.disarmReady()
+		}
 		if a.UntilReady && !got {
 			if runArmed {
 				// armed by run with stop_at_ready: it stays, for the run
 				m["ready_stop_disarmed"] = false
 				m["message"] = "The program did not end in time. The stop at READY that run armed (stop_at_ready) stays armed."
 			} else {
-				// armed by this wait: left armed it would fire on the END
-				// of a later RUN.
-				s.disarmReady()
 				m["ready_stop_disarmed"] = true
 				m["message"] = "The program did not end in time. The stop at READY was removed; call wait_stop with until_ready again, or run with stop_at_ready, to arm it."
 			}

@@ -188,6 +188,13 @@ var toolType = &tool{
 			return screenError(serr)
 		}
 		if !ok {
+			// The program was seen in RAM and RUN has left the buffer: the
+			// gate may only have missed the start, so typing is allowed.
+			s.cmu.Lock()
+			ok = s.gateLoaded && s.gateKey == 0
+			s.cmu.Unlock()
+		}
+		if !ok {
 			return errResult("The program has not started yet (the autostart has not run it), so typing now would spoil the autostart. " +
 				"Wait with wait_for_screen, or call stop and run again if the program never starts.")
 		}
