@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"sort"
 	"strconv"
 	"time"
 
@@ -40,11 +41,25 @@ const (
 	bcCols
 )
 
+// bcRow is a row of the panel: a BASIC line, or a SUB, PROC or FUNCTION.
+type bcRow struct {
+	line    int    // the BASIC line; 0 for a SUB
+	name    string // the SUB's kind and name
+	file    string // the source line, "" when not known
+	src     int    // 1-based
+	weight  uint64 // cycles or samples
+	count   uint64 // starts, or a SUB's entries
+	percent float64
+}
+
 type bcPanel struct {
-	visible  bool
-	rows     []basiccost.Stat
-	built    *basiccost.Profile // the profile rows was made from
-	sortCol  int
+	visible bool
+	rows    []bcRow
+	built   *basiccost.Profile // the profile rows was made from
+	builtSt *basiccost.Static  // and the static cost that gave the sources
+	bySub   bool               // rows are SUBs, not lines
+	builtBy bool
+	sortCol int
 	asc      bool
 	sel, top int
 	vis      int
@@ -59,6 +74,7 @@ type bcPanel struct {
 	closeBtn      btnState
 	runBtn        btnState
 	clearBtn      btnState
+	subBtn        btnState
 	colBtns       [bcCols]btnState
 	chrome        listChrome
 }
@@ -102,21 +118,76 @@ func (p *bcPanel) sortBy(col int) {
 	p.built = nil
 }
 
-// build makes the rows of a profile in the panel's order.
-func (p *bcPanel) build(prof *basiccost.Profile) {
-	key := basiccost.ByWeight
-	switch p.sortCol {
-	case bcColLine:
-		key = basiccost.ByLine
-	case bcColCount:
-		key = basiccost.ByCount
+// build makes the rows of a profile in the panel's order: its lines, or
+// with bySub the SUBs of st. src names the source line of a BASIC line.
+func (p *bcPanel) build(prof *basiccost.Profile, st *basiccost.Static, src func(int) (string, int, bool)) {
+	p.rows = p.rows[:0]
+	if p.bySub {
+		for _, ss := range st.SubStats(prof) {
+			p.rows = append(p.rows, bcRow{name: ss.Kind + " " + ss.Name, file: ss.File, src: ss.Line, weight: ss.Cycles + ss.Samples,
+				count: ss.Entries, percent: ss.Percent})
+		}
+	} else {
+		for _, l := range prof.Stats {
+			r := bcRow{line: l.Line, weight: prof.Weight(l), count: l.Count, percent: l.Percent}
+			r.file, r.src, _ = src(l.Line)
+			p.rows = append(p.rows, r)
+		}
 	}
-	p.rows = prof.Sorted(key, !p.asc)
+	desc := !p.asc
+	sort.SliceStable(p.rows, func(i, j int) bool {
+		a, b := p.rows[i], p.rows[j]
+		switch p.sortCol {
+		case bcColWeight, bcColShare:
+			if a.weight != b.weight {
+				return a.weight < b.weight != desc
+			}
+		case bcColCount:
+			if a.count != b.count {
+				return a.count < b.count != desc
+			}
+		case bcColLine:
+			if p.bySub {
+				if a.file != b.file {
+					return a.file < b.file != desc
+				}
+				return a.src < b.src != desc
+			}
+			return a.line < b.line != desc
+		}
+		if p.bySub {
+			return a.name < b.name
+		}
+		return a.line < b.line
+	})
 	if len(p.rows) > bcMaxRows {
 		p.rows = p.rows[:bcMaxRows]
 	}
-	p.built = prof
+	p.built, p.builtSt, p.builtBy = prof, st, p.bySub
 	p.sel = min(max(p.sel, 0), max(len(p.rows)-1, 0))
+}
+
+// bcPanelStatic is the static cost the panel takes the sources and the
+// SUBs from: the shown BASIC file's, else the first open one with SUBs,
+// else any.
+func (s *state) bcPanelStatic() *basiccost.Static {
+	if t := s.fgroup().cur(); t != nil && isBasicDoc(t.od) {
+		if st, _ := s.bcStatic(t.od); st != nil {
+			return st
+		}
+	}
+	var first *basiccost.Static
+	for _, od := range s.docs {
+		if st, _ := s.bcStatic(od); st != nil {
+			if len(st.Subs) > 0 {
+				return st
+			}
+			if first == nil {
+				first = st
+			}
+		}
+	}
+	return first
 }
 
 // showBasicProfilePanel opens the panel; focus moves the keyboard into it
@@ -160,12 +231,12 @@ func (s *state) bcPanelFrame() {
 	if i < 0 || i >= len(p.rows) {
 		return
 	}
-	file, line, ok := s.bcSourceOf(p.rows[i].Line)
-	if !ok {
-		s.status = s.tr.TF("status_bc_no_source", map[string]any{"Line": p.rows[i].Line})
+	r := p.rows[i]
+	if r.file == "" {
+		s.status = s.tr.TF("status_bc_no_source", map[string]any{"Line": r.line})
 		return
 	}
-	s.openFileLine(file, line, 0)
+	s.openFileLine(r.file, r.src, 0)
 	p.focusReq, s.focus = true, false // the list keeps the keyboard, for the next line
 }
 
@@ -195,7 +266,7 @@ func (p *bcPanel) filters() []event.Filter {
 		pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
-		key.NameReturn, key.NameEnter, key.NameEscape, "S"} {
+		key.NameReturn, key.NameEnter, key.NameEscape, "S", "P"} {
 		fs = append(fs, key.Filter{Focus: p, Name: n})
 	}
 	return fs
@@ -244,6 +315,9 @@ func (p *bcPanel) update(gtx layout.Context) {
 				// S steps through the sort columns, as a click on the next
 				// heading does.
 				p.sortBy((p.sortCol + 1) % bcCols)
+			case "P":
+				// P switches between the lines and the SUBs.
+				p.bySub, p.built = !p.bySub, nil
 			}
 		case pointer.Event:
 			switch ev.Kind {
@@ -287,8 +361,9 @@ func (s *state) bcSummary() string {
 func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 	u := &s.bc
 	p := &u.panel
-	if u.prof != nil && p.built != u.prof {
-		p.build(u.prof)
+	pst := s.bcPanelStatic()
+	if u.prof != nil && (p.built != u.prof || p.builtSt != pst || p.builtBy != p.bySub) {
+		p.build(u.prof, pst, s.bcSourceOf)
 	} else if u.prof == nil {
 		p.rows = nil
 	}
@@ -338,6 +413,25 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		s.runCommand(ide.CmdBasicProfileClear)
 	}
 	x -= gtx.Dp(4)
+	// Lines or SUBs.
+	subLabel := s.tr.T("bc_panel_by_sub")
+	if p.bySub {
+		subLabel = s.tr.T("bc_panel_by_line")
+	}
+	hasSubs := pst != nil && len(pst.Subs) > 0
+	subTip := s.tr.T("bc_panel_sub_tip")
+	if p.bySub {
+		subTip = s.tr.T("bc_panel_line_tip")
+	} else if !hasSubs {
+		subTip = s.tr.T("bc_panel_no_subs")
+	}
+	sw := s.textW(gtx, subLabel, sp) + gtx.Dp(16)
+	x -= sw
+	if s.btn(gtx, &p.subBtn, image.Rect(x, gtx.Dp(1), x+sw, gtx.Dp(1)+bw), btnSpec{label: subLabel, variant: kit.Ghost, size: kit.Small,
+		off: !hasSubs && !p.bySub, on: p.bySub, tip: subTip}) {
+		p.bySub, p.built = !p.bySub, nil
+	}
+	x -= gtx.Dp(4)
 	runCmd, runIcon := ide.CmdBasicProfileStart, icons.Play
 	if u.mode != bcIdle {
 		runCmd, runIcon = ide.CmdBasicProfileStop, icons.Square
@@ -358,6 +452,9 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		s.runCommand(runCmd)
 	}
 	sum := s.bcSummary()
+	if p.bySub {
+		sum = s.tr.TF("bc_panel_subs_summary", map[string]any{"Summary": sum})
+	}
 	s.drawText(gtx, image.Pt(pad, ty), s.ellipsizeW(gtx, sum, sp, x-2*pad), sp, st.Kinds[syntax.Plain], x-2*pad)
 	semOnly(gtx, image.Rect(pad, 0, max(x-pad, pad+1), p.rowH), sem{label: sum})
 
@@ -373,6 +470,14 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		weightHead = s.tr.T("bc_col_samples")
 	}
 	heads := [bcCols]string{s.tr.T("bc_col_line"), weightHead, s.tr.T("bc_col_share"), s.tr.T("bc_col_starts")}
+	if p.bySub {
+		heads[bcColLine], heads[bcColCount] = s.tr.T("bc_col_sub"), s.tr.T("bc_col_entries")
+		lineW = gtx.Dp(160)
+		srcX = pad + lineW
+		srcW = max(size.X-srcX-wW-shW-cW-2*pad, gtx.Dp(60))
+		colX = [bcCols]int{pad, srcX + srcW, srcX + srcW + wW, srcX + srcW + wW + shW}
+		colW[bcColLine] = lineW
+	}
 	hy := p.rowH
 	for c := range bcCols {
 		if c == bcColCount && approx {
@@ -399,6 +504,8 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		text := s.tr.T("bc_panel_empty")
 		if u.mode != bcIdle {
 			text = s.tr.T("bc_panel_measuring")
+		} else if u.prof != nil && p.bySub {
+			text = s.tr.T("bc_panel_no_subs")
 		} else if u.prof != nil {
 			text = s.tr.T("bc_panel_no_lines")
 		}
@@ -421,20 +528,23 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		if idx == p.sel {
 			paint.FillShape(gtx.Ops, selColor, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
-		num := strconv.Itoa(r.Line)
-		src := s.tr.T("bc_no_source")
-		if f, l, ok := s.bcSourceOf(r.Line); ok {
-			src = f + ":" + strconv.Itoa(l)
+		num := r.name
+		if !p.bySub {
+			num = strconv.Itoa(r.line)
 		}
-		weight := u.prof.Weight(r)
-		pct := s.decimal(r.Percent, 1) + " %"
+		src := s.tr.T("bc_no_source")
+		if r.file != "" {
+			src = r.file + ":" + strconv.Itoa(r.src)
+		}
+		weight := r.weight
+		pct := s.decimal(r.percent, 1) + " %"
 		semOnly(gtx, image.Rect(0, y, size.X, y+p.rowH), listRowSem(s.tr.TF("bc_row_sem", map[string]any{"Line": num, "Source": src, "Pct": pct}), idx == p.sel))
-		s.drawText(gtx, image.Pt(pad+gtx.Dp(6), y+ty), num, sp, st.Kinds[syntax.Label], lineW)
+		s.drawText(gtx, image.Pt(pad+gtx.Dp(6), y+ty), s.ellipsizeW(gtx, num, sp, lineW-gtx.Dp(8)), sp, st.Kinds[syntax.Label], lineW)
 		s.drawText(gtx, image.Pt(srcX+gtx.Dp(6), y+ty), s.ellipsizeW(gtx, src, sp, srcW-gtx.Dp(12)), sp, st.Kinds[syntax.Plain], srcW)
 		right(bcColWeight, y, strconv.FormatUint(weight, 10))
 		right(bcColShare, y, pct)
 		if !approx {
-			right(bcColCount, y, strconv.FormatUint(r.Count, 10))
+			right(bcColCount, y, strconv.FormatUint(r.count, 10))
 		}
 	}
 	return layout.Dimensions{Size: size}

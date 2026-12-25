@@ -665,7 +665,23 @@ never trusts a folder by itself, and the agent has no tool for it.
     samples go to that line.
 
   `hot` lists the top lines by time (`top`, default 20, at most 500), with
-  their `.bas` or `.sbas` line.
+  their `.bas` or `.sbas` line. For structured BASIC, `subs` sums the time
+  per `sub`, `proc` and `function`: the BASIC lines of its own block, with
+  `entries` (the starts of its first line: its calls, plus the turns of a
+  loop that begins there). It is not inclusive: the time of a SUB it calls
+  counts for that SUB, as `subs_note` says.
+
+  `from` and `to` (with `profile: "builtin"`) time a span without changing
+  the program: each is a BASIC line number (`"120"`) or a source line
+  (`"src/main.sbas:12"`; a line with no code moves to the next one that has
+  some). `span` says how often the run went from a start of the `from` line
+  to the next start of the `to` line, with the min, average and max CPU
+  cycles (interrupts included) and jiffies (the change of TI, `$A0`-`$A2`,
+  as the program would read it), and `avg_seconds`. The same line for both
+  times one pass to the next (a game loop). The resolution is the BASIC
+  line: a source line packed into a line after other code is timed from the
+  start of that line, and the note says so. `open` says the run passed
+  `from` last without reaching `to`.
 - `profile`: where the program spends its CPU time. A flat list of routines
   with `cycles`, `percent` and `calls`: the project's routines by name with
   file and line, ROM code by the name of its documented routine (`PTRGET
@@ -680,8 +696,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   (default) counts for `seconds` (default 5, at most 600), `"start"` resets
   the counts and returns at once, `"stop"` returns what was counted since
   the start. VICE counts every cycle of the routines; the BASIC lines are
-  sampled and marked `approximate`. `top` bounds both lists (default 30, at
-  most 500).
+  sampled and marked `approximate`. `top` bounds the lists (default 30, at
+  most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
+  and `from` and `to` time a span on the built-in emulator the same way.
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
@@ -6294,10 +6311,16 @@ Panel`) lists the lines hottest first, with the source line of each (the
 keyboard; a click selects a line, a double click or Enter opens its source
 line, Escape closes the panel. In structured BASIC the time is that of the
 whole numbered line, which several source lines may share; the tooltip says
-so. `Clear BASIC Line Profile` drops the result. The commands are off, with
+so. `By SUB` in the panel's header (or `P`) lists the time per `sub`,
+`proc` and `function` of a structured BASIC program instead: the time of
+the lines of its own block, so the SUBs it calls are not included, and its
+entries (the starts of its first line); Enter opens its definition. `Clear
+BASIC Line Profile` drops the result. The commands are off, with
 the reason, when no program runs, when no profile runs, or when there is no
 result. MCP agents use the same counts through `basic_cost` and `profile`
-([section 3.5](#35-ai-agents-mcp)).
+([section 3.5](#35-ai-agents-mcp)), which can also time the way between two
+lines (`from` and `to`) on the built-in emulator; the editor has no span
+marks.
 
 ### 12.0 Small debug comforts
 

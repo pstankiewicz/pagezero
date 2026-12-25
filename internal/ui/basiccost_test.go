@@ -155,7 +155,7 @@ func TestBasicProfilePanel(t *testing.T) {
 	drawn = nil
 	h.frame()
 	p := &h.s.bc.panel
-	if len(p.rows) != 3 || p.rows[0].Line != 20 || p.rows[1].Line != 30 {
+	if len(p.rows) != 3 || p.rows[0].line != 20 || p.rows[1].line != 30 {
 		t.Fatalf("rows %+v", p.rows)
 	}
 	all := strings.Join(drawn, "\n")
@@ -181,7 +181,7 @@ func TestBasicProfilePanel(t *testing.T) {
 	h.frame()
 	h.press("S", 0) // round to the line column, ascending
 	h.frame()
-	if p.sortCol != bcColLine || !p.asc || p.rows[0].Line != 10 {
+	if p.sortCol != bcColLine || !p.asc || p.rows[0].line != 10 {
 		t.Fatalf("sort %d %v %+v", p.sortCol, p.asc, p.rows)
 	}
 	h.press(key.NameDownArrow, 0)
@@ -205,5 +205,52 @@ func TestBasicProfilePanel(t *testing.T) {
 	h.frame()
 	if h.s.bc.panel.visible {
 		t.Fatal("Escape did not close the panel")
+	}
+}
+
+func TestBasicProfilePanelBySub(t *testing.T) {
+	src := "for i = 1 to 3\n  call inner()\n  call outer()\nnext\nend\nsub inner()\n  x = x + 1\nend sub\nsub outer()\n  y = y + 1\n  call inner()\nend sub\n"
+	h := memProject(t, "en", map[string]string{"main.sbas": src}, "main.sbas")
+	bcCell(h, 9)
+	inner, outer := h.s.ed.Info(6), h.s.ed.Info(9)
+	st, _ := h.s.bcStatic(h.s.cur)
+	ci, co := st.Cell("main.sbas", 6), st.Cell("main.sbas", 9)
+	if !inner.OK || !outer.OK || ci.Basic == co.Basic {
+		t.Fatalf("cells %+v %+v", ci, co)
+	}
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	cycles[st.Lines[0].Number], counts[st.Lines[0].Number] = 100, 1
+	cycles[ci.Basic], counts[ci.Basic] = 600, 6
+	cycles[co.Basic], counts[co.Basic] = 300, 3
+	bcInject(h, basiccost.FromCounts(cycles, counts, 0, 1000))
+	var drawn []string
+	textSpy = func(x string) { drawn = append(drawn, x) }
+	defer func() { textSpy = nil }()
+	h.s.runCommand(ide.CmdViewBasicProfile) // shown already: this closes it
+	h.s.runCommand(ide.CmdViewBasicProfile)
+	h.frame()
+	h.press("P", 0)
+	h.frame()
+	p := &h.s.bc.panel
+	if !p.bySub || len(p.rows) != 2 || p.rows[0].name != "sub inner" || p.rows[0].count != 6 || p.rows[1].name != "sub outer" {
+		t.Fatalf("rows %+v", p.rows)
+	}
+	all := strings.Join(drawn, "\n")
+	for _, w := range []string{"calls to other SUBs are not included", "sub inner", "main.sbas:6", "60.0 %"} {
+		if !strings.Contains(all, w) {
+			t.Errorf("panel lacks %q", w)
+		}
+	}
+	h.press(key.NameDownArrow, 0)
+	h.press(key.NameReturn, 0)
+	h.frame()
+	h.frame()
+	if ln, _ := h.s.ed.Caret(); ln != 8 {
+		t.Errorf("caret on line %d, want 8 (sub outer)", ln)
+	}
+	h.press("P", 0)
+	h.frame()
+	if p.bySub || len(p.rows) != 3 {
+		t.Fatalf("back to lines: %+v", p.rows)
 	}
 }
