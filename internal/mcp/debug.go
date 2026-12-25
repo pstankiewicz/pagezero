@@ -221,6 +221,7 @@ var toolRun = &tool{
 			s.cmu.Unlock()
 		}
 		tiHook := func() {}
+		hookArmed := false
 		if useTI && debug {
 			if m, ok := ws.Project().MachineProfile(); ok && m.ID == "c64" {
 				c, r := armRunHook(ctl, ws)
@@ -228,6 +229,7 @@ var toolRun = &tool{
 					return r
 				}
 				tiHook = c
+				hookArmed = true
 			}
 		}
 		defer func() { tiHook() }()
@@ -281,13 +283,14 @@ var toolRun = &tool{
 				s.cmu.Unlock()
 			}
 		}
+		var tiSeq uint64
 		if useTI {
-			out["ti"], out["ti_applied"] = s.applyTI(ctx, ctl, ws, ti, debug)
+			out["ti"], out["ti_applied"], tiSeq = s.applyTI(ctx, ctl, ws, ti, debug)
 			tiHook()
 			tiHook = func() {}
 		}
 		if debug {
-			s.settleRun(ctx, ctl.Debug())
+			s.settleRun(ctx, ctl.Debug(), hookArmed, tiSeq)
 		}
 		// The autostart can fail (keys typed on the boot screen, a hung
 		// machine): say so instead of reporting a start.
@@ -499,7 +502,11 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		if err := project.CheckRelPath(file); err != nil {
 			return errResult("The file must be a path inside the project: " + cli.OneLine(err.Error(), 200))
 		}
-		if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
+		// A breakpoint kept "as given" (the file did not exist then) is
+		// found by the same argument, whatever files exist now.
+		if _, asGiven := ctl.Breakpoints.Get(file, a.Line); asGiven {
+			// file stays as given
+		} else if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
 			return errResult(cli.OneLine(err.Error(), 600) + ".")
 		} else if found {
 			file = rel

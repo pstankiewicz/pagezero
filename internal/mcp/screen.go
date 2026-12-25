@@ -685,15 +685,15 @@ var toolWaitForScreen = &tool{
 		if a.Timeout == 0 {
 			a.Timeout = 10
 		}
-		if r := s.stoppedRefusal(); r != nil {
-			return r
-		}
+		// A stopped emulator: the screen is read once, and found answers as
+		// when it runs. Only a miss is refused (it would wait for nothing).
+		stoppedRefusal := s.stoppedRefusal()
 		mach, _, r := s.liveMachine()
 		if r != nil {
 			return r
 		}
 		start := time.Now()
-		if a.Warp {
+		if a.Warp && stoppedRefusal == nil {
 			s.cmu.Lock()
 			already := s.warpOn
 			s.cmu.Unlock()
@@ -730,15 +730,18 @@ var toolWaitForScreen = &tool{
 			if st := sh.steady(); !bytes.Equal(st, lastCodes) {
 				lastCodes, changed = st, time.Now()
 			}
-			stable = a.Stable == 0 || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
+			stable = a.Stable == 0 || stoppedRefusal != nil || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
 			found = started && (a.Text == "" || screenHas(lines, a.Text)) && stable
-			return found
+			return found || stoppedRefusal != nil
 		})
 		if readErr != nil {
 			return screenError(readErr)
 		}
 		if ctx.Err() != nil {
 			return errResult("Cancelled.")
+		}
+		if stoppedRefusal != nil && !found {
+			return stoppedRefusal
 		}
 		out := map[string]any{"found": found, "seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(), "lines": lines}
 		if a.Stable > 0 {

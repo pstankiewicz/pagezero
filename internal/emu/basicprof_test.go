@@ -164,3 +164,35 @@ func TestRealBasicProfileSpan(t *testing.T) {
 		t.Fatalf("span %+v, %v", res.Span, err)
 	}
 }
+
+// R70-P2: a span from the entry of a SUB starts at the GOSUB that calls its
+// first line, not at the turns of a loop that begins there.
+func TestRealBasicProfileSpanSubEntry(t *testing.T) {
+	roms := realROMs(t)
+	src := "10 fori=1to3:k=0:gosub100:next\n20 end\n100 k=k+1:ifk<8then100\n110 return\n"
+	prg, _, diags := basic.Tokenize([]byte(src), basic.Options{})
+	if prg == nil {
+		t.Fatal(diags)
+	}
+	var per, entry *struct{ MinCycles, MaxCycles uint64 }
+	for _, fromEntry := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		res, err := RunProfile(ctx, ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true, Spans: true, SpanFrom: 100, SpanTo: 110, SpanFromEntry: fromEntry})
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Span == nil || res.Span.Count != 3 || res.SpanEntryKnown != fromEntry {
+			t.Fatalf("entry %v: span %+v known %v", fromEntry, res.Span, res.SpanEntryKnown)
+		}
+		got := &struct{ MinCycles, MaxCycles uint64 }{res.Span.MinCycles, res.Span.MaxCycles}
+		if fromEntry {
+			entry = got
+		} else {
+			per = got
+		}
+	}
+	if entry.MinCycles < 6*per.MaxCycles {
+		t.Errorf("entry span %d cycles, per-turn span %d: the loop is not inside the call", entry.MinCycles, per.MaxCycles)
+	}
+}

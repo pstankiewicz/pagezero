@@ -86,6 +86,10 @@ type ProfileRun struct {
 	// SpanFrom to the next start of line SpanTo (Span in the result).
 	Spans            bool
 	SpanFrom, SpanTo int
+	// SpanFromEntry starts the span only at a call (GOSUB) of line SpanFrom,
+	// the entry of a SUB. Without the known GOSUB code in the BASIC ROM it
+	// falls back to every start of the line (ProfileResult.SpanEntryKnown).
+	SpanFromEntry bool
 }
 
 // maxBootFrames bounds the frames a ProfileRun waits for the READY prompt
@@ -110,7 +114,10 @@ type ProfileResult struct {
 	// Span is the timing of ProfileRun.SpanFrom to SpanTo (nil without
 	// one, or with an unknown BASIC ROM).
 	Span *basiccost.Span
-	NTSC bool // the run was on an NTSC machine
+	// SpanEntryKnown says the span started at the calls of its first line, as
+	// SpanFromEntry asked (the ROM has the known GOSUB).
+	SpanEntryKnown bool
+	NTSC           bool // the run was on an NTSC machine
 }
 
 // RunProfile runs r on a new machine as fast as it goes, without picture or
@@ -136,7 +143,8 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 	p := m.StartLineProfile()
 	res := ProfileResult{CountsStarts: p.CountsStarts, NTSC: r.NTSC}
 	if r.Spans && p.CountsStarts {
-		p.Span = &c64emu.LineSpan{From: r.SpanFrom, To: r.SpanTo}
+		p.Span = &c64emu.LineSpan{From: r.SpanFrom, To: r.SpanTo, FromEntry: r.SpanFromEntry && p.CountsCalls}
+		res.SpanEntryKnown = p.Span.FromEntry
 	}
 	// The boot to READY (about 130 frames) does not count against Frames.
 	for boot := 0; m.AutostartPending() && boot < maxBootFrames; boot++ {

@@ -323,7 +323,7 @@ func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output 
 	run := emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
 		UntilReady: untilReady, Type: typed, NTSC: ntsc}
 	if span != nil {
-		run.Spans, run.SpanFrom, run.SpanTo = true, span.from, span.to
+		run.Spans, run.SpanFrom, run.SpanTo, run.SpanFromEntry = true, span.from, span.to, span.fromEntry
 	}
 	res, err := emu.RunProfile(rctx, run)
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
@@ -422,6 +422,9 @@ type spanReq struct {
 	from, to             int
 	fromShared, toShared bool
 	fromSrc, toSrc       []srcLine
+	// fromEntry: the span starts at the calls (GOSUB) of line from, the entry
+	// of a SUB, not at every start of that line.
+	fromEntry bool
 }
 
 // srcLine is a source line a BASIC line holds, with its first characters.
@@ -524,6 +527,7 @@ func costSpanArgs(p *project.Project, t *project.Target, st *basiccost.Static, a
 				"read its cycles in subs (basic_cost or profile), or time a span from the call to the next line.", sub.Kind, sub.Name, fp.Number))
 		}
 		sp.fromSpec, sp.toSpec = "entry of "+sub.Name, "exit of "+sub.Name
+		sp.fromEntry = true
 	case a.From == "" && a.FromSub == "" || a.To == "" && a.ToSub == "":
 		return nil, errResult("A span needs a start (from or from_sub) and an end (to or to_sub), or sub alone.")
 	default:
@@ -541,6 +545,7 @@ func costSpanArgs(p *project.Project, t *project.Target, st *basiccost.Static, a
 				return nil, spanFail("from_sub", err)
 			}
 			sp.fromSpec = "entry of " + sub.Name
+			sp.fromEntry = true
 		}
 		if a.To != "" {
 			if tp, err = st.Locate(a.To, dir); err != nil {
@@ -599,6 +604,15 @@ func costSpanOut(sp *spanReq, pr emu.ProfileResult) map[string]any {
 	}
 	if s.Count == 0 {
 		note += " The run never went from the one line to the other; check the lines, or run longer (seconds, frames, until_ready false)."
+	}
+	if sp.fromEntry {
+		if pr.SpanEntryKnown {
+			note += " The start is the entry of the SUB: only a start of line " + strconv.Itoa(sp.from) + " that a GOSUB called counts, so a loop that begins on that line does not restart the span. " +
+				"A recursive SUB is timed per innermost call (every call restarts the span)."
+		} else {
+			note += " This BASIC ROM is not the known one, so the entry of the SUB could not be told from a loop turn: every start of line " + strconv.Itoa(sp.from) +
+				" starts the span (a SUB that begins with a loop is then measured per loop turn)."
+		}
 	}
 	out["note"] = note
 	if s.Count > 0 {

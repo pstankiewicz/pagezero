@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // srcSearchMax bounds the entries looked at when a file is searched by name.
-const srcSearchMax = 20000
+var srcSearchMax = 20000
 
 // findProjectFile maps the file of a file:line argument to a project-relative
 // path: the path as given when the file exists (from the project root), then
@@ -36,23 +37,37 @@ func findProjectFile(p *project.Project, file string) (rel string, found bool, e
 	if exists(file) {
 		return file, true, nil
 	}
+	var inDirs []string
 	for _, t := range p.Targets {
 		if len(t.Sources) == 0 {
 			continue
 		}
 		dir := filepath.ToSlash(filepath.Dir(strings.ReplaceAll(t.Sources[0], `\`, "/")))
-		if dir != "." && exists(dir+"/"+file) {
-			return dir + "/" + file, true, nil
+		if dir == "." || !exists(dir+"/"+file) {
+			continue
 		}
+		if c := dir + "/" + file; !slices.Contains(inDirs, c) {
+			inDirs = append(inDirs, c)
+		}
+	}
+	switch len(inDirs) {
+	case 0:
+	case 1:
+		return inDirs[0], true, nil
+	default:
+		sort.Strings(inDirs)
+		return "", false, fmt.Errorf("the file name %q is in the source folders of several targets: %s; give the path from the project root", file, strings.Join(inDirs[:min(len(inDirs), 10)], ", "))
 	}
 	tail := "/" + strings.ToLower(file)
 	var cands []string
 	n := 0
+	capped := false
 	_ = filepath.WalkDir(p.Root, func(path string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return nil
 		}
 		if n++; n > srcSearchMax {
+			capped = true
 			return filepath.SkipAll
 		}
 		if d.IsDir() {
@@ -72,6 +87,10 @@ func findProjectFile(p *project.Project, file string) (rel string, found bool, e
 		return nil
 	})
 	sort.Strings(cands)
+	if capped && len(cands) < 2 {
+		// A second match may lie in the part that was not searched.
+		return "", false, fmt.Errorf("the project has too many files to search for %q by name; give the path from the project root", file)
+	}
 	switch len(cands) {
 	case 0:
 		return "", false, nil
