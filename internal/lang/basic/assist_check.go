@@ -343,6 +343,7 @@ func (p *program) checkArrays() []Finding {
 		max   []int
 	}
 	first := map[string]*use{}
+	firstTop := map[string]*use{} // the first use outside subroutine bodies
 	said := map[string]bool{}
 	var noDim []struct {
 		at  int
@@ -373,7 +374,11 @@ func (p *program) checkArrays() []Finding {
 						out = append(out, f)
 					} else {
 						dims[t.key] = arrayDim{line: l, s: t.s, e: t.e, name: t.name, dims: idx}
-						if u := first[t.key]; u != nil && u.order <= li {
+						u := firstTop[t.key]
+						if p.routine[l.num] {
+							u = first[t.key]
+						}
+						if u != nil && u.order <= li {
 							out = append(out, p.newFinding(l, t.s, t.e, Warning, CodeRedim, "bas_dim_after_use", "bas_why_dim", "dim",
 								t.name, numText(u.line.num)))
 						}
@@ -383,6 +388,9 @@ func (p *program) checkArrays() []Finding {
 					if u == nil {
 						u = &use{line: l, order: li, s: t.s, e: t.e, name: t.name, idx: idx}
 						first[t.key] = u
+					}
+					if firstTop[t.key] == nil && !p.routine[l.num] {
+						firstTop[t.key] = &use{line: l, order: li}
 					}
 					for k, v := range idx {
 						if k >= len(u.max) {

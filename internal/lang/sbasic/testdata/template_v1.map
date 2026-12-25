@@ -17,3 +17,4 @@ name i = i
 name key = ke
 name n = n
 label pause = 20
+testdata/template_v1.sbas:8:16: info: the end value is not a constant: in BASIC V2 the loop body runs once even when it is below the start value (for k = 1 to 0); test it before the loop if it can be too small

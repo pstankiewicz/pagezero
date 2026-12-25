@@ -91,6 +91,7 @@ type compiler struct {
 	blocks    []*block
 	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
 	labelTok  map[string]tok
+	varConsts []varConst        // var const declarations, in order
 	restoreTo map[string]bool   // labels some RESTORE points to
 	alias     map[string]string // generated and user labels that stand for another label
 	dead      *block            // the constant IF whose dropped branch is being skipped
@@ -215,8 +216,9 @@ func (c *compiler) lexUnits() {
 		for _, p := range u.parts {
 			start := len(toks)
 			toks, data = scanLine(toks, p.text, p.file, p.line, data, c.dw)
+			c.keywordNames(toks[start:])
 			for _, t := range toks[start:] {
-				if t.kind == kErr {
+				if t.kind == kErr && t.text != "" {
 					c.problem(t, Error, CodeSyntax, "sb_cannot_here", t.text)
 				}
 				if t.kind == kNum && (p.text[t.col] == '$' || p.text[t.col] == '%') {
@@ -255,6 +257,8 @@ func (c *compiler) collect() {
 			continue
 		}
 		switch {
+		case isVarConst(toks):
+			c.collectVarConst(toks)
 		case isWord(toks[0], "const"):
 			c.collectConst(toks)
 		case isWord(toks[0], "sub"):
@@ -391,6 +395,7 @@ func (c *compiler) collectSub(toks []tok, kind defKind) *subDef {
 func (c *compiler) compile() {
 	c.lexUnits()
 	c.collect()
+	c.emitVarConsts()
 	c.restoreTo = map[string]bool{}
 	for _, toks := range c.lines {
 		for i := 0; i+1 < len(toks); i++ {
@@ -459,6 +464,7 @@ func (c *compiler) line(toks []tok) {
 		}
 	}
 	toks = c.localize(toks)
+	c.forBounds(toks)
 	head := toks[0]
 	word := ""
 	if head.kind == kWord || head.kind == kKw {
@@ -470,7 +476,7 @@ func (c *compiler) line(toks []tok) {
 		return
 	}
 	switch {
-	case word == "const":
+	case word == "const" || isVarConst(toks):
 		return
 	case word == "sub" && head.kind == kWord:
 		c.subStart(toks)
@@ -1359,4 +1365,143 @@ func (c *compiler) callStmt(toks []tok, i int) ([]tok, int) {
 	}
 	out = append(out, mk(kKw, "gosub", head), c.userRef(name.text, name))
 	return out, i
+}
+
+// noNameKw are keywords that are also variables the C64 knows.
+var noNameKw = map[string]bool{"ti": true, "ti$": true, "st": true}
+
+// nameStarters are statements followed by a variable name.
+var nameStarters = map[string]bool{"for": true, "next": true, "dim": true, "read": true, "get": true, "input": true}
+
+// keywordNames reports the places where a keyword stands where a variable
+// name must be: log$, step = 1, for to = 1 to 3. The names are the long
+// names of structured BASIC, so only a name that is a whole keyword fails.
+func (c *compiler) keywordNames(toks []tok) {
+	for i, t := range toks {
+		if t.kind != kKw || noNameKw[t.text] {
+			continue
+		}
+		bad := false
+		var next, prev tok
+		last := i+1 >= len(toks)
+		if !last {
+			next = toks[i+1]
+		}
+		if i > 0 {
+			prev = toks[i-1]
+		}
+		switch {
+		case !last && next.kind == kErr && (next.text == "$" || next.text == "%") && next.col == t.end && next.line == t.line:
+			toks[i+1].text = "" // one message, at the name
+			bad = true
+		case c.dw != nil:
+		case !last && isOp(next, "=") && (i == 0 || prev.kind == kColon):
+			bad = true
+		case i > 0 && prev.kind == kKw && nameStarters[prev.text] && (last || next.kind == kColon || isOp(next, "=") || isOp(next, "(") || isOp(next, ",")):
+			bad = true
+		}
+		if bad {
+			c.problem(t, Error, CodeName, "sb_keyword_name", strings.ToUpper(t.text))
+		}
+	}
+}
+
+// forBounds tells, as information, about every FOR whose end value is not a
+// constant: in BASIC V2 the body of a FOR runs once even when the end value
+// is below the start, so a bound that can be 0 needs a test before the loop.
+func (c *compiler) forBounds(toks []tok) {
+	for i, t := range toks {
+		if !isKw(t, "for") {
+			continue
+		}
+		to := -1
+		for j := i + 1; j < len(toks) && toks[j].kind != kColon; j++ {
+			if isKw(toks[j], "to") {
+				to = j
+				break
+			}
+		}
+		if to < 0 {
+			continue
+		}
+		end := to + 1
+		for end < len(toks) && toks[end].kind != kColon && !isKw(toks[end], "step") {
+			end++
+		}
+		if end == to+1 {
+			continue
+		}
+		if v, ok := c.foldValueOf(toks[to+1 : end]); ok && !v.str {
+			continue
+		}
+		c.problem(toks[to+1], Info, CodeFor, "sb_for_once")
+	}
+}
+
+// varConst is a `var const NAME = value`: a variable set once at the start.
+type varConst struct {
+	name tok
+	val  tok
+}
+
+// isVarConst reports whether a line is a `var const` declaration.
+func isVarConst(toks []tok) bool {
+	return len(toks) >= 2 && toks[0].kind == kName && toks[0].text == "var" && isWord(toks[1], "const")
+}
+
+// collectVarConst reads `var const NAME = value`. The value is a constant
+// expression as for const; the name stays a variable, so every use reads
+// the variable instead of parsing the number in the listing again.
+func (c *compiler) collectVarConst(toks []tok) {
+	if len(toks) < 5 || toks[2].kind != kName || !isOp(toks[3], "=") {
+		c.problem(toks[0], Error, CodeConst, "sb_const_syntax")
+		return
+	}
+	name := toks[2]
+	if _, dup := c.consts[name.text]; dup {
+		c.problem(name, Error, CodeName, "sb_const_again", name.text)
+		return
+	}
+	for _, v := range c.varConsts {
+		if v.name.text == name.text {
+			c.problem(name, Error, CodeName, "sb_const_again", name.text)
+			return
+		}
+	}
+	val := toks[4:]
+	var out tok
+	switch {
+	case len(val) == 1 && (val[0].kind == kNum || val[0].kind == kStr):
+		out = mk(val[0].kind, val[0].text, name)
+	case len(val) == 2 && isOp(val[0], "-") && val[1].kind == kNum:
+		out = mk(kNum, "-"+val[1].text, name)
+	default:
+		v, bad, why := c.foldConst(val)
+		if bad != nil {
+			key := "sb_const_expr"
+			if why != "" {
+				key += "_" + why
+			}
+			c.problem(*bad, Error, CodeConst, key, name.text)
+			return
+		}
+		if v.str {
+			out = mk(kStr, `"`+v.s+`"`, name)
+		} else {
+			out = mk(kNum, strconv.FormatFloat(v.n, 'f', -1, 64), name)
+		}
+	}
+	if (out.kind == kStr) != strings.HasSuffix(name.text, "$") {
+		c.problem(name, Error, CodeConst, "sb_varconst_type", name.text)
+		return
+	}
+	c.varConsts = append(c.varConsts, varConst{name: name, val: out})
+}
+
+// emitVarConsts writes the assignments of the var const declarations at the
+// start of the program, in the order they were declared.
+func (c *compiler) emitVarConsts() {
+	for _, v := range c.varConsts {
+		c.emit([]tok{v.name, mk(kOp, "=", v.name), v.val}, v.name, false)
+	}
 }

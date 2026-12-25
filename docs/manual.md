@@ -1801,6 +1801,41 @@ and constant products after `+` or `-` are folded, so the order of evaluation
 (and every result) stays as BASIC V2 would compute it; `y + 1 + 2` is left
 alone.
 
+**Literals cost time, variables are faster: `var const`.** BASIC V2 parses
+every number in the listing again each time the line runs, while a variable
+is found by name. One `plot` call with literal addresses took 25 ms against
+10 ms with variables in VICE, and a number such as `3.14159265` costs far more
+than a variable. A plain `const` is a literal everywhere it is used, so the
+readable form is the slow one in a hot loop. `var const NAME = value` takes
+the same constant expressions, but the name stays a variable: the compiler
+assigns it once at the start of the program (before all other code, in the
+order of the declarations) and every use reads the variable.
+
+    var const screen = 1024
+    var const title$ = "frostline"
+    poke screen + 1, 1
+
+A string name needs a string value and a number name a number. Use plain
+`const` where speed does not matter or where the value must fold (`if debug`,
+`const` expressions); a `var const` is a variable at run time and does not
+fold.
+
+**A FOR body runs at least once.** In BASIC V2 `for k = 1 to 0` runs its body
+once, whatever the end value. When the end value is not a constant (`for k =
+1 to died`) the compiler reports an information message at it, because the
+loop needs a test before it when the value can be too small
+(`if died > 0 then`). FOR itself is compiled as written.
+
+**Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
+`for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
+be a variable name". Long names that only contain a keyword (`score`, `tofu`)
+are fine, because every long name becomes a short BASIC name of its own.
+
+**DIM and subroutines.** The "DIM after its use" warning follows the order
+the program runs: a use inside a `sub`, `proc` or `function` body does not
+count as before a DIM in the main code, since the body only runs when it is
+called. A use in the main code before the DIM still warns.
+
 **Shorter code.** `if c then exit do`, `exit for` and other jumps compile to
 `if c then 120` (no `goto`). A loop that tests a single comparison (`loop until
 key$ <> ""`) gets the opposite comparison (`if key$="" then 70`), strings and

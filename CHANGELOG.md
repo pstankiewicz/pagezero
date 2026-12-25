@@ -18,6 +18,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Structured BASIC: `const` takes constant expressions (`const cursor = screen_base + 40 + 6 * 40 + 5`) of numbers, strings and earlier consts with + - * /, parentheses, comparisons and AND/OR/NOT; whole-number steps only. The error points at the part that is not constant and names why (a variable, `^`, a fraction, inexact division).
 - Structured BASIC: constant arithmetic in expressions is folded (`peek(data_line + 1)` gives `peek(64)`, `map_a + 20 + o` gives `49172+o`). Only constant starts and products after + or - are folded, so evaluation order and results stay those of BASIC V2. `list 10-20` and other line-range statements are left alone.
 
+- Structured BASIC: `var const NAME = value` declares a constant that stays a variable, assigned once at the start of the program, so uses skip the slow re-parsing of a literal (a plain `const` is a literal). Manual 7.4 explains the cost.
+- Structured BASIC: an information message at the end value of a `for` that is not a constant (a V2 body runs once even when the end value is below the start); a name that is a BASIC keyword (`log$`, `step = 1`) gets "LOG is a BASIC keyword and cannot be a variable name".
+
 ### Changed
 
 - Structured BASIC: no jump-over `goto` line before a sub, proc or function after `end`, `goto`, `return` or `run`; chains of jump-overs collapse, and a jump to the end of the program becomes `end`. Saves lines in type-in listings.
@@ -25,6 +28,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Structured BASIC: the "DIM after its use" warning follows run order: a use inside a `sub`, `proc` or `function` body no longer counts as before a DIM in the main code.
 - MCP `screen` `png` of a stopped program is drawn from current memory (screen, colour RAM, registers, character set), so it matches the text; a running program still gets VICE's last frame.
 - MCP `wait_for_screen` right after `run` no longer matches the boot screen (uninitialised RAM, the BASIC banner): it matches once the program has loaded and RUN has run (C64, loads at $0801), and says `started: false` otherwise.
 - MCP `wait_stop` `until_ready` returns at once when BASIC is already at READY (the program ended before the stop was armed; `already_ready`), and on timeout removes the stop at READY (`ready_stop_disarmed`), so it no longer fires on the END of a later RUN.
