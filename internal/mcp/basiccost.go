@@ -47,7 +47,7 @@ var toolBasicCost = &tool{
 		"the program running under the debugger (call run first) for seconds: approximate, percent of samples only. " +
 		"hot lists the top lines by time.",
 	schema: obj(map[string]any{
-		"target":      strProp("Target name. Default: the first target.", 100),
+		"target":      strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
 		"file":        strProp("Only the BASIC lines with code from this project file (structured BASIC includes).", 400),
 		"max_lines":   intProp("Most BASIC lines returned (default 300).", 1, costLinesMax),
 		"profile":     enumProp("Measure a run: none (default), builtin (exact) or vice (sampled, needs a running program).", "none", "builtin", "vice"),
@@ -97,7 +97,7 @@ var toolBasicCost = &tool{
 		if len(a.Type) > costTypeMax {
 			return errResult("type takes at most 64 characters.")
 		}
-		ws, r := s.openWith(ctx, a.Target)
+		ws, r := s.openBasic(ctx, a.Target)
 		if r != nil {
 			return r
 		}
