@@ -27,6 +27,8 @@ type runState struct {
 	// program of this run has started (see startGate); gateOpen is set
 	// once it has.
 	gate, gateOpen bool
+	// warpOn says that run turned the speed limit off.
+	warpOn bool
 	// gateHead is the first bytes of the program file after its load
 	// address ($0801 on), and gateEnd the address after its last byte: a
 	// program that is in RAM or has its code running tells the start gate
@@ -139,12 +141,15 @@ var toolRun = &tool{
 		"stop_at_ready": boolProp("BASIC V2 programs on the C64 only (needs debug): stop when the program ends " +
 			"(END, STOP, the last line, RUN/STOP or a run time error) and BASIC is back at READY. Then wait_stop returns with " +
 			"reason \"BASIC ready\"."),
+		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
+			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
 			Target      string `json:"target"`
 			Debug       *bool  `json:"debug"`
 			StopAtReady bool   `json:"stop_at_ready"`
+			Warp        bool   `json:"warp"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -207,6 +212,20 @@ var toolRun = &tool{
 		}
 		out["started"] = true
 		s.setStartGate(ws, st.Result)
+		s.cmu.Lock()
+		was := s.warpOn
+		s.cmu.Unlock()
+		if a.Warp || was {
+			if err := ctl.SetWarp(a.Warp); err != nil {
+				out["warp"] = false
+				out["warp_error"] = cli.OneLine(err.Error(), 200)
+			} else {
+				out["warp"] = a.Warp
+				s.cmu.Lock()
+				s.warpOn = a.Warp
+				s.cmu.Unlock()
+			}
+		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
 				out["session"] = stateJSON(d)
@@ -230,7 +249,7 @@ var toolStop = &tool{
 		}
 		s.disarmReady()
 		s.cmu.Lock()
-		s.gate, s.gateOpen, s.gateHead = false, false, nil
+		s.gate, s.gateOpen, s.gateHead, s.warpOn = false, false, nil, false
 		s.cmu.Unlock()
 		ctl := s.controller()
 		if !ctl.Stop() {

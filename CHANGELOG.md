@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- `pagezero -version` and MCP `project_info` (and the `serverInfo` title) show the commit and its date, `modified` for a changed tree, read from the Go build information when `-ldflags` set only the version.
+- MCP `run` has `warp` (VICE speed limit off through the monitor). New `answer_keys`: answers each BASIC GET/INPUT wait (KERNAL GETIN `$F142`, input wait `$E5D4`, buffer empty) with keys from a list until a screen text, N answers or a timeout; output is bounded.
 - Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
 - MCP `screen` and `wait_for_screen` show PETSCII graphics as Unicode look-alikes (box drawing, suits, blocks, `╱╲╳`, `π`, `●○`) in both character sets; `graphics: "shade"` gives the 1.9.0 `▒` text (a saved wait for `▒▒` needs it). Manual 3.5.
 
@@ -30,6 +32,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- MCP `build` and `run` return warnings as counts by kind (`warning_summary`) instead of every one; `warnings` is `summary`, `all` or `none`, `severity` filters `all`. Errors are always listed.
 - Structured BASIC: no jump-over `goto` line before a sub, proc or function after `end`, `goto`, `return` or `run`; chains of jump-overs collapse, and a jump to the end of the program becomes `end`. Saves lines in type-in listings.
 - Structured BASIC: shorter code. `if c then exit do` and other jumps compile to `if c then 120` (no `goto`), and a loop condition that is one comparison gets the opposite comparison (`if ke$="" then 70`, not `if(ke$<>"")=0 then 70`). AND, OR and NOT keep the `(c)=0` form.
 

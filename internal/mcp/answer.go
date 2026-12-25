@@ -1,0 +1,273 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/ide"
+)
+
+// The answer_keys tool: every time the BASIC program (or any KERNAL user)
+// waits for a key, a key from a list goes into the keyboard buffer, until the
+// screen shows a text, a number of answers were given, or the time is up.
+//
+// The program is known to wait when the CPU is at one of two places of the
+// C64 KERNAL with the keyboard buffer empty ($C6 is 0):
+//   - $F142 in GETIN ($F13E, reached through $FFE4 and the vector at $032A),
+//     after "LDA $99 / BNE": the keyboard is the input device and the next
+//     instruction "LDA $C6 / BEQ" would find nothing. BASIC GET, GET#0 and a
+//     machine code program that calls GETIN come through here, also when they
+//     poll without waiting.
+//   - $E5D4 in the wait loop of the keyboard input line ($E5CD: "LDA $C6 /
+//     STA $CC / STA $0292 / BEQ"), which INPUT and a direct-mode READY prompt
+//     wait in. The condition $3A != $FF keeps it to a running program: the
+//     READY prompt is never answered.
+//
+// A program that reads the keyboard matrix itself ($DC00, most games) never
+// comes here; neither does one that changed the GETIN vector at $032A.
+const (
+	hookGetin = 0xF142
+	hookInput = 0xE5D4
+	condGetin = "@cpu:$c6 == 0"
+	condInput = "(@cpu:$c6 == 0) && (@cpu:$3a != $ff)"
+)
+
+// Limits of the tool.
+const (
+	maxAnswerItems = 32
+	maxAnswerItem  = 64 // bytes of one item of the keys list
+	maxAnswers     = 100000
+)
+
+var toolAnswerKeys = &tool{
+	name: "answer_keys", title: "Answer every key wait of the program",
+	description: "Answer every BASIC GET or INPUT (any read of the KERNAL keyboard buffer) of the running program with keys from a " +
+		"list, one item for each wait, cycled, until the screen shows until_text, max_answers waits were answered, or the timeout " +
+		"passes (at most 120 s). C64, under the debugger (run with debug true): it stops the program at the KERNAL's GETIN and " +
+		"input wait with the buffer empty, feeds the next item and lets the program go on, so the program is slowed by a stop for " +
+		"each wait (combine with run warp). A key reading loop that polls GET answers on every poll. A program that reads the " +
+		"keyboard matrix itself (most games) never waits here. Items use the type tool's notation ({return}, {up}, ...); an INPUT " +
+		"needs {return} at the end. Returns why it ended (until_text, max_answers, timeout, stopped for another stop, interrupted), " +
+		"the answers given, and the screen (rows with text, at most 25 lines).",
+	schema: obj(map[string]any{
+		"keys": map[string]any{
+			"type": "array", "minItems": 1, "maxItems": maxAnswerItems,
+			"items":       map[string]any{"type": "string", "maxLength": maxAnswerItem},
+			"description": "The answers, in type notation, one for each wait, used in turn and cycled. One item answers every wait the same.",
+		},
+		"until_text":      strProp("Stop when the screen shows this text (any letter case), 1 to 200 characters.", 200),
+		"max_answers":     intProp("Stop after this many answers. Default 100.", 1, maxAnswers),
+		"timeout_seconds": intProp("How long to go on, 1 to 120. Default 30.", 1, 120),
+		"graphics":        graphicsProp,
+	}, "keys"),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Keys      []string `json:"keys"`
+			UntilText string   `json:"until_text"`
+			Max       int      `json:"max_answers"`
+			Timeout   int      `json:"timeout_seconds"`
+			Graphics  string   `json:"graphics"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		unicode, msg := parseGraphics(a.Graphics)
+		if msg != "" {
+			return errResult(msg)
+		}
+		if len(a.Keys) == 0 || len(a.Keys) > maxAnswerItems {
+			return errResult(fmt.Sprintf("keys has 1 to %d items.", maxAnswerItems))
+		}
+		items := make([][]byte, len(a.Keys))
+		for i, k := range a.Keys {
+			if k == "" || len(k) > maxAnswerItem {
+				return errResult(fmt.Sprintf("Each item of keys is 1 to %d characters.", maxAnswerItem))
+			}
+			b, err := petsciiKeys(k)
+			if err != nil {
+				return errResult(fmt.Sprintf("keys[%d]: %s.", i, err))
+			}
+			items[i] = b
+		}
+		if len(a.UntilText) > 200 || strings.ContainsAny(a.UntilText, "\r\n") {
+			return errResult("until_text is up to 200 characters on one line.")
+		}
+		if a.Max < 0 || a.Max > maxAnswers {
+			return errResult(fmt.Sprintf("max_answers is 1 to %d.", maxAnswers))
+		}
+		if a.Max == 0 {
+			a.Max = 100
+		}
+		if a.Timeout < 0 || a.Timeout > 120 {
+			return errResult("timeout_seconds is 1 to 120.")
+		}
+		if a.Timeout == 0 {
+			a.Timeout = 30
+		}
+		mach, ws, r := s.liveMachine()
+		if r != nil {
+			return r
+		}
+		if mach != "c64" {
+			return errResult("answer_keys works on the C64 only (it uses the C64 KERNAL's addresses).")
+		}
+		ctl := s.controller()
+		d := ctl.Debug()
+		if d == nil {
+			return errResult("answer_keys needs the debugger: run with debug true.")
+		}
+		ctl.Breakpoints.SetProject(ws.Project())
+		var added []uint16
+		defer func() {
+			for _, ad := range added {
+				if _, ok := ctl.Breakpoints.GetAddr(ad); ok {
+					ctl.Breakpoints.ToggleAddr(ad)
+				}
+			}
+			if len(added) > 0 {
+				ctl.BreakpointsChanged()
+			}
+		}()
+		for _, h := range []struct {
+			addr uint16
+			cond string
+		}{{hookGetin, condGetin}, {hookInput, condInput}} {
+			if _, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
+				return errResult(fmt.Sprintf("There is a breakpoint at $%04X already (answer_keys needs that address). Clear it with clear_breakpoint first.", h.addr))
+			}
+			if ctl.Breakpoints.Len() >= maxBreakpoints {
+				return errResult(fmt.Sprintf("Too many breakpoints (the limit is %d).", maxBreakpoints))
+			}
+			ctl.Breakpoints.ToggleAddr(h.addr)
+			added = append(added, h.addr)
+			if b, ok := ctl.Breakpoints.GetAddr(h.addr); ok {
+				ctl.Breakpoints.UpdateID(b.ID, func(x *ide.Breakpoint) { x.Condition = h.cond })
+			}
+		}
+		ctl.BreakpointsChanged()
+
+		var (
+			answers, getin, input int
+			item                  int
+			pending               []byte
+			reason                string
+			lastSeq               uint64
+			feedErr               error
+			lines                 []string
+			next                  time.Time
+		)
+		if sp := d.Status().Stop; sp != nil {
+			lastSeq = sp.Seq
+		}
+		if d.Status().Stopped() {
+			d.Continue()
+		}
+		seen := s.intr.Load()
+		start := time.Now()
+		done := s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
+			if s.intr.Load() != seen {
+				reason = "interrupted"
+				return true
+			}
+			st := d.Status()
+			if !st.Active || st.State == debugger.Exited {
+				reason = "program ended"
+				return true
+			}
+			if st.Stopped() && st.Stop != nil && st.Stop.Seq != lastSeq {
+				lastSeq = st.Stop.Seq
+				pc := st.Stop.PC
+				if pc != hookGetin && pc != hookInput {
+					reason = "stopped"
+					return true
+				}
+				if len(pending) == 0 {
+					if answers >= a.Max {
+						reason = "max_answers"
+						return true
+					}
+					pending = items[item%len(items)]
+					item++
+					answers++
+				}
+				feedErr = ctl.WithHalted(func(h debugger.Halted) error {
+					k, err := feedKeys(h, pending)
+					pending = pending[k:]
+					return err
+				})
+				if feedErr != nil {
+					return true
+				}
+				if pc == hookGetin {
+					getin++
+				} else {
+					input++
+				}
+				d.Continue()
+				if answers >= a.Max && len(pending) == 0 {
+					reason = "max_answers"
+					return true
+				}
+			}
+			if a.UntilText != "" && !time.Now().Before(next) {
+				next = time.Now().Add(250 * time.Millisecond)
+				sh, err := s.readScreen(mach, false, unicode)
+				if err != nil {
+					feedErr = err
+					return true
+				}
+				lines = sh.lines()
+				if sh.started && screenHas(lines, a.UntilText) {
+					reason = "until_text"
+					return true
+				}
+			}
+			return false
+		})
+		if feedErr != nil {
+			return screenError(feedErr)
+		}
+		if ctx.Err() != nil {
+			return errResult("Cancelled.")
+		}
+		if !done || reason == "" {
+			reason = "timeout"
+		}
+		// leave the program running unless something else stopped it
+		if st := d.Status(); reason != "stopped" && st.Stopped() && st.Stop != nil && (st.Stop.PC == hookGetin || st.Stop.PC == hookInput) {
+			d.Continue()
+		}
+		if sh, err := s.readScreen(mach, false, unicode); err == nil {
+			lines = sh.lines()
+		}
+		out := map[string]any{
+			"reason": reason, "answers": answers, "getin_waits": getin, "input_waits": input,
+			"seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(),
+			"screen":  compactLines(lines),
+		}
+		if reason == "stopped" {
+			out["state"] = stateJSON(d)
+		}
+		if len(pending) > 0 {
+			out["unfed_keys"] = len(pending)
+		}
+		return okResult(out)
+	},
+}
+
+// compactLines drops the trailing blanks of every row and the empty rows at
+// the end, so the screen of the answer is short.
+func compactLines(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = strings.TrimRight(l, " ")
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return out
+}

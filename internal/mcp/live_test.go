@@ -458,3 +458,17 @@ func TestUntilReadyTimeoutKeepsRunsStop(t *testing.T) {
 		t.Fatal("the run's stop at READY was removed")
 	}
 }
+
+// run warp: the speed limit goes off through the monitor; stop ends it with
+// the emulator, so a later run has nothing to undo.
+func TestRunWarp(t *testing.T) {
+	r := liveRigWith(t, map[string]any{"warp": true})
+	if len(r.warps) != 1 || !r.warps[0] {
+		t.Fatalf("warps %v", r.warps)
+	}
+	r.ok("stop", nil)
+	r.ok("run", nil)
+	if len(r.warps) != 1 {
+		t.Fatalf("stop forgets the warp: %v", r.warps)
+	}
+}

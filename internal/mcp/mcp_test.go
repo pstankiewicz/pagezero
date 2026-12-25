@@ -71,6 +71,7 @@ type rig struct {
 	trusted  bool
 	dbg      *idetest.Session
 	sessions chan *fakeSession
+	warps    []bool // the calls of SetWarp
 }
 
 type opts struct {
@@ -110,6 +111,7 @@ func newRig(t *testing.T, o opts) *rig {
 				},
 				Attach:   func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return r.dbg, nil },
 				Shutdown: func() error { return nil },
+				SetWarp:  func(_ context.Context, _ ide.Session, on bool) error { r.warps = append(r.warps, on); return nil },
 			}
 			return ide.NewController(deps, wake)
 		},

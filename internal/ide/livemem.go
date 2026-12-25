@@ -140,3 +140,22 @@ func (h *monHalted) Write(bank string, addr uint16, data []byte) error {
 	}
 	return h.c.MemorySet(h.ctx, binmon.MemMain, id, addr, data, false)
 }
+
+// SetWarp turns the speed limit of the running emulator off (on) or back to
+// 100 percent (off) through the monitor, for the MCP server's run option
+// warp. ErrNoSession: nothing runs.
+func (c *Controller) SetWarp(on bool) error {
+	c.mu.Lock()
+	l := c.sess
+	set := c.deps.SetWarp
+	c.mu.Unlock()
+	if l == nil {
+		return ErrNoSession
+	}
+	if set == nil {
+		return errors.New("ide: no warp control")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return set(ctx, l.sess, on)
+}
