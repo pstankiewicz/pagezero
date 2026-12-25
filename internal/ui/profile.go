@@ -88,7 +88,12 @@ func (s *state) captureFrame() {
 // shown and has cycles on the line.
 func (s *state) heatAt(od *openDoc, line int) float32 {
 	if s.bc.prof != nil && isBasicDoc(od) {
-		return s.basicHeat(od, line) // the BASIC line profile (basiccost.go)
+		// The BASIC line profile (basiccost.go) colours the lines that
+		// became BASIC lines; the other lines (the asm blocks of a .sbas
+		// file) keep the routine profiler's heat, if there is any.
+		if h := s.basicHeat(od, line); h > 0 {
+			return h
+		}
 	}
 	a := s.keep.a
 	if a == nil || a.MaxLine == 0 || s.keep.aStale {

@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/ide"
+	"pagezero/internal/profiler"
 )
 
 // bcCell waits for the static cost of a line of the shown file.
@@ -302,5 +303,46 @@ func TestBasicProfilePanelWheelScrolls(t *testing.T) {
 	h.frame()
 	if p.sel != 1 || p.top > p.sel || p.sel >= p.top+p.vis {
 		t.Errorf("the key move did not show the selection: sel %d top %d", p.sel, p.top)
+	}
+}
+
+// R69-R4: a BASIC line profile colours the BASIC lines of a .sbas file and
+// leaves the heat of the routine profiler on the other lines (asm blocks).
+func TestBasicProfileKeepsRoutineHeatOnAsmLines(t *testing.T) {
+	src := "print 1\nasm $c000\n  a9 00\n  60\nend asm\nend\n"
+	h := memProject(t, "en", map[string]string{"main.sbas": src}, "main.sbas")
+	bcCell(h, 1)
+	rel := h.s.relPath(h.s.cur)
+	h.s.keep.a = &profiler.Analysis{MaxLine: 7, Heat: map[string]map[int]uint64{rel: {1: 7, 3: 7}}}
+	if got := h.s.heatAt(h.s.cur, 2); got != 1 {
+		t.Fatalf("routine heat before the BASIC profile: %v", got)
+	}
+	st, _ := h.s.bcStatic(h.s.cur)
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	cycles[st.Lines[0].Number], counts[st.Lines[0].Number] = 100, 1
+	bcInject(h, basiccost.FromCounts(cycles, counts, 0, 100))
+	if got := h.s.heatAt(h.s.cur, 0); got != 1 {
+		t.Errorf("BASIC heat on the measured line: %v", got)
+	}
+	// a line the BASIC profile does not cover keeps the routine heat
+	if got := h.s.basicHeat(h.s.cur, 2); got != 0 {
+		t.Fatalf("the asm line has BASIC heat: %v", got)
+	}
+	if got := h.s.heatAt(h.s.cur, 2); got != 1 {
+		t.Errorf("routine heat lost under the BASIC profile: %v", got)
+	}
+}
+
+// R69-R5: closing a document drops its static cost.
+func TestBasicCostSnapDroppedOnClose(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+	bcCell(h, 0)
+	od := h.s.cur
+	if h.s.bc.snaps[od] == nil {
+		t.Fatal("no static cost kept")
+	}
+	h.s.forgetDoc(od)
+	if _, ok := h.s.bc.snaps[od]; ok {
+		t.Error("the closed document is still in bc.snaps")
 	}
 }
