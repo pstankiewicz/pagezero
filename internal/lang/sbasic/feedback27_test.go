@@ -62,10 +62,10 @@ func TestForBoundInfo(t *testing.T) {
 		}
 		return false
 	}
-	if !has("for k = 1 to died\nnext k\n") {
+	if !has("for k = 1 to died\nx = x + 1\nnext k\n") {
 		t.Error("variable bound: no info")
 	}
-	if has("const n = 5\nfor k = 1 to n * 2 step 2\nnext k\n") || has("for k = 1 to 10\nnext k\n") {
+	if has("const n = 5\nfor k = 1 to n * 2 step 2\nx = 1\nnext k\n") || has("for k = 1 to 10\nx = 1\nnext k\n") {
 		t.Error("constant bound: info")
 	}
 }
