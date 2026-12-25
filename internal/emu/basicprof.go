@@ -92,14 +92,14 @@ const maxBootFrames = 400
 // ProfileResult is what a ProfileRun found.
 type ProfileResult struct {
 	Profile *basiccost.Profile
-	// Frames counts from the moment the program is in memory.
 	// Routines is the instruction profile of the same run, from the
 	// autostart on.
 	Routines *profiler.Profile
-	Frames   int
-	Started  bool // the program ran program lines
-	Ended    bool // and went back to direct mode
-	Jammed   bool // the CPU stopped on a JAM instruction
+	// Frames counts from the moment the program is in memory.
+	Frames  int
+	Started bool // the program ran program lines
+	Ended   bool // and went back to direct mode
+	Jammed  bool // the CPU stopped on a JAM instruction
 	// CountsStarts is false when the BASIC ROM is not the known one: the
 	// starts of the lines are not counted then.
 	CountsStarts bool
