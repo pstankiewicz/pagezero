@@ -108,6 +108,24 @@ func (s *Server) session() (*ide.Debug, *toolResult) {
 	return d, nil
 }
 
+// stoppedRefusal is the refusal of a tool that waits for the running program
+// when the emulator is stopped (it would wait for nothing), or nil.
+func (s *Server) stoppedRefusal() *toolResult {
+	d := s.controller().Debug()
+	if d == nil {
+		return nil
+	}
+	st := d.Status()
+	if !st.Active || !st.Stopped() {
+		return nil
+	}
+	where := ""
+	if st.Stop != nil {
+		where = fmt.Sprintf(", pc $%04X", st.Stop.PC)
+	}
+	return errResult(fmt.Sprintf("The emulator is stopped (state stopped%s), so nothing changes on the screen and no key is read. Call resume to let the program run.", where))
+}
+
 // regsJSON is the registers as the tools show them.
 func regsJSON(r debugger.Registers) map[string]any {
 	return map[string]any{

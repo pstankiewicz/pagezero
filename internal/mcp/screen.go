@@ -685,6 +685,9 @@ var toolWaitForScreen = &tool{
 		if a.Timeout == 0 {
 			a.Timeout = 10
 		}
+		if r := s.stoppedRefusal(); r != nil {
+			return r
+		}
 		mach, _, r := s.liveMachine()
 		if r != nil {
 			return r
