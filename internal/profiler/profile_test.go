@@ -241,3 +241,37 @@ func TestExport(t *testing.T) {
 		t.Fatalf("%q %v", b.String(), err)
 	}
 }
+
+// A line that is not a table row (714 bytes in VICE 3.10, or 4 KiB) before,
+// between or after the table is skipped; it is not an error.
+func TestCollectSkipsLongLines(t *testing.T) {
+	for _, n := range []int{714, 4096} {
+		long := strings.Repeat("x", n) + "\n"
+		r := fixtureRunner(t, "en")
+		r.answers["prof flat 1000"] = long + r.answers["prof flat 1000"] + long
+		r.answers["prof disass 083f"] = long + r.answers["prof disass 083f"] + long
+		p, err := Collect(context.Background(), r)
+		if err != nil {
+			t.Fatalf("%d bytes: %v", n, err)
+		}
+		if len(p.Funcs) == 0 || len(p.Instrs) == 0 {
+			t.Fatalf("%d bytes: empty profile %+v", n, p)
+		}
+	}
+}
+
+// An unreadable answer names the monitor command that produced it.
+func TestCollectErrorNamesCommand(t *testing.T) {
+	r := fixtureRunner(t, "en")
+	r.answers["prof flat 1000"] = strings.Repeat("x", maxHardLine+1)
+	_, err := Collect(context.Background(), r)
+	if !errors.Is(err, ErrBadText) || !strings.Contains(err.Error(), `"prof flat 1000"`) {
+		t.Fatalf("flat: %v", err)
+	}
+	r = fixtureRunner(t, "en")
+	r.answers["prof disass 083f"] = "Function 083f\n" + strings.Repeat("x", maxHardLine+1)
+	_, err = Collect(context.Background(), r)
+	if !errors.Is(err, ErrBadText) || !strings.Contains(err.Error(), `"prof disass 083f"`) {
+		t.Fatalf("disass: %v", err)
+	}
+}
