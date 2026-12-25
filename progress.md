@@ -111,3 +111,4 @@ history of this file.
 - 2026-12-22 night (light work, owner rule until 06:00): night batches f115-f127 merged on f28-int (see docs/HANDOVER.md 'After 1.7.0'); full ui suite green at 23:50; full verify still needed before a release.
 - 2026-12-24: release 1.8.0 prepared (visual UX review, Variables tab, collapsing panels)
 - 2026-12-24: release 1.9.0 prepared (MCP screen/type/listing/game_test, #pack, line moves, window placement, Git operations, built-in debugger)
+- 2026-12-25: release 1.10.0 prepared (BASIC line cost and profile, MCP basic_cost/profile/answer_keys, structured BASIC constant folding)

@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
 ### Added
 
 - MCP `wait_for_screen` allows up to 600 s and has `warp`. `type` waits until the program has started and refuses otherwise; `run` waits up to 20 s after the BASIC prompt and reports `autostart: "not started"` as an error only when sure (else `"unconfirmed"` with a warning). It returns at once when a breakpoint stops the boot.

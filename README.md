@@ -24,7 +24,7 @@ synthetic data.*
 
 ## Contents
 
-[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.9](#new-in-19) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Compared](#pagezero-and-other-c64-tools) · [Features](#features) · [New in 1.10](#new-in-110) · [New in 1.9](#new-in-19) · [New in 1.8](#new-in-18) · [New in 1.7](#new-in-17) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -84,6 +84,17 @@ Sources and details: [`docs/competition.md`](docs/competition.md).
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## New in 1.10
+
+- BASIC line cost in the editor gutter, with no build: the address, LIST length and bytes of each BASIC line, for BASIC, dialect and structured BASIC files.
+- BASIC line profile (Debug > Profiler > Profile BASIC Lines): exact on the built-in emulator (every cycle counted for the line being run, ROM routines included), sampled under the VICE debugger. Heat in the gutter, a sortable BASIC Profile panel, and a profile per SUB, PROC and FUNCTION.
+- More for AI agents over MCP: `basic_cost` (static cost and profile of every BASIC line), `profile`, `answer_keys` for BASIC GET and INPUT, `warp`, `ti` (set the jiffy clock), a short warnings summary, and the screen as a PNG drawn from memory with PETSCII graphics as Unicode.
+- `pagezero -version` shows the commit and its date.
+- Game tests also start pure BASIC programs.
+- Structured BASIC: constant `if` conditions emit no test, `const` takes constant expressions, `var const` declares a constant that stays a variable, constant arithmetic is folded, shorter code, and fewer false warnings.
+
+The full list is in the [changelog](CHANGELOG.md).
 
 ## New in 1.9
 
@@ -219,8 +230,11 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.9.0** (2026-12-24); see the
-[changelog](CHANGELOG.md). 1.9 gives AI agents screen, typing and listing
+Version **1.10.0** (2026-12-25); see the
+[changelog](CHANGELOG.md). 1.10 shows the cost of every BASIC line in the
+editor and profiles BASIC programs (exactly on the built-in emulator), gives
+agents `basic_cost`, `profile` and `answer_keys`, and makes structured BASIC
+fold constants and produce shorter code. 1.9 gives AI agents screen, typing and listing
 tools, adds Move Line and Duplicate Line, a `#pack` directive for structured
 BASIC, a window that remembers its size and place, more Git operations and
 debugger fixes. 1.8 is a visual review of 1.7: consistent buttons,
@@ -238,7 +252,7 @@ the IDE to other tools and added new ways to look at your code: a command line
 and an agent interface, bookmarks, snippets, macros and local history, Frame
 X-ray, Flow and Record Animation for debugging, more packers, Spindle trackmo
 builds, a zero page allocator, and sending programs to real hardware. See
-[New in 1.9](#new-in-19).
+[New in 1.10](#new-in-110).
 Not done yet: Apple notarization and
 Windows code signing. The Windows Recycle Bin undo, the volume trash on a second drive, the Linux Ctrl+Alt keys and the
 Ctrl+Tab switcher on Windows and Linux were not tried on real systems. The manual's last section,
