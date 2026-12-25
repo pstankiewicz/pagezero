@@ -61,6 +61,9 @@ var toolProfile = &tool{
 		"basic_lines": boolProp("Add the BASIC lines and the SUBs of structured BASIC (default: true for a BASIC or structured BASIC target)."),
 		"from":        strProp(spanFromDesc, 400),
 		"to":          strProp(spanToDesc, 400),
+		"from_sub":    strProp(spanFromSubDesc, 200),
+		"to_sub":      strProp(spanToSubDesc, 200),
+		"sub":         strProp(spanSubDesc, 200),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -75,6 +78,9 @@ var toolProfile = &tool{
 			BasicLines *bool  `json:"basic_lines"`
 			From       string `json:"from"`
 			To         string `json:"to"`
+			FromSub    string `json:"from_sub"`
+			ToSub      string `json:"to_sub"`
+			Sub        string `json:"sub"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -91,10 +97,10 @@ var toolProfile = &tool{
 			if a.Action != "" && a.Action != "measure" {
 				return errResult("start and stop are for emulator \"vice\"; the built-in emulator measures one run.")
 			}
-			return s.profileBuiltin(ctx, a.Target, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, a.Top, a.BasicLines, a.From, a.To)
+			return s.profileBuiltin(ctx, a.Target, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, a.Top, a.BasicLines, spanArgs{From: a.From, To: a.To, FromSub: a.FromSub, ToSub: a.ToSub, Sub: a.Sub})
 		case "vice":
-			if a.From != "" || a.To != "" {
-				return errResult("from and to time a span on the built-in emulator: use emulator \"builtin\".")
+			if (spanArgs{From: a.From, To: a.To, FromSub: a.FromSub, ToSub: a.ToSub, Sub: a.Sub}).any() {
+				return errResult("A span (from, to, from_sub, to_sub, sub) is timed on the built-in emulator: use emulator \"builtin\".")
 			}
 			return s.profileVICE(ctx, a.Target, a.Action, a.Seconds, a.Top, a.BasicLines)
 		}
@@ -154,7 +160,7 @@ func round2(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 
 // profileBuiltin builds the target and measures one run on the built-in
 // emulator.
-func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, frames int, untilReady bool, typed string, top int, basicLines *bool, from, to string) *toolResult {
+func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, frames int, untilReady bool, typed string, top int, basicLines *bool, sa spanArgs) *toolResult {
 	ws, r := s.openWith(ctx, target)
 	if r != nil {
 		return r
@@ -182,17 +188,17 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 	}
 	basic := isBasicLang(doc.Language) && t.Compiler != project.CompilerMoSpeed
 	var st *basiccost.Static
-	if basic && (basicLines == nil || *basicLines || from != "" || to != "") {
+	if basic && (basicLines == nil || *basicLines || sa.any()) {
 		if st, r = costStatic(p, t, doc.Language == string(project.LangSBASIC)); r != nil {
 			return r
 		}
 	}
 	var span *spanReq
-	if from != "" || to != "" {
+	if sa.any() {
 		if st == nil {
-			return errResult("from and to time a span of BASIC lines; this target is not interpreted BASIC.")
+			return errResult("A span times BASIC lines; this target is not interpreted BASIC.")
 		}
-		if span, r = costSpanArgs(st, from, to); r != nil {
+		if span, r = costSpanArgs(p, t, st, sa); r != nil {
 			return r
 		}
 	}

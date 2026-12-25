@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.1. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -569,7 +569,14 @@ never trusts a folder by itself, and the agent has no tool for it.
   only for a RUN typed in direct mode), writes TI and lets it go on
   (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
   without the debugger, TI is written right after the start and the answer
-  says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
+  says `late` or `after the start`. The value used is in `ti`). `run` always
+  leaves the program running: its temporary checkpoint at RUN is taken out
+  on every path, and `run` continues exactly once at its own RUN checkpoint.
+  After that it lets go of a stop it did not ask for (the emulator halted
+  at reset, or a stop typed in VICE's own monitor while `run` is settling)
+  and of a stop at its own checkpoint; a breakpoint of yours (also one at
+  `$A871`, when `run` has no `ti`), a BASIC error and the stop at READY of
+  `stop_at_ready` keep the program stopped. `run` also waits up to 20 seconds for a
   C64 program that loads at $0801 to start (the same gate); if it did not
   and the cause is sure (the program never reached RAM, or RUN still waits in
   the keyboard buffer), the answer is an error with `started: false` and
@@ -651,6 +658,10 @@ never trusts a folder by itself, and the agent has no tool for it.
   (100 to 10000) the screen must also have stayed the same (its text codes,
   read every 200 ms) for that long before it counts as found; the `text` may
   then be left out, to wait for the screen to settle (`stable` in the answer).
+  When the emulator is stopped (a breakpoint, a pause) `wait_for_screen`
+  reads the screen once: the text is found as when it runs; if it is not
+  there the answer is at once an error with the state and the program counter
+  that says to call `resume`, instead of waiting for a screen that cannot change.
   The blinking cursor does not count: its cell is compared without the reverse
   bit, so `stable_ms` matches at INPUT and READY.
   With `warp` true the emulator runs without its speed limit while waiting
@@ -676,7 +687,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   matrix is never seen waiting. Right after `run`, `type` first waits (within
   `timeout_seconds`) until the program has started (the start gate of
   `wait_for_screen`) and refuses if it has not: keys typed on the boot screen
-  would spoil the autostart's RUN.
+  would spoil the autostart's RUN. On a stopped program that has started,
+  `type` puts up to ten keys into the buffer and says to call `resume` for the
+  rest; `wait: "read"` is refused there.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,
@@ -774,6 +787,32 @@ never trusts a folder by itself, and the agent has no tool for it.
   sampled and marked `approximate`. `top` bounds the lists (default 30, at
   most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
   and `from` and `to` time a span on the built-in emulator the same way.
+
+  A `file:line` argument (`from`, `to`, and the `file` of `set_breakpoint` and
+  `clear_breakpoint`) takes the path from the project root, a path from the
+  folder of the target's source (`main.sbas:164` for `src/main.sbas`), or a
+  file name only one file has. A name that fits several files (also the
+  same name in the source folders of several targets) is an error that lists
+  them; in a project with too many files to search the error says to give the
+  path. For a span, a name that fits none says the path is from the project
+  root and lists the target's files with code; for `set_breakpoint` it is a
+  `warning` and the breakpoint is kept as given (`clear_breakpoint` with the
+  same argument removes it, also after a file of that name appears). A span also lists the source lines
+  (`from_source`, `to_source`: file, line and the first characters) that the
+  BASIC line of each end holds, because several source lines may be packed
+  into one BASIC line, and a span starts and ends at the start of a whole BASIC
+  line. A span by SUB: `from_sub` and `to_sub` (a name, or `file:name`) take
+  the entry of a SUB, PROC or FUNCTION (the start of its first BASIC line) in
+  place of `from` and `to`, in any mix (`from_sub: "work"`, `to: "src/main.sbas:200"`).
+  `sub` alone times one SUB from its entry to its exit: from the start of its
+  first BASIC line to the start of its last one (the `END SUB` line), the calls
+  it makes included. The entry is a start of that line that a GOSUB called,
+  so a SUB whose first line is the head of a loop is measured per call, not
+  per loop turn. A recursive SUB is timed per innermost call (every call
+  restarts the span). With a BASIC ROM that is not the known one the entry
+  cannot be told: every start of the line starts the span, and the answer
+  says so. A SUB that fits in one BASIC line has no exit of its own
+  and `sub` says so; read its cycles in `subs`.
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
@@ -1024,6 +1063,9 @@ PageZero. The full list is in `CHANGELOG.md`.
   `profile` and `answer_keys`, `warp` and `ti` for `run`, game tests for pure
   BASIC programs, and constant folding, `var const` and constant `if` in
   structured BASIC.
+- 1.10.1 (2026-12-25): MCP `run` never leaves VICE stopped after `warp` or
+  `ti` and keeps your breakpoints, clear answers from a stopped emulator,
+  and file names and SUB spans in profiles.
 
 
 ## 4. A first session

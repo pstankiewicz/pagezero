@@ -58,6 +58,9 @@ var toolBasicCost = &tool{
 		"top":         intProp("With a profile: how many of the hottest lines (and SUBs) to list (default 20).", 1, costTopMax),
 		"from":        strProp(spanFromDesc, 400),
 		"to":          strProp(spanToDesc, 400),
+		"from_sub":    strProp(spanFromSubDesc, 200),
+		"to_sub":      strProp(spanToSubDesc, 200),
+		"sub":         strProp(spanSubDesc, 200),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -72,12 +75,16 @@ var toolBasicCost = &tool{
 			Top        int    `json:"top"`
 			From       string `json:"from"`
 			To         string `json:"to"`
+			FromSub    string `json:"from_sub"`
+			ToSub      string `json:"to_sub"`
+			Sub        string `json:"sub"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
-		if (a.From != "" || a.To != "") && a.Profile != "builtin" {
-			return errResult("from and to time a span on the built-in emulator: use profile \"builtin\".")
+		sa := spanArgs{From: a.From, To: a.To, FromSub: a.FromSub, ToSub: a.ToSub, Sub: a.Sub}
+		if sa.any() && a.Profile != "builtin" {
+			return errResult("A span (from, to, from_sub, to_sub, sub) is timed on the built-in emulator: use profile \"builtin\".")
 		}
 		if a.MaxLines <= 0 {
 			a.MaxLines = costLinesDefault
@@ -120,7 +127,7 @@ var toolBasicCost = &tool{
 			return r
 		}
 		mach, _ := p.MachineProfile()
-		span, r := costSpanArgs(st, a.From, a.To)
+		span, r := costSpanArgs(p, t, st, sa)
 		if r != nil {
 			return r
 		}
@@ -316,7 +323,7 @@ func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output 
 	run := emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
 		UntilReady: untilReady, Type: typed, NTSC: ntsc}
 	if span != nil {
-		run.Spans, run.SpanFrom, run.SpanTo = true, span.from, span.to
+		run.Spans, run.SpanFrom, run.SpanTo, run.SpanFromEntry = true, span.from, span.to, span.fromEntry
 	}
 	res, err := emu.RunProfile(rctx, run)
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
@@ -389,40 +396,188 @@ func stopAfter(ctx context.Context, d time.Duration, stop func() bool) <-chan st
 
 const (
 	spanFromDesc = "Built-in: time a span from this line: a BASIC line number (\"120\") or a source line (\"main.sbas:12\"). " +
+		"The file is the path from the project root, a path from the folder of the target's source, or a file name only one file has. " +
 		"With to, the result has how often the run went from a start of this line to the next start of the to line, " +
-		"and the min, average and max cycles and jiffies (TI) of those passes. The program is not changed."
-	spanToDesc = "Built-in: the end of the span (see from); the same line as from times one pass to the next."
+		"and the min, average and max cycles and jiffies (TI) of those passes. The program is not changed. " +
+		"The result lists the source lines each BASIC line holds."
+	spanToDesc      = "Built-in: the end of the span (see from); the same line as from times one pass to the next."
+	spanFromSubDesc = "Built-in: start the span at the entry of this SUB, PROC or FUNCTION (the start of its first BASIC line), by name or file:name. " +
+		"Use instead of from; end it with to or to_sub."
+	spanToSubDesc = "Built-in: end the span at the entry of this SUB, PROC or FUNCTION (see from_sub). Use instead of to."
+	spanSubDesc   = "Built-in: time one SUB, PROC or FUNCTION from its entry to its exit: from the start of its first BASIC line to the start of " +
+		"its last one (END SUB), calls it makes included. Use alone; a SUB that fits one BASIC line has no span of its own " +
+		"(read its cycles in subs)."
 )
+
+// spanArgs are the arguments that name a span.
+type spanArgs struct{ From, To, FromSub, ToSub, Sub string }
+
+func (a spanArgs) any() bool {
+	return a.From != "" || a.To != "" || a.FromSub != "" || a.ToSub != "" || a.Sub != ""
+}
 
 // spanReq is a span to time, resolved to BASIC lines.
 type spanReq struct {
 	fromSpec, toSpec     string
 	from, to             int
 	fromShared, toShared bool
+	fromSrc, toSrc       []srcLine
+	// fromEntry: the span starts at the calls (GOSUB) of line from, the entry
+	// of a SUB, not at every start of that line.
+	fromEntry bool
 }
 
-// costSpanArgs reads from and to; nil when neither is given.
-func costSpanArgs(st *basiccost.Static, from, to string) (*spanReq, *toolResult) {
-	if from == "" && to == "" {
+// srcLine is a source line a BASIC line holds, with its first characters.
+type srcLine struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Text string `json:"text,omitempty"`
+}
+
+const (
+	srcTextMax  = 60
+	srcLinesMax = 8
+)
+
+// srcLinesOf lists the source lines of a BASIC line (structured BASIC; none
+// for numbered BASIC), with the first characters of each.
+func srcLinesOf(p *project.Project, st *basiccost.Static, number int, cache map[string][]string) []srcLine {
+	i, ok := st.LineIndex(number)
+	if !ok {
+		return nil
+	}
+	var out []srcLine
+	for _, pt := range st.Lines[i].Parts {
+		if len(out) >= srcLinesMax {
+			break
+		}
+		lines, seen := cache[pt.File]
+		if !seen {
+			if abs, err := p.Resolve(pt.File); err == nil {
+				if data, err := fsutil.ReadCapped(abs, maxSourceRead); err == nil {
+					lines = strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+				}
+			}
+			cache[pt.File] = lines
+		}
+		sl := srcLine{File: pt.File, Line: pt.Line}
+		if pt.Line >= 1 && pt.Line <= len(lines) {
+			sl.Text = cli.OneLine(strings.TrimSpace(lines[pt.Line-1]), srcTextMax)
+		}
+		out = append(out, sl)
+	}
+	return out
+}
+
+// costSrcDir is the folder of the target's source, project-relative.
+func costSrcDir(p *project.Project, t *project.Target) string {
+	if len(t.Sources) != 1 {
+		return ""
+	}
+	abs, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
+	if err != nil {
+		return ""
+	}
+	rel, ok := p.Rel(abs)
+	if !ok {
+		return ""
+	}
+	if d := filepath.ToSlash(filepath.Dir(rel)); d != "." {
+		return d
+	}
+	return ""
+}
+
+// spanFail words a lookup error of a span argument.
+func spanFail(arg string, err error) *toolResult {
+	return errResult(arg + ": " + cli.OneLine(err.Error(), 600) + ".")
+}
+
+// costSpanArgs reads the arguments of a span; nil when none is given. An end
+// is a BASIC line or source line (from, to), the entry of a SUB (from_sub,
+// to_sub), or, with sub alone, the entry and the exit of one SUB.
+func costSpanArgs(p *project.Project, t *project.Target, st *basiccost.Static, a spanArgs) (*spanReq, *toolResult) {
+	if !a.any() {
 		return nil, nil
 	}
-	if from == "" || to == "" {
-		return nil, errResult("A span needs both from and to.")
+	if a.From != "" && a.FromSub != "" || a.To != "" && a.ToSub != "" {
+		return nil, errResult("Give the start as from or from_sub, and the end as to or to_sub, not both.")
 	}
-	sp := &spanReq{fromSpec: from, toSpec: to}
-	var ok bool
-	if sp.from, sp.fromShared, ok = st.ResolveLine(from); !ok {
-		return nil, errResult("from: no BASIC line for " + strconv.Quote(cli.OneLine(from, 80)) + "; give a BASIC line number of the program or file:line of a source line with code.")
+	if a.Sub != "" && (a.From != "" || a.To != "" || a.FromSub != "" || a.ToSub != "") {
+		return nil, errResult("sub times one SUB from entry to exit: use it alone, or use from/from_sub with to/to_sub.")
 	}
-	if sp.to, sp.toShared, ok = st.ResolveLine(to); !ok {
-		return nil, errResult("to: no BASIC line for " + strconv.Quote(cli.OneLine(to, 80)) + "; give a BASIC line number of the program or file:line of a source line with code.")
+	dir := costSrcDir(p, t)
+	sp := &spanReq{}
+	var fp, tp basiccost.Place
+	var err error
+	switch {
+	case a.Sub != "":
+		sub, err := st.FindSub(a.Sub, dir)
+		if err != nil {
+			return nil, spanFail("sub", err)
+		}
+		if fp, err = st.SubEntry(sub); err != nil {
+			return nil, spanFail("sub", err)
+		}
+		if tp, err = st.SubExit(sub); err != nil {
+			return nil, spanFail("sub", err)
+		}
+		if fp.Number == tp.Number {
+			return nil, errResult(fmt.Sprintf("sub: %s %s fits in BASIC line %d, so it has no entry and exit of its own to time between; "+
+				"read its cycles in subs (basic_cost or profile), or time a span from the call to the next line.", sub.Kind, sub.Name, fp.Number))
+		}
+		sp.fromSpec, sp.toSpec = "entry of "+sub.Name, "exit of "+sub.Name
+		sp.fromEntry = true
+	case a.From == "" && a.FromSub == "" || a.To == "" && a.ToSub == "":
+		return nil, errResult("A span needs a start (from or from_sub) and an end (to or to_sub), or sub alone.")
+	default:
+		if a.From != "" {
+			if fp, err = st.Locate(a.From, dir); err != nil {
+				return nil, spanFail("from", err)
+			}
+			sp.fromSpec = a.From
+		} else {
+			sub, err := st.FindSub(a.FromSub, dir)
+			if err != nil {
+				return nil, spanFail("from_sub", err)
+			}
+			if fp, err = st.SubEntry(sub); err != nil {
+				return nil, spanFail("from_sub", err)
+			}
+			sp.fromSpec = "entry of " + sub.Name
+			sp.fromEntry = true
+		}
+		if a.To != "" {
+			if tp, err = st.Locate(a.To, dir); err != nil {
+				return nil, spanFail("to", err)
+			}
+			sp.toSpec = a.To
+		} else {
+			sub, err := st.FindSub(a.ToSub, dir)
+			if err != nil {
+				return nil, spanFail("to_sub", err)
+			}
+			if tp, err = st.SubEntry(sub); err != nil {
+				return nil, spanFail("to_sub", err)
+			}
+			sp.toSpec = "entry of " + sub.Name
+		}
 	}
+	sp.from, sp.fromShared, sp.to, sp.toShared = fp.Number, fp.Shared, tp.Number, tp.Shared
+	cache := map[string][]string{}
+	sp.fromSrc, sp.toSrc = srcLinesOf(p, st, sp.from, cache), srcLinesOf(p, st, sp.to, cache)
 	return sp, nil
 }
 
 // costSpanOut is the span part of a result.
 func costSpanOut(sp *spanReq, pr emu.ProfileResult) map[string]any {
 	out := map[string]any{"from": sp.fromSpec, "to": sp.toSpec, "from_basic_line": sp.from, "to_basic_line": sp.to}
+	if len(sp.fromSrc) > 0 {
+		out["from_source"] = sp.fromSrc
+	}
+	if len(sp.toSrc) > 0 {
+		out["to_source"] = sp.toSrc
+	}
 	s := pr.Span
 	if s == nil {
 		out["error"] = "The BASIC ROM is not the known one: line starts, and so spans, cannot be told."
@@ -441,11 +596,23 @@ func costSpanOut(sp *spanReq, pr emu.ProfileResult) map[string]any {
 	}
 	note := "Exact: from each start of BASIC line " + strconv.Itoa(sp.from) + " to the next start of line " + strconv.Itoa(sp.to) +
 		", in CPU cycles (interrupts included) and in jiffies of TI ($A0-$A2), as the program would read it."
+	if len(sp.fromSrc) > 1 || len(sp.toSrc) > 1 || sp.fromShared || sp.toShared {
+		note += " from_source and to_source list the source lines each of the two BASIC lines holds: the span starts and ends at the start of a whole BASIC line."
+	}
 	if sp.fromShared || sp.toShared {
 		note += " A source line given shares its BASIC line with code before it: the span starts or ends at the start of that BASIC line."
 	}
 	if s.Count == 0 {
 		note += " The run never went from the one line to the other; check the lines, or run longer (seconds, frames, until_ready false)."
+	}
+	if sp.fromEntry {
+		if pr.SpanEntryKnown {
+			note += " The start is the entry of the SUB: only a start of line " + strconv.Itoa(sp.from) + " that a GOSUB called counts, so a loop that begins on that line does not restart the span. " +
+				"A recursive SUB is timed per innermost call (every call restarts the span)."
+		} else {
+			note += " This BASIC ROM is not the known one, so the entry of the SUB could not be told from a loop turn: every start of line " + strconv.Itoa(sp.from) +
+				" starts the span (a SUB that begins with a loop is then measured per loop turn)."
+		}
 	}
 	out["note"] = note
 	if s.Count > 0 {

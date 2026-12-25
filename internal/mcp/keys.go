@@ -131,7 +131,7 @@ var toolType = &tool{
 		"ten keys at a time: longer texts are fed as the program reads them (up to timeout_seconds). A program that reads " +
 		"the keyboard matrix itself (most games) does not see these keys. Returns the keys typed and the keys left. With wait \"read\" " +
 		"(C64, under the debugger) it returns only when the program has taken the keys and waits for input again (see answer_keys), " +
-		"within timeout_seconds; waiting true says it did. Right after run, type waits (within timeout_seconds) until the " +
+		"within timeout_seconds; waiting true says it did. On a stopped program the keys go into the buffer (up to ten) and the rest waits for resume. Right after run, type waits (within timeout_seconds) until the " +
 		"program has started, and refuses if it has not, so the autostart is never spoiled.",
 	schema: obj(map[string]any{
 		"text":            strProp("The keys to type, up to 1024 characters (512 keys).", maxTypeText),
@@ -179,11 +179,21 @@ var toolType = &tool{
 				return errResult("wait \"read\" needs the debugger: run with debug true.")
 			}
 		}
+		// A stopped program: keys go into the buffer (up to what it holds) as
+		// before; only wait "read" cannot work, and there is nothing to wait
+		// for on a program that has not started.
+		wait := time.Duration(a.Timeout) * time.Second
+		if r := s.stoppedRefusal(); r != nil {
+			if a.Wait == "read" {
+				return r
+			}
+			wait = 50 * time.Millisecond
+		}
 		began := time.Now()
 		// Keys typed before the autostart has typed RUN reach the boot screen
 		// and spoil it: wait for the program (the start gate of
 		// wait_for_screen), or refuse.
-		ok, serr := s.waitStarted(ctx, time.Duration(a.Timeout)*time.Second)
+		ok, serr := s.waitStarted(ctx, wait)
 		if serr != nil {
 			return screenError(serr)
 		}

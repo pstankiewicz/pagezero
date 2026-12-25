@@ -737,3 +737,117 @@ func TestAutostartUnconfirmedIsWarning(t *testing.T) {
 		t.Fatalf("type refused: %q", text)
 	}
 }
+
+// Item 39: a stop nobody asked for (the emulator halted at reset) while run
+// waits for RUN does not stay: run says "late", takes the hook out and leaves
+// the program running.
+func TestRunTILateLeavesRunning(t *testing.T) {
+	old := runHookWait
+	runHookWait = 300 * time.Millisecond
+	defer func() { runHookWait = old }()
+	r := newRig(t, opts{})
+	r.init()
+	go func() {
+		for r.dbg.Count("AddBreakpoint") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(20 * time.Millisecond)
+		r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	}()
+	run := r.ok("run", map[string]any{"ti": "random", "warp": true})
+	if run["ti_applied"] != "late (RUN was not seen)" {
+		t.Fatalf("%v", run)
+	}
+	if sess, _ := run["session"].(map[string]any); sess == nil || sess["state"] != "running" {
+		t.Fatalf("the program is not running: %v", run["session"])
+	}
+	if _, ok := r.srv.controller().Breakpoints.GetAddr(hookRun); ok {
+		t.Error("the RUN hook stayed")
+	}
+}
+
+// Item 39 and R70-B2/B3: on a stopped emulator wait_for_screen reads the
+// screen once (found answers as when it runs, a miss is refused at once) and
+// type feeds the buffer as in 1.10.0, except with wait "read".
+func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	begin := time.Now()
+	_, isErr, text := r.tool("wait_for_screen", map[string]any{"text": "x", "timeout_seconds": 60})
+	if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
+		t.Errorf("miss: %v %q", isErr, text)
+	}
+	if time.Since(begin) > 2*time.Second {
+		t.Error("wait_for_screen waited")
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 60}); got["found"] != true {
+		t.Errorf("found on a stopped screen: %v", got)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"stable_ms": 300, "timeout_seconds": 60}); got["found"] != true || got["stable"] != true {
+		t.Errorf("stable on a stopped screen: %v", got)
+	}
+	got := r.ok("type", map[string]any{"text": "abc"})
+	if got["typed"].(float64) != 3 || got["left"].(float64) != 0 {
+		t.Errorf("type: %v", got)
+	}
+	got = r.ok("type", map[string]any{"text": "abcdefghijklmnop"})
+	if got["left"].(float64) == 0 || !strings.Contains(got["message"].(string), "resume") {
+		t.Errorf("long type: %v", got)
+	}
+	_, isErr, text = r.tool("type", map[string]any{"text": "y", "wait": "read"})
+	if !isErr || !strings.Contains(text, "emulator is stopped") {
+		t.Errorf("wait read: %v %q", isErr, text)
+	}
+}
+
+// R70-B1: run with ti continues exactly once. A user breakpoint that stops
+// the program right after the hook's Continue stays stopped.
+func TestRunTIKeepsUserBreakpointAfterHook(t *testing.T) {
+	for i := range 20 {
+		r := newRig(t, opts{})
+		r.init()
+		go func() {
+			for r.dbg.Count("AddBreakpoint") < 1 {
+				time.Sleep(2 * time.Millisecond)
+			}
+			time.Sleep(20 * time.Millisecond)
+			r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+			for r.dbg.Count("Continue") < 1 {
+				time.Sleep(time.Millisecond)
+			}
+			r.dbg.StopAt(0x0810, debugger.ReasonBreakpoint, "", 0)
+		}()
+		run := r.ok("run", map[string]any{"ti": 5})
+		if n := r.dbg.Count("Continue"); n != 1 {
+			t.Fatalf("round %d: %d Continue calls, run %v", i, n, run)
+		}
+		_ = run
+		ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 3})
+		if ws["timed_out"] != false {
+			t.Fatalf("round %d: the user breakpoint was let go: %v", i, ws)
+		}
+		if n := r.dbg.Count("Continue"); n != 1 {
+			t.Fatalf("round %d: %d Continue calls after the stop", i, n)
+		}
+		r.ok("stop", nil)
+	}
+}
+
+// R70-P1: a breakpoint of the user's own at $A871 (run did not arm the hook)
+// is never let go by settleRun; run's own hook stop is.
+func TestSettleRunKeepsUserBreakpointAtRunHook(t *testing.T) {
+	r := liveRig(t)
+	d := r.srv.controller().Debug()
+	r.dbg.StopAt(hookRun, debugger.ReasonBreakpoint, "", 0)
+	for !d.Status().Stopped() {
+		time.Sleep(time.Millisecond)
+	}
+	r.srv.settleRun(context.Background(), d, false, 0)
+	if n := r.dbg.Count("Continue"); n != 0 || !d.Status().Stopped() {
+		t.Fatalf("user breakpoint released: %d Continue calls", n)
+	}
+	r.srv.settleRun(context.Background(), d, true, 0)
+	if n := r.dbg.Count("Continue"); n != 1 {
+		t.Fatalf("run's own hook stop kept: %d Continue calls", n)
+	}
+}

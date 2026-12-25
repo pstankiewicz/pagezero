@@ -21,6 +21,14 @@ const newsttStore = 0xA7D6
 
 var newsttCode = [...]byte{0xB1, 0x7A, 0x85, 0x39, 0xC8, 0xB1, 0x7A, 0x85, 0x3A}
 
+// gosubEntry is BASIC's GOSUB statement, and gosubCode its first bytes: LDA
+// #$03; JSR $A3FB. The next start of a line after it is the line called, which
+// is how a span tells the entry of a SUB from the turns of a loop that begins
+// on the SUB's first line.
+const gosubEntry = 0xA883
+
+var gosubCode = [...]byte{0xA9, 0x03, 0x20, 0xFB, 0xA3}
+
 // readyEntry is READY, and basicReadyCode its first bytes: LDA #$76; LDY #$A3;
 // JSR $AB1E (print "READY.").
 const readyEntry = 0xA474
@@ -38,6 +46,10 @@ type LineProfile struct {
 	// CountsStarts says the BASIC ROM has the known NEWSTT, so Starts is
 	// counted; with another ROM only the cycles are.
 	CountsStarts bool
+	// CountsCalls says the ROM has the known GOSUB too, so a span can start
+	// at the entry of a SUB (LineSpan.FromEntry).
+	CountsCalls bool
+	afterGosub  bool
 	// Running says a program line started and READY was not reached
 	// since (known ROM only).
 	Running bool
@@ -60,7 +72,11 @@ type LineProfile struct {
 // jiffies of the TI clock ($A0-$A2), without touching the program.
 type LineSpan struct {
 	From, To int
-	Count    uint64
+	// FromEntry starts the span only at a start of line From that a GOSUB
+	// called (the entry of a SUB), not at the turns of a loop on that line.
+	// Every call restarts it, so a recursive SUB is timed per innermost call.
+	FromEntry bool
+	Count     uint64
 	// The cycles and jiffies of the closed spans.
 	MinCycles, MaxCycles, SumCycles    uint64
 	MinJiffies, MaxJiffies, SumJiffies uint64
@@ -73,7 +89,7 @@ type LineSpan struct {
 // tiDay is where TI wraps round: 24 hours of jiffies.
 const tiDay = 24 * 60 * 60 * 60
 
-func (sp *LineSpan) pass(line int, now uint64, ti uint32) {
+func (sp *LineSpan) pass(line int, now uint64, ti uint32, called bool) {
 	if line == sp.To && sp.Open {
 		c := now - sp.atCycle
 		j := uint64(ti)
@@ -93,7 +109,7 @@ func (sp *LineSpan) pass(line int, now uint64, ti uint32) {
 		sp.Count++
 		sp.Open = false
 	}
-	if line == sp.From {
+	if line == sp.From && (!sp.FromEntry || called) {
 		sp.Open, sp.atCycle, sp.atTI = true, now, ti
 	}
 }
@@ -102,6 +118,7 @@ func (sp *LineSpan) pass(line int, now uint64, ti uint32) {
 // It costs one check per instruction while it runs and nothing when off.
 func (m *Machine) StartLineProfile() *LineProfile {
 	p := &LineProfile{CountsStarts: m.basicHas(newsttStore-7, newsttCode[:]) && m.basicHas(readyEntry, basicReadyCode[:])}
+	p.CountsCalls = p.CountsStarts && m.basicHas(gosubEntry, gosubCode[:])
 	m.lprof = p
 	return p
 }
@@ -143,13 +160,17 @@ func (m *Machine) lineTick(p *LineProfile, pc int, cycles uint64) {
 	lo, hi := m.ram[0x39], m.ram[0x3A]
 	if p.CountsStarts && pc >= 0 && m.rmap[0xA] == mBasic {
 		switch pc {
+		case gosubEntry:
+			p.afterGosub = true
 		case newsttStore:
+			called := p.afterGosub
+			p.afterGosub = false
 			p.Running = hi != 0xFF
 			if p.Running {
 				line := int(lo) | int(hi)<<8
 				p.Starts[line]++
 				if sp := p.Span; sp != nil {
-					sp.pass(line, p.Elapsed, uint32(m.ram[0xA0])<<16|uint32(m.ram[0xA1])<<8|uint32(m.ram[0xA2]))
+					sp.pass(line, p.Elapsed, uint32(m.ram[0xA0])<<16|uint32(m.ram[0xA1])<<8|uint32(m.ram[0xA2]), called)
 				}
 			}
 		case readyEntry:
