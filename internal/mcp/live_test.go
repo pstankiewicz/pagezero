@@ -766,26 +766,37 @@ func TestRunTILateLeavesRunning(t *testing.T) {
 	}
 }
 
-// Item 39: wait_for_screen and type do not wait for a stopped emulator; they
-// say so at once.
+// Item 39 and R70-B2/B3: on a stopped emulator wait_for_screen reads the
+// screen once (found answers as when it runs, a miss is refused at once) and
+// type feeds the buffer as in 1.10.0, except with wait "read".
 func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
 	r := liveRig(t)
 	r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
-	for _, c := range []struct {
-		tool string
-		args map[string]any
-	}{
-		{"wait_for_screen", map[string]any{"text": "x", "timeout_seconds": 60}},
-		{"type", map[string]any{"text": "y"}},
-	} {
-		begin := time.Now()
-		_, isErr, text := r.tool(c.tool, c.args)
-		if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
-			t.Errorf("%s: %v %q", c.tool, isErr, text)
-		}
-		if time.Since(begin) > 2*time.Second {
-			t.Errorf("%s waited", c.tool)
-		}
+	begin := time.Now()
+	_, isErr, text := r.tool("wait_for_screen", map[string]any{"text": "x", "timeout_seconds": 60})
+	if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
+		t.Errorf("miss: %v %q", isErr, text)
+	}
+	if time.Since(begin) > 2*time.Second {
+		t.Error("wait_for_screen waited")
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "timeout_seconds": 60}); got["found"] != true {
+		t.Errorf("found on a stopped screen: %v", got)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"stable_ms": 300, "timeout_seconds": 60}); got["found"] != true || got["stable"] != true {
+		t.Errorf("stable on a stopped screen: %v", got)
+	}
+	got := r.ok("type", map[string]any{"text": "abc"})
+	if got["typed"].(float64) != 3 || got["left"].(float64) != 0 {
+		t.Errorf("type: %v", got)
+	}
+	got = r.ok("type", map[string]any{"text": "abcdefghijklmnop"})
+	if got["left"].(float64) == 0 || !strings.Contains(got["message"].(string), "resume") {
+		t.Errorf("long type: %v", got)
+	}
+	_, isErr, text = r.tool("type", map[string]any{"text": "y", "wait": "read"})
+	if !isErr || !strings.Contains(text, "emulator is stopped") {
+		t.Errorf("wait read: %v %q", isErr, text)
 	}
 }
 

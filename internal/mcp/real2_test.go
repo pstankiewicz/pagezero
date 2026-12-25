@@ -190,3 +190,19 @@ func TestRealDriveTIKeepsBreakpoint(t *testing.T) {
 		r.ok("stop", nil)
 	}
 }
+
+// R70-B2, R70-B3: stopped at READY, the output is on the screen and keys go
+// into the buffer, as in 1.10.0.
+func TestRealDriveStoppedScreenAndType(t *testing.T) {
+	r := driveRig(t, "10 print \"hello\"\n")
+	r.ok("run", map[string]any{"stop_at_ready": true})
+	if ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 30}); ws["timed_out"] != false {
+		t.Fatalf("wait_stop %v", ws)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "hello"}); got["found"] != true {
+		t.Fatalf("wait_for_screen %v", got)
+	}
+	if got := r.ok("type", map[string]any{"text": "list\n"}); got["typed"].(float64) != 5 {
+		t.Fatalf("type %v", got)
+	}
+}
