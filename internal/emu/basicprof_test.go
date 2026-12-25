@@ -105,7 +105,6 @@ func TestRealRoutineProfile(t *testing.T) {
 		names[h.Name] = h.Percent
 		sum += h.Cycles
 	}
-	t.Logf("%v", names)
 	if names["PTRGET"] == 0 || names["CHRGET"] == 0 {
 		t.Errorf("no PTRGET or CHRGET in %v", names)
 	}
