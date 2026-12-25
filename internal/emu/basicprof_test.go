@@ -112,3 +112,55 @@ func TestRealRoutineProfile(t *testing.T) {
 		t.Errorf("routines %d of %d", sum, res.Routines.Total)
 	}
 }
+
+func TestRealBasicProfileSpan(t *testing.T) {
+	roms := realROMs(t)
+	src := "10 fork=1to5\n20 fori=1to200:next\n30 next\n40 end\n"
+	prg, _, diags := basic.Tokenize([]byte(src), basic.Options{})
+	if prg == nil {
+		t.Fatal(diags)
+	}
+	for _, c := range []struct {
+		from, to int
+		count    uint64
+	}{{20, 30, 5}, {20, 20, 4}, {30, 20, 4}, {40, 20, 0}} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		res, err := RunProfile(ctx, ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true, Spans: true, SpanFrom: c.from, SpanTo: c.to})
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sp := res.Span
+		if sp == nil || sp.Count != c.count || sp.From != c.from || sp.To != c.to {
+			t.Fatalf("%d-%d: span %+v, want %d", c.from, c.to, sp, c.count)
+		}
+		if c.count == 0 {
+			if !sp.Open || sp.MinCycles != 0 {
+				t.Errorf("%d-%d: %+v", c.from, c.to, sp)
+			}
+			continue
+		}
+		if sp.MinCycles == 0 || sp.MinCycles > sp.AvgCycles || sp.AvgCycles > sp.MaxCycles {
+			t.Errorf("%d-%d cycles: %+v", c.from, c.to, sp)
+		}
+		if sp.AvgCycles < 100000 {
+			// NEXT to the next line: under a jiffy, and the last pass of 30
+			// is left open.
+			if !sp.Open || sp.MaxJiffies > 1 {
+				t.Errorf("%d-%d short span: %+v", c.from, c.to, sp)
+			}
+			continue
+		}
+		// TI counts 60 jiffies a second, about 16400 cycles each on PAL.
+		perJiffy := float64(sp.AvgCycles) / sp.AvgJiffies
+		if sp.MaxJiffies == 0 || perJiffy < 12000 || perJiffy > 22000 {
+			t.Errorf("%d-%d jiffies: %+v (%.0f cycles a jiffy)", c.from, c.to, sp, perJiffy)
+		}
+	}
+	// Without Spans there is no span.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if res, err := RunProfile(ctx, ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true}); err != nil || res.Span != nil {
+		t.Fatalf("span %+v, %v", res.Span, err)
+	}
+}

@@ -162,3 +162,68 @@ func TestSampler(t *testing.T) {
 		t.Errorf("run: %v, %d samples", err, s.Samples())
 	}
 }
+
+const subsSrc = "for i = 1 to 3\n  call inner()\n  call outer()\nnext\nend\nsub inner()\n  x = x + 1\nend sub\nsub outer()\n  y = y + 1\n  call inner()\nend sub\n"
+
+func TestSubStatsAndResolve(t *testing.T) {
+	res, diags := sbasic.Compile([]byte(subsSrc), sbasic.Options{Path: "main.sbas"})
+	if len(diags) != 0 {
+		t.Fatal(diags)
+	}
+	st := FromSBAS(&res, 0, func(f string) (string, bool) { return f, true })
+	if len(st.Subs) != 2 || st.Subs[0].Name != "inner" || st.Subs[0].Line != 6 || st.Subs[0].End != 8 || st.Subs[1].Line != 9 {
+		t.Fatalf("subs %+v", st.Subs)
+	}
+	if i := st.SubOf("MAIN.sbas", 7); i != 0 {
+		t.Errorf("line 7 in %d", i)
+	}
+	if i := st.SubOf("main.sbas", 2); i != -1 {
+		t.Errorf("line 2 in %d", i)
+	}
+	// A profile with 10 cycles a start on each line, the starts as the
+	// program makes them.
+	inner, _, _ := st.ResolveLine("main.sbas:7")
+	outer, _, _ := st.ResolveLine("main.sbas:10")
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	for _, l := range st.Lines {
+		cycles[l.Number], counts[l.Number] = 10, 1
+	}
+	cycles[inner], counts[inner] = 600, 6
+	cycles[outer], counts[outer] = 300, 3
+	p := FromCounts(cycles, counts, 0, 0)
+	ss := st.SubStats(p)
+	if len(ss) != 2 || ss[0].Name != "inner" || ss[0].Entries != 6 || ss[0].Cycles < 600 || ss[1].Name != "outer" || ss[1].Entries != 3 {
+		t.Fatalf("sub stats %+v", ss)
+	}
+	var sum float64
+	for _, s := range ss {
+		sum += s.Percent
+	}
+	if sum <= 0 || sum > 100 {
+		t.Errorf("percent %v", sum)
+	}
+
+	// Resolving: a BASIC line, a source line, one with no code, a bad one.
+	n0 := st.Lines[0].Number
+	if n, shared, ok := st.ResolveLine(itoa(n0)); !ok || n != n0 || shared {
+		t.Errorf("number: %d %v %v", n, shared, ok)
+	}
+	if n, _, ok := st.ResolveLine("main.sbas:6"); !ok || n != inner {
+		t.Errorf("sub header: %d %v, want %d", n, ok, inner)
+	}
+	for _, bad := range []string{"", "x", "main.sbas:0", "other.sbas:1", "99999", "main.sbas:x"} {
+		if _, _, ok := st.ResolveLine(bad); ok {
+			t.Errorf("%q resolved", bad)
+		}
+	}
+}
+
+func TestSpanFromCounts(t *testing.T) {
+	s := SpanFromCounts(10, 20, 4, 100, 400, 1000, 1, 3, 7, false)
+	if s.AvgCycles != 250 || s.AvgJiffies != 1.75 || s.MinCycles != 100 || s.MaxJiffies != 3 {
+		t.Fatalf("%+v", s)
+	}
+	if z := SpanFromCounts(1, 2, 0, 5, 5, 5, 5, 5, 5, true); z.MinCycles != 0 || z.AvgJiffies != 0 || !z.Open {
+		t.Fatalf("%+v", z)
+	}
+}

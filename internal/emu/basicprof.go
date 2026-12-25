@@ -82,6 +82,10 @@ type ProfileRun struct {
 	// (plain text, see c64emu.Machine.Type; at most 64 characters).
 	Type string
 	NTSC bool
+	// Spans asks the run to time the way from each start of BASIC line
+	// SpanFrom to the next start of line SpanTo (Span in the result).
+	Spans            bool
+	SpanFrom, SpanTo int
 }
 
 // maxBootFrames bounds the frames a ProfileRun waits for the READY prompt
@@ -103,6 +107,10 @@ type ProfileResult struct {
 	// CountsStarts is false when the BASIC ROM is not the known one: the
 	// starts of the lines are not counted then.
 	CountsStarts bool
+	// Span is the timing of ProfileRun.SpanFrom to SpanTo (nil without
+	// one, or with an unknown BASIC ROM).
+	Span *basiccost.Span
+	NTSC bool // the run was on an NTSC machine
 }
 
 // RunProfile runs r on a new machine as fast as it goes, without picture or
@@ -126,7 +134,10 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 		return ProfileResult{}, err
 	}
 	p := m.StartLineProfile()
-	res := ProfileResult{CountsStarts: p.CountsStarts}
+	res := ProfileResult{CountsStarts: p.CountsStarts, NTSC: r.NTSC}
+	if r.Spans && p.CountsStarts {
+		p.Span = &c64emu.LineSpan{From: r.SpanFrom, To: r.SpanTo}
+	}
 	// The boot to READY (about 130 frames) does not count against Frames.
 	for boot := 0; m.AutostartPending() && boot < maxBootFrames; boot++ {
 		if boot%25 == 0 {
@@ -171,5 +182,15 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 	}
 	lp := m.StopLineProfile()
 	res.Profile, res.Routines = ProfileOf(lp), RoutineProfileOf(lp)
+	res.Span = SpanOf(lp.Span)
 	return res, cerr
+}
+
+// SpanOf turns the counts of a line span into a basiccost.Span; nil for nil.
+func SpanOf(sp *c64emu.LineSpan) *basiccost.Span {
+	if sp == nil {
+		return nil
+	}
+	return basiccost.SpanFromCounts(sp.From, sp.To, sp.Count, sp.MinCycles, sp.MaxCycles, sp.SumCycles,
+		sp.MinJiffies, sp.MaxJiffies, sp.SumJiffies, sp.Open)
 }

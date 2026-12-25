@@ -55,7 +55,9 @@ var toolBasicCost = &tool{
 		"frames":      intProp("Built-in: frames to run instead of seconds.", 1, costFramesMax),
 		"until_ready": boolProp("Built-in: stop when the program ends (END, STOP, last line, an error). Default true."),
 		"type":        strProp("Built-in: text typed into the keyboard buffer once the program runs (plain text, RETURN as a new line).", costTypeMax),
-		"top":         intProp("With a profile: how many of the hottest lines to list (default 20).", 1, costTopMax),
+		"top":         intProp("With a profile: how many of the hottest lines (and SUBs) to list (default 20).", 1, costTopMax),
+		"from":        strProp(spanFromDesc, 400),
+		"to":          strProp(spanToDesc, 400),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -68,9 +70,14 @@ var toolBasicCost = &tool{
 			UntilReady *bool  `json:"until_ready"`
 			Type       string `json:"type"`
 			Top        int    `json:"top"`
+			From       string `json:"from"`
+			To         string `json:"to"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
+		}
+		if (a.From != "" || a.To != "") && a.Profile != "builtin" {
+			return errResult("from and to time a span on the built-in emulator: use profile \"builtin\".")
 		}
 		if a.MaxLines <= 0 {
 			a.MaxLines = costLinesDefault
@@ -113,6 +120,10 @@ var toolBasicCost = &tool{
 			return r
 		}
 		mach, _ := p.MachineProfile()
+		span, r := costSpanArgs(st, a.From, a.To)
+		if r != nil {
+			return r
+		}
 
 		out := map[string]any{"target": ws.Target(), "output": doc.Output, "total": st.Total, "screen_line": st.Screen}
 		var prof *basiccost.Profile
@@ -122,11 +133,14 @@ var toolBasicCost = &tool{
 			if !mach.IsC64() {
 				return errResult("The built-in emulator runs C64 programs only; use profile \"vice\" with a running program.")
 			}
-			pr, r := s.costRunBuiltin(ctx, p, doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type)
+			pr, r := s.costRunBuiltin(ctx, p, doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, span)
 			if r != nil {
 				return r
 			}
 			prof = pr.Profile
+			if span != nil {
+				out["span"] = costSpanOut(span, pr)
+			}
 			info := map[string]any{"source": prof.Source, "approximate": false, "total_cycles": prof.Total, "direct_cycles": prof.Direct,
 				"elapsed_cycles": prof.Elapsed, "frames": pr.Frames, "started": pr.Started, "ended": pr.Ended}
 			if pr.Jammed {
@@ -160,6 +174,10 @@ var toolBasicCost = &tool{
 		costLinesOut(out, st, prof, a.File, a.MaxLines)
 		if prof != nil {
 			out["hot"] = costHot(&sb, st, prof, a.Top)
+			costSubsOut(&sb, out, st, prof, a.Top)
+		}
+		if sp, ok := out["span"].(map[string]any); ok {
+			fmt.Fprintf(&sb, "span: %v\n", sp["text"])
 		}
 		b, _ := marshal(out)
 		return textResult(sb.String()+"\n"+string(b), out)
@@ -260,7 +278,7 @@ func hasPart(l basiccost.Line, file string) bool {
 }
 
 // costRunBuiltin runs the built program headless on the built-in emulator.
-func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output string, seconds, frames int, untilReady bool, typed string) (emu.ProfileResult, *toolResult) {
+func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output string, seconds, frames int, untilReady bool, typed string, span *spanReq) (emu.ProfileResult, *toolResult) {
 	if !strings.EqualFold(filepath.Ext(output), ".prg") {
 		return emu.ProfileResult{}, errResult("The built-in run needs a PRG; this target builds " + filepath.Ext(output) + ".")
 	}
@@ -295,8 +313,12 @@ func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output 
 	cbm, _ := disk.FromHostName(filepath.Base(prgAbs))
 	rctx, cancel := context.WithTimeout(ctx, costRunWall)
 	defer cancel()
-	res, err := emu.RunProfile(rctx, emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
-		UntilReady: untilReady, Type: typed, NTSC: ntsc})
+	run := emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
+		UntilReady: untilReady, Type: typed, NTSC: ntsc}
+	if span != nil {
+		run.Spans, run.SpanFrom, run.SpanTo = true, span.from, span.to
+	}
+	res, err := emu.RunProfile(rctx, run)
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		if ctx.Err() != nil {
 			return res, errResult("Cancelled.")
@@ -363,4 +385,102 @@ func stopAfter(ctx context.Context, d time.Duration, stop func() bool) <-chan st
 		}
 	}()
 	return ch
+}
+
+const (
+	spanFromDesc = "Built-in: time a span from this line: a BASIC line number (\"120\") or a source line (\"main.sbas:12\"). " +
+		"With to, the result has how often the run went from a start of this line to the next start of the to line, " +
+		"and the min, average and max cycles and jiffies (TI) of those passes. The program is not changed."
+	spanToDesc = "Built-in: the end of the span (see from); the same line as from times one pass to the next."
+)
+
+// spanReq is a span to time, resolved to BASIC lines.
+type spanReq struct {
+	fromSpec, toSpec     string
+	from, to             int
+	fromShared, toShared bool
+}
+
+// costSpanArgs reads from and to; nil when neither is given.
+func costSpanArgs(st *basiccost.Static, from, to string) (*spanReq, *toolResult) {
+	if from == "" && to == "" {
+		return nil, nil
+	}
+	if from == "" || to == "" {
+		return nil, errResult("A span needs both from and to.")
+	}
+	sp := &spanReq{fromSpec: from, toSpec: to}
+	var ok bool
+	if sp.from, sp.fromShared, ok = st.ResolveLine(from); !ok {
+		return nil, errResult("from: no BASIC line for " + strconv.Quote(cli.OneLine(from, 80)) + "; give a BASIC line number of the program or file:line of a source line with code.")
+	}
+	if sp.to, sp.toShared, ok = st.ResolveLine(to); !ok {
+		return nil, errResult("to: no BASIC line for " + strconv.Quote(cli.OneLine(to, 80)) + "; give a BASIC line number of the program or file:line of a source line with code.")
+	}
+	return sp, nil
+}
+
+// costSpanOut is the span part of a result.
+func costSpanOut(sp *spanReq, pr emu.ProfileResult) map[string]any {
+	out := map[string]any{"from": sp.fromSpec, "to": sp.toSpec, "from_basic_line": sp.from, "to_basic_line": sp.to}
+	s := pr.Span
+	if s == nil {
+		out["error"] = "The BASIC ROM is not the known one: line starts, and so spans, cannot be told."
+		out["text"] = out["error"]
+		return out
+	}
+	clock := 985248.0
+	if pr.NTSC {
+		clock = 1022727.0
+	}
+	out["count"], out["min_cycles"], out["avg_cycles"], out["max_cycles"] = s.Count, s.MinCycles, s.AvgCycles, s.MaxCycles
+	out["min_jiffies"], out["avg_jiffies"], out["max_jiffies"] = s.MinJiffies, s.AvgJiffies, s.MaxJiffies
+	out["avg_seconds"] = round2(float64(s.AvgCycles)/clock*1000) / 1000
+	if s.Open {
+		out["open"] = true // the from line was passed last without reaching to
+	}
+	note := "Exact: from each start of BASIC line " + strconv.Itoa(sp.from) + " to the next start of line " + strconv.Itoa(sp.to) +
+		", in CPU cycles (interrupts included) and in jiffies of TI ($A0-$A2), as the program would read it."
+	if sp.fromShared || sp.toShared {
+		note += " A source line given shares its BASIC line with code before it: the span starts or ends at the start of that BASIC line."
+	}
+	if s.Count == 0 {
+		note += " The run never went from the one line to the other; check the lines, or run longer (seconds, frames, until_ready false)."
+	}
+	out["note"] = note
+	if s.Count > 0 {
+		out["text"] = fmt.Sprintf("%d passes from line %d to line %d: %d/%d/%d cycles (min/avg/max), %d/%.2f/%d jiffies",
+			s.Count, sp.from, sp.to, s.MinCycles, s.AvgCycles, s.MaxCycles, s.MinJiffies, s.AvgJiffies, s.MaxJiffies)
+	} else {
+		out["text"] = fmt.Sprintf("no pass from line %d to line %d", sp.from, sp.to)
+	}
+	return out
+}
+
+// costSubsOut adds the time per SUB, PROC and FUNCTION of a structured
+// BASIC program (none for numbered BASIC).
+func costSubsOut(sb *strings.Builder, out map[string]any, st *basiccost.Static, prof *basiccost.Profile, top int) {
+	subs := st.SubStats(prof)
+	if len(st.Subs) == 0 {
+		return
+	}
+	if len(subs) > top {
+		out["subs_truncated"] = fmt.Sprintf("%d of %d SUBs shown; raise top.", top, len(subs))
+		subs = subs[:top]
+	}
+	if subs == nil {
+		subs = []basiccost.SubStat{}
+	}
+	out["subs"] = subs
+	out["subs_note"] = "Per SUB, PROC and FUNCTION: the time of the BASIC lines of its own block. It is not inclusive: time in the SUBs it calls counts for those SUBs. entries are the starts of its first BASIC line (its calls, plus the turns of a loop that begins there)."
+	if len(subs) > 0 {
+		sb.WriteString("SUBs (own lines, calls not included):\n")
+	}
+	for _, s := range subs {
+		if prof.Approximate {
+			fmt.Fprintf(sb, "%s %s (%s:%d): ~%.2f%% (%d samples)\n", s.Kind, s.Name, s.File, s.Line, s.Percent, s.Samples)
+		} else {
+			fmt.Fprintf(sb, "%s %s (%s:%d): %.2f%%, %d cycles, %d entries\n", s.Kind, s.Name, s.File, s.Line, s.Percent, s.Cycles, s.Entries)
+		}
+	}
 }

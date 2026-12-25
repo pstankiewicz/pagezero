@@ -209,3 +209,71 @@ func TestProfileVICE(t *testing.T) {
 		t.Errorf("stop %v", got)
 	}
 }
+
+const subsSbas = "for i = 1 to 20\n  call inner()\n  call outer()\nnext\nend\nsub inner()\n  for k = 1 to 30 : next\nend sub\nsub outer()\n  y = y + 1\n  call inner()\nend sub\n"
+
+func subsFiles() map[string]string {
+	f := costFiles(map[string]string{"src/subs.sbas": subsSbas})
+	f["pagezero.toml"] += "[[targets]]\nname = \"subs\"\nsources = [\"src/subs.sbas\"]\n"
+	return f
+}
+
+// Spans and SUBs: the arguments are checked before anything runs.
+func TestProfileSpanArguments(t *testing.T) {
+	r := newRig(t, opts{files: subsFiles()})
+	r.init()
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"basic_cost", map[string]any{"target": "subs", "from": "10", "to": "20"}, "use profile \"builtin\""},
+		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "10"}, "needs both from and to"},
+		{"basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "src/subs.sbas:99", "to": "10"}, "from: no BASIC line"},
+		{"profile", map[string]any{"target": "subs", "from": "10", "to": "nowhere.sbas:1"}, "to: no BASIC line"},
+		{"profile", map[string]any{"target": "subs", "emulator": "vice", "from": "10", "to": "20"}, "use emulator \"builtin\""},
+		{"profile", map[string]any{"target": "asm", "from": "10", "to": "20"}, "not interpreted BASIC"},
+	} {
+		_, isErr, text := r.tool(c.tool, c.args)
+		if !isErr || !strings.Contains(text, c.want) {
+			t.Errorf("%s %v: %v %q, want %q", c.tool, c.args, isErr, text, c.want)
+		}
+	}
+}
+
+// The time per SUB and a span, on the built-in emulator with real ROMs.
+func TestProfileSubsAndSpan(t *testing.T) {
+	exe, err := exec.LookPath("x64sc")
+	if err != nil {
+		t.Skip("no VICE installation (x64sc) on the PATH")
+	}
+	r := newRig(t, opts{files: subsFiles(), set: func(s *settings.Settings) { s.Vice = map[string]string{"c64": exe} }})
+	r.init()
+	// The listing: 10 for...:gosub 20:gosub 30:next:end, 20 inner, 30 outer.
+	got := r.ok("profile", map[string]any{"target": "subs", "from": "src/subs.sbas:10", "to": "src/subs.sbas:7"})
+	subs, _ := got["subs"].([]any)
+	if len(subs) != 2 {
+		t.Fatalf("subs %v", got["subs"])
+	}
+	in, out := subs[0].(map[string]any), subs[1].(map[string]any)
+	if in["name"] != "inner" || in["entries"].(float64) != 40 || out["name"] != "outer" || out["entries"].(float64) != 20 ||
+		in["file"] != "src/subs.sbas" || in["line"].(float64) != 6 || in["cycles"].(float64) <= out["cycles"].(float64) {
+		t.Errorf("subs %v", subs)
+	}
+	if !strings.Contains(got["subs_note"].(string), "not inclusive") {
+		t.Errorf("note %v", got["subs_note"])
+	}
+	sp := got["span"].(map[string]any)
+	if sp["from_basic_line"].(float64) != 30 || sp["to_basic_line"].(float64) != 20 || sp["count"].(float64) != 20 ||
+		sp["min_cycles"].(float64) == 0 || sp["avg_cycles"].(float64) < sp["min_cycles"].(float64) {
+		t.Errorf("span %v", sp)
+	}
+	// basic_cost gives the same SUBs and the span.
+	got = r.ok("basic_cost", map[string]any{"target": "subs", "profile": "builtin", "from": "20", "to": "20"})
+	if sp := got["span"].(map[string]any); sp["count"].(float64) != 39 {
+		t.Errorf("span 20-20 %v", sp)
+	}
+	if subs, _ := got["subs"].([]any); len(subs) != 2 {
+		t.Errorf("subs %v", got["subs"])
+	}
+}

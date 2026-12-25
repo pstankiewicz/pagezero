@@ -15,6 +15,7 @@
 package basiccost
 
 import (
+	"sort"
 	"strings"
 
 	"pagezero/internal/lang/basic"
@@ -84,10 +85,23 @@ type Static struct {
 	Lines  []Line
 	Total  Total
 	Screen int // the screen line limit of the machine (80 on the C64)
+	// Subs are the SUB, PROC and FUNCTION blocks of a structured BASIC
+	// program, in source order (none for numbered BASIC).
+	Subs []Sub
 
 	cells map[string][]Cell // by file key, index = 0-based source line
 	keys  map[string]string // file key -> the file as given
 	byNum map[int]int       // BASIC line number -> index in Lines
+}
+
+// Sub is a SUB, PROC or FUNCTION block: its name and the source lines it
+// spans (1-based, both ends included).
+type Sub struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"` // "sub", "proc" or "function"
+	File string `json:"file"`
+	Line int    `json:"line"`
+	End  int    `json:"end_line"`
 }
 
 // fileKey folds the slashes and the letter case of a path: projects live on
@@ -184,6 +198,24 @@ func FromSBAS(res *sbasic.Result, load uint16, rel func(file string) (string, bo
 		}
 		st.Lines = append(st.Lines, ln)
 	}
+	for _, sb := range res.Subs {
+		f, ok := name(sb.File)
+		if !ok || sb.Line <= 0 {
+			continue
+		}
+		end := sb.End
+		if end < sb.Line {
+			end = sb.Line
+		}
+		st.Subs = append(st.Subs, Sub{Name: sb.Name, Kind: sb.Kind, File: f, Line: sb.Line, End: end})
+	}
+	sort.Slice(st.Subs, func(i, j int) bool {
+		a, b := st.Subs[i], st.Subs[j]
+		if ka, kb := fileKey(a.File), fileKey(b.File); ka != kb {
+			return ka < kb
+		}
+		return a.Line < b.Line
+	})
 	st.finish(int(load))
 	return st
 }

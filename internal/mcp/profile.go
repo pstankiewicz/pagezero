@@ -58,7 +58,9 @@ var toolProfile = &tool{
 		"until_ready": boolProp("Built-in: stop when the program ends (END, STOP, last line, an error). Default true."),
 		"type":        strProp("Built-in: text typed into the keyboard buffer once the program runs.", costTypeMax),
 		"top":         intProp("How many routines and BASIC lines to list, hottest first (default 30).", 1, profTopMax),
-		"basic_lines": boolProp("Add the BASIC lines (default: true for a BASIC or structured BASIC target)."),
+		"basic_lines": boolProp("Add the BASIC lines and the SUBs of structured BASIC (default: true for a BASIC or structured BASIC target)."),
+		"from":        strProp(spanFromDesc, 400),
+		"to":          strProp(spanToDesc, 400),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -71,6 +73,8 @@ var toolProfile = &tool{
 			Type       string `json:"type"`
 			Top        int    `json:"top"`
 			BasicLines *bool  `json:"basic_lines"`
+			From       string `json:"from"`
+			To         string `json:"to"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -87,8 +91,11 @@ var toolProfile = &tool{
 			if a.Action != "" && a.Action != "measure" {
 				return errResult("start and stop are for emulator \"vice\"; the built-in emulator measures one run.")
 			}
-			return s.profileBuiltin(ctx, a.Target, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, a.Top, a.BasicLines)
+			return s.profileBuiltin(ctx, a.Target, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, a.Top, a.BasicLines, a.From, a.To)
 		case "vice":
+			if a.From != "" || a.To != "" {
+				return errResult("from and to time a span on the built-in emulator: use emulator \"builtin\".")
+			}
 			return s.profileVICE(ctx, a.Target, a.Action, a.Seconds, a.Top, a.BasicLines)
 		}
 		return errResult("emulator is builtin or vice.")
@@ -147,7 +154,7 @@ func round2(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 
 // profileBuiltin builds the target and measures one run on the built-in
 // emulator.
-func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, frames int, untilReady bool, typed string, top int, basicLines *bool) *toolResult {
+func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, frames int, untilReady bool, typed string, top int, basicLines *bool, from, to string) *toolResult {
 	ws, r := s.openWith(ctx, target)
 	if r != nil {
 		return r
@@ -173,7 +180,23 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 		res.isError = true
 		return res
 	}
-	pr, r := s.costRunBuiltin(ctx, p, doc.Output, seconds, frames, untilReady, typed)
+	basic := isBasicLang(doc.Language) && t.Compiler != project.CompilerMoSpeed
+	var st *basiccost.Static
+	if basic && (basicLines == nil || *basicLines || from != "" || to != "") {
+		if st, r = costStatic(p, t, doc.Language == string(project.LangSBASIC)); r != nil {
+			return r
+		}
+	}
+	var span *spanReq
+	if from != "" || to != "" {
+		if st == nil {
+			return errResult("from and to time a span of BASIC lines; this target is not interpreted BASIC.")
+		}
+		if span, r = costSpanArgs(st, from, to); r != nil {
+			return r
+		}
+	}
+	pr, r := s.costRunBuiltin(ctx, p, doc.Output, seconds, frames, untilReady, typed, span)
 	if r != nil {
 		return r
 	}
@@ -192,14 +215,16 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 	if len(an.Hot) > top {
 		out["routines_truncated"] = fmt.Sprintf("%d of %d routines shown; raise top.", top, len(an.Hot))
 	}
-	if isBasicLang(doc.Language) && (basicLines == nil || *basicLines) && t.Compiler != project.CompilerMoSpeed {
-		st, r := costStatic(p, t, doc.Language == string(project.LangSBASIC))
-		if r != nil {
-			return r
-		}
+	if st != nil && (basicLines == nil || *basicLines) {
 		sb.WriteString("BASIC lines:\n")
 		out["basic_lines"] = costHot(&sb, st, pr.Profile, top)
 		out["basic_total_cycles"] = pr.Profile.Total
+		costSubsOut(&sb, out, st, pr.Profile, top)
+	}
+	if span != nil {
+		sp := costSpanOut(span, pr)
+		out["span"] = sp
+		fmt.Fprintf(&sb, "span: %v\n", sp["text"])
 	}
 	b, _ := marshal(out)
 	return textResult(sb.String()+"\n"+string(b), out)
@@ -366,6 +391,7 @@ func (s *Server) viceProfStop(ctx context.Context, d *ide.Debug, st *basiccost.S
 		out["basic_lines"] = costHot(&sb, st, bp, top)
 		out["basic_samples"] = vp.sampler.Samples()
 		out["basic_note"] = "Approximate: CURLIN ($39/$3A) sampled about every 20 ms; percent of samples. At READY after the program ended CURLIN still names its last line."
+		costSubsOut(&sb, out, st, bp, top)
 	}
 	b, _ := marshal(out)
 	return textResult(sb.String()+"\n"+string(b), out)

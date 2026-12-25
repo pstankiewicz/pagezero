@@ -50,6 +50,52 @@ type LineProfile struct {
 	PCCycles   [0x10000]uint64
 	PCCount    [0x10000]uint64
 	IntrCycles uint64
+	// Span, when set, times the way from one BASIC line to another (known
+	// ROM only, as it needs the line starts).
+	Span *LineSpan
+}
+
+// LineSpan times the way from a start of BASIC line From to the next start
+// of line To (From == To: from one start to the next) in cycles and in
+// jiffies of the TI clock ($A0-$A2), without touching the program.
+type LineSpan struct {
+	From, To int
+	Count    uint64
+	// The cycles and jiffies of the closed spans.
+	MinCycles, MaxCycles, SumCycles    uint64
+	MinJiffies, MaxJiffies, SumJiffies uint64
+	// Open says From was passed and To not reached since.
+	Open    bool
+	atCycle uint64
+	atTI    uint32
+}
+
+// tiDay is where TI wraps round: 24 hours of jiffies.
+const tiDay = 24 * 60 * 60 * 60
+
+func (sp *LineSpan) pass(line int, now uint64, ti uint32) {
+	if line == sp.To && sp.Open {
+		c := now - sp.atCycle
+		j := uint64(ti)
+		if ti < sp.atTI {
+			j += tiDay
+		}
+		j -= uint64(sp.atTI)
+		if sp.Count == 0 || c < sp.MinCycles {
+			sp.MinCycles = c
+		}
+		if sp.Count == 0 || j < sp.MinJiffies {
+			sp.MinJiffies = j
+		}
+		sp.MaxCycles, sp.MaxJiffies = max(sp.MaxCycles, c), max(sp.MaxJiffies, j)
+		sp.SumCycles += c
+		sp.SumJiffies += j
+		sp.Count++
+		sp.Open = false
+	}
+	if line == sp.From {
+		sp.Open, sp.atCycle, sp.atTI = true, now, ti
+	}
 }
 
 // StartLineProfile starts a new BASIC line profile (dropping one that runs).
@@ -100,7 +146,11 @@ func (m *Machine) lineTick(p *LineProfile, pc int, cycles uint64) {
 		case newsttStore:
 			p.Running = hi != 0xFF
 			if p.Running {
-				p.Starts[int(lo)|int(hi)<<8]++
+				line := int(lo) | int(hi)<<8
+				p.Starts[line]++
+				if sp := p.Span; sp != nil {
+					sp.pass(line, p.Elapsed, uint32(m.ram[0xA0])<<16|uint32(m.ram[0xA1])<<8|uint32(m.ram[0xA2]))
+				}
 			}
 		case readyEntry:
 			p.Running = false
