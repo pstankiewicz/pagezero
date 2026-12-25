@@ -53,13 +53,13 @@ type bcRow struct {
 }
 
 type bcPanel struct {
-	visible bool
-	rows    []bcRow
-	built   *basiccost.Profile // the profile rows was made from
-	builtSt *basiccost.Static  // and the static cost that gave the sources
-	bySub   bool               // rows are SUBs, not lines
-	builtBy bool
-	sortCol int
+	visible  bool
+	rows     []bcRow
+	built    *basiccost.Profile // the profile rows was made from
+	builtSt  *basiccost.Static  // and the static cost that gave the sources
+	bySub    bool               // rows are SUBs, not lines
+	builtBy  bool
+	sortCol  int
 	asc      bool
 	sel, top int
 	vis      int
