@@ -33,8 +33,8 @@ import (
 const (
 	hookGetin = 0xF142
 	hookInput = 0xE5D4
-	condGetin = "@cpu:$c6 == 0"
-	condInput = "(@cpu:$c6 == 0) && (@cpu:$3a != $ff)"
+	condGetin = "@cpu:$c6 == $00"
+	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff)"
 )
 
 // Limits of the tool.

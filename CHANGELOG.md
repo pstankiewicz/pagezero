@@ -12,11 +12,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- MCP `wait_for_screen` allows up to 600 s and has `warp` (speed limit off while waiting, restored after). `type` waits until the program has started and refuses otherwise; `run` waits up to 20 s for the start and reports `autostart: "not started"` as an error, so keys typed on the boot screen no longer spoil RUN unnoticed.
+- MCP `wait_for_screen` allows up to 600 s and has `warp` (speed limit off while waiting, restored after). `type` waits until the program has started and refuses otherwise; `run` waits up to 20 s for the start and reports `autostart: "not started"` as an error (20 s after the BASIC prompt, so a slow boot is fine), so keys typed on the boot screen no longer spoil RUN unnoticed.
 - MCP `type` has `wait: "read"`: returns when the keys are taken and the program waits for a key again (C64, debugger; shares the detection of `answer_keys`). `wait_for_screen` has `stable_ms`: the screen must stay unchanged that long (text optional).
 - MCP `run` has `ti` (a number or `"random"`): sets the jiffy clock before the program starts (at BASIC's RUN under the debugger), so `rnd(-ti)` seeds differ. Default unchanged, runs repeat.
 - `pagezero -version` and MCP `project_info` (and the `serverInfo` title) show the commit and its date, `modified` for a changed tree, read from the Go build information when `-ldflags` set only the version.
-- MCP `run` has `warp` (VICE speed limit off through the monitor). New `answer_keys`: answers each BASIC GET/INPUT wait (KERNAL GETIN `$F142`, input wait `$E5D4`, buffer empty) with keys from a list until a screen text, N answers or a timeout; output is bounded.
+- MCP `run` has `warp` (VICE speed limit off through the monitor). New `answer_keys`: answers each BASIC GET/INPUT wait (KERNAL GETIN `$F142`, input wait `$E5D4`, buffer empty) with keys from a list until a screen text, N answers or a timeout; output is bounded. Tested on real VICE.
 - Game tests (the IDE and MCP `game_test`) start a pure BASIC program: with no SYS line, or `entry = "basic"`, the PRG is loaded as LOAD does (BASIC pointers $2B-$32 set) and RUN is typed; frame 0 is the stop with RUN in the keyboard buffer. See docs/game-tests.md.
 - MCP `screen` and `wait_for_screen` show PETSCII graphics as Unicode look-alikes (box drawing, suits, blocks, `╱╲╳`, `π`, `●○`) in both character sets; `graphics: "shade"` gives the 1.9.0 `▒` text (a saved wait for `▒▒` needs it). Manual 3.5.
 
@@ -35,7 +35,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
-- MCP `build` and `run` return warnings as counts by kind (`warning_summary`) instead of every one; `warnings` is `summary`, `all` or `none`, `severity` filters `all`. Errors are always listed.
+- MCP `build` and `run` return warnings as counts by kind (`warning_summary`) instead of every one; `warnings` is `summary`, `all` or `none`, `severity` filters `all`. Errors are always listed, also when the list is cut at 1000 (errors first).
 - Structured BASIC: no jump-over `goto` line before a sub, proc or function after `end`, `goto`, `return` or `run`; chains of jump-overs collapse, and a jump to the end of the program becomes `end`. Saves lines in type-in listings.
 - Structured BASIC: shorter code. `if c then exit do` and other jumps compile to `if c then 120` (no `goto`), and a loop condition that is one comparison gets the opposite comparison (`if ke$="" then 70`, not `if(ke$<>"")=0 then 70`). AND, OR and NOT keep the `(c)=0` form.
 

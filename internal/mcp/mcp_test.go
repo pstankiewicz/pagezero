@@ -72,6 +72,8 @@ type rig struct {
 	dbg      *idetest.Session
 	sessions chan *fakeSession
 	warps    []bool // the calls of SetWarp
+	// slow is how long a call may take before the test gives up (default 20 s).
+	slow time.Duration
 }
 
 type opts struct {
@@ -168,7 +170,7 @@ func (r *rig) read() resp {
 	select {
 	case x := <-ch:
 		return x
-	case <-time.After(20 * time.Second):
+	case <-time.After(max(r.slow, 20*time.Second)):
 		r.t.Fatal("no answer")
 		return resp{}
 	}

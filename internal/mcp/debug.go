@@ -214,7 +214,7 @@ var toolRun = &tool{
 		st := ctl.Status()
 		out := map[string]any{"target": ws.Target(), "debug": debug}
 		if st.Result != nil {
-			applyWarnings(out, cli.ProblemsOf(st.Result.Diagnostics), a.warnOpts)
+			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel
@@ -255,10 +255,14 @@ var toolRun = &tool{
 		}
 		// The autostart can fail (keys typed on the boot screen, a hung
 		// machine): say so instead of reporting a start.
-		if ok, err := s.waitStarted(ctx, autostartWait); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
+		mach := ""
+		if m, ok := ws.Project().MachineProfile(); ok {
+			mach = m.ID
+		}
+		if ok, err := s.waitAutostart(ctx, mach); err == nil && !ok && ctl.Status().Running && ctx.Err() == nil {
 			out["started"] = false
 			out["autostart"] = "not started"
-			out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() +
+			out["message"] = "VICE runs, but the program did not start within " + autostartWait.String() + " after the BASIC prompt" +
 				" (BASIC never ran RUN, or the machine hung). Call stop and run again; do not type before the program has started."
 			b, _ := marshal(out)
 			return &toolResult{text: string(b), isError: true}

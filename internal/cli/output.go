@@ -94,15 +94,27 @@ func (c *cmd) printProblems(ps []Problem) {
 	}
 }
 
-// capProblems bounds a list for the JSON output.
+// capProblems bounds a list for the JSON output. Errors come first when the
+// list is cut, so warnings never push an error out.
 func capProblems(ps []Problem) []Problem {
 	if ps == nil {
 		return []Problem{}
 	}
-	if len(ps) > maxProblems {
-		return ps[:maxProblems]
+	if len(ps) <= maxProblems {
+		return ps
 	}
-	return ps
+	out := make([]Problem, 0, maxProblems)
+	for _, p := range ps {
+		if p.Severity == "error" && len(out) < maxProblems {
+			out = append(out, p)
+		}
+	}
+	for _, p := range ps {
+		if p.Severity != "error" && len(out) < maxProblems {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // printJSON writes one JSON document and a line break.

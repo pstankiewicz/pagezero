@@ -725,8 +725,59 @@ func hasBuildPrefix(rel string) bool {
 }
 
 // autostartWait is how long run waits for the autostart to start the
-// program of a gated run before it reports that it did not.
-var autostartWait = 20 * time.Second
+// program of a gated run, counted from the moment the machine showed the
+// BASIC banner or READY. (the KERNAL reached the prompt), so a slow boot is
+// not taken for a failed start; bootWait bounds the whole wait, banner or not.
+var (
+	autostartWait = 20 * time.Second
+	bootWait      = 120 * time.Second
+)
+
+// waitAutostart waits until the program of a gated run has started. It gives
+// up autostartWait after the prompt first showed, or after bootWait when it
+// never did. It reports whether the program started.
+func (s *Server) waitAutostart(ctx context.Context, mach string) (bool, error) {
+	s.cmu.Lock()
+	gated := s.gate
+	s.cmu.Unlock()
+	if !gated {
+		return true, nil
+	}
+	began := time.Now()
+	var prompt time.Time
+	started := false
+	var rerr error
+	seen := s.intr.Load()
+	s.wait(ctx, bootWait, func() bool {
+		if s.intr.Load() != seen || !s.controller().Status().Running {
+			return true
+		}
+		sh, err := s.readScreen(mach, false, true)
+		if err != nil {
+			rerr = err
+			return true
+		}
+		if sh.started {
+			started = true
+			return true
+		}
+		if prompt.IsZero() && screenHasAny(sh.lines(), "basic v2", "ready.") {
+			prompt = time.Now()
+		}
+		return !prompt.IsZero() && time.Since(prompt) > autostartWait || time.Since(began) > bootWait
+	})
+	return started, rerr
+}
+
+// screenHasAny reports whether the screen shows any of the texts.
+func screenHasAny(lines []string, texts ...string) bool {
+	for _, t := range texts {
+		if screenHas(lines, t) {
+			return true
+		}
+	}
+	return false
+}
 
 // waitStarted waits up to d until the program of the run has started (the
 // start gate is open); a run without a gate has. It reports false when the

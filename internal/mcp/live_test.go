@@ -587,9 +587,9 @@ func TestRunTI(t *testing.T) {
 // run says when the autostart did not start the program, and type does not
 // type before the program has started.
 func TestAutostartNotStarted(t *testing.T) {
-	old := autostartWait
-	autostartWait = 600 * time.Millisecond
-	defer func() { autostartWait = old }()
+	old, oldBoot := autostartWait, bootWait
+	autostartWait, bootWait = 300*time.Millisecond, 600*time.Millisecond
+	defer func() { autostartWait, bootWait = old, oldBoot }()
 	r := newRig(t, opts{})
 	r.init()
 	// the fake puts the program in memory, but BASIC stays in direct mode

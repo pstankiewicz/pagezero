@@ -143,7 +143,7 @@ func shapeProblems(all []cli.Problem, o warnOpts) (list []cli.Problem, summary [
 // adds warning_summary and a note on how to get the rest.
 func applyWarnings(out map[string]any, all []cli.Problem, o warnOpts) {
 	list, summary, counts := shapeProblems(all, o)
-	out["problems"] = list
+	out["problems"] = cli.CapProblems(list)
 	if o.Warnings == "all" {
 		return
 	}

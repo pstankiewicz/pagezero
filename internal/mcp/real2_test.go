@@ -1,0 +1,134 @@
+package mcp
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Real-VICE tests of the tools that drive the keyboard and the clock:
+//
+//	PAGEZERO_VICE_TESTS=1 go test ./internal/mcp/ -run RealDrive -v
+
+func screenText(sc map[string]any) string {
+	var b strings.Builder
+	for _, l := range sc["lines"].([]any) {
+		b.WriteString(l.(string) + "\n")
+	}
+	return b.String()
+}
+
+func driveRig(t *testing.T, basic string) *rig {
+	return realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     basic,
+		"src/game.asm":  realGame,
+	})
+}
+
+func TestRealDriveAnswerKeysGet(t *testing.T) {
+	r := driveRig(t, "10 get a$:if a$=\"\" then 10\n20 n=n+1:print \"got\";a$;n\n30 if n<3 then 10\n40 print \"done\"\n50 goto 50\n")
+	if run := r.ok("run", map[string]any{"warp": true}); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"a", "b", "c"}, "until_text": "done", "timeout_seconds": 60})
+	if out["reason"] != "until_text" || out["answers"].(float64) != 3 {
+		t.Fatalf("%v", out)
+	}
+	text := strings.Join(toStrings(out["screen"]), "\n")
+	if !strings.Contains(text, "GOTA 1") || !strings.Contains(text, "GOTB 2") || !strings.Contains(text, "GOTC 3") {
+		t.Fatalf("screen\n%s", text)
+	}
+}
+
+func TestRealDriveAnswerKeysInput(t *testing.T) {
+	r := driveRig(t, "10 input a$:print \"i=\";a$:n=n+1:if n<3 then 10\n20 print \"fin\"\n30 goto 30\n")
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"xy{return}", "z{return}"}, "until_text": "fin", "timeout_seconds": 60})
+	if out["reason"] != "until_text" || out["input_waits"].(float64) < 3 {
+		t.Fatalf("%v", out)
+	}
+	text := strings.Join(toStrings(out["screen"]), "\n")
+	if !strings.Contains(text, "I=XY") || !strings.Contains(text, "I=Z") {
+		t.Fatalf("screen\n%s", text)
+	}
+}
+
+func toStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
+
+// ti: the program sees the clock the run asked for (hours of the jiffy clock).
+func TestRealDriveTI(t *testing.T) {
+	prog := "10 print \"hr\";int(ti/216000);\"x\"\n20 goto 20\n"
+	r := driveRig(t, prog)
+	run := r.ok("run", map[string]any{"ti": 5 * 216000})
+	if run["started"] != true || run["ti_applied"] != "before RUN" {
+		t.Fatalf("run %v", run)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "hr 5 x", "timeout_seconds": 30}); got["found"] != true {
+		t.Fatalf("hours %v", got)
+	}
+	r.ok("stop", nil)
+	run = r.ok("run", map[string]any{"ti": "random"})
+	ti, _ := run["ti"].(float64)
+	if run["started"] != true || run["ti_applied"] != "before RUN" || ti < 0 || ti > maxTI {
+		t.Fatalf("random run %v", run)
+	}
+	want := fmt.Sprintf("hr %d x", int(ti)/216000)
+	if got := r.ok("wait_for_screen", map[string]any{"text": want, "timeout_seconds": 30}); got["found"] != true {
+		t.Fatalf("random hours %s: %v", want, got)
+	}
+}
+
+// Item 36: run does not return before the program started, so keys typed
+// right after it do not spoil the autostart.
+func TestRealDriveTypeAfterRun(t *testing.T) {
+	r := driveRig(t, "10 print \"alive\"\n20 get a$:if a$=\"\" then 20\n30 print \"key\";a$\n40 goto 40\n")
+	run := r.ok("run", nil)
+	if run["started"] != true || run["autostart"] != nil {
+		t.Fatalf("run %v", run)
+	}
+	if got := r.ok("type", map[string]any{"text": "q", "wait": "read"}); got["typed"].(float64) != 1 {
+		t.Fatalf("type %v", got)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "keyq", "timeout_seconds": 20}); got["found"] != true {
+		t.Fatalf("key %v", got)
+	}
+	// stop and run again at once: the second autostart starts too
+	r.ok("stop", nil)
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("second run %v", run)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "alive", "timeout_seconds": 20}); got["found"] != true {
+		t.Fatalf("alive %v", got)
+	}
+}
+
+// warp in run and in wait_for_screen: a slow program (a long FOR loop) is
+// done in a few seconds, and the wait puts the speed back.
+func TestRealDriveWarp(t *testing.T) {
+	r := driveRig(t, "10 for i=1 to 4000:next\n20 print \"loopdone\"\n30 goto 30\n")
+	run := r.ok("run", map[string]any{"warp": true})
+	if run["started"] != true || run["warp"] != true {
+		t.Fatalf("run %v", run)
+	}
+	start := time.Now()
+	if got := r.ok("wait_for_screen", map[string]any{"text": "loopdone", "timeout_seconds": 60}); got["found"] != true {
+		t.Fatalf("done %v", got)
+	}
+	warped := time.Since(start)
+	r.ok("stop", nil)
+	r.ok("run", nil)
+	if got := r.ok("wait_for_screen", map[string]any{"text": "loopdone", "timeout_seconds": 120, "warp": true}); got["found"] != true {
+		t.Fatalf("wait warp %v", got)
+	}
+	t.Logf("run warp: %v", warped)
+}
