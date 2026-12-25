@@ -132,3 +132,30 @@ func TestRealDriveWarp(t *testing.T) {
 	}
 	t.Logf("run warp: %v", warped)
 }
+
+// R69-B2: a breakpoint in the KERNAL IRQ stops the boot; run returns at once
+// with the stop, not "not started" after two minutes.
+func TestRealDriveRunBreakpointDuringBoot(t *testing.T) {
+	r := driveRig(t, "10 print \"hello\"\n20 goto 20\n")
+	r.ok("set_breakpoint", map[string]any{"address": 0xEA31})
+	start := time.Now()
+	run := r.ok("run", nil)
+	if run["started"] != true || run["autostart"] != nil || time.Since(start) > 30*time.Second {
+		t.Fatalf("run %v after %v", run, time.Since(start))
+	}
+	if sess, _ := run["session"].(map[string]any); sess == nil || sess["state"] != "stopped" {
+		t.Fatalf("session %v", run["session"])
+	}
+}
+
+// R69-B3: stable_ms settles at INPUT although the cursor blinks.
+func TestRealDriveStableAtInput(t *testing.T) {
+	r := driveRig(t, "10 print \"hello\"\n20 input a$\n")
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	got := r.ok("wait_for_screen", map[string]any{"text": "hello", "stable_ms": 1000, "timeout_seconds": 20})
+	if got["found"] != true || got["stable"] != true {
+		t.Fatalf("stable %v", got)
+	}
+}
