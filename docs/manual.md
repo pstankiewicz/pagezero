@@ -1923,10 +1923,14 @@ conditions that are constants are folded the same way, and the first one that
 is not goes back to a normal test. The one-line `if debug then print x` at
 the start of a line works too (it is dropped, or kept as the plain
 statement). A condition with a variable, a function call or `^` is a normal
-test. The dropped code is not compiled at all, so its mistakes and warnings
-are not reported either. `data` in it is the exception: it is kept and
-emitted in order, because READ finds DATA wherever it is, whatever the `if`
-decides (as in BASIC V2). A label inside a dropped block that other code jumps
+test. The dropped lines of a block are not compiled at all, so their mistakes
+and warnings are not reported either. The text after `then` of a dropped
+one-line `if` is checked (a label that does not exist, an `else` there) but
+not emitted. `data` is the exception: it is kept and emitted in order, because
+READ finds DATA wherever a statement starts, whatever the `if` decides (as in
+BASIC V2). READ never sees a `data` right after `then`, so it is dropped with
+its `if` (and in a true one-line `if` it is left out, not moved to the start
+of a statement). A label inside a dropped block that other code jumps
 to is an error ("label ... is inside an IF block that its constant condition
 removes"), and a `sub`, `proc` or `function` defined there is an error too:
 define those outside the block.
@@ -1961,7 +1965,10 @@ order of the declarations) and every use reads the variable.
 A string name needs a string value and a number name a number. Use plain
 `const` where speed does not matter or where the value must fold (`if debug`,
 `const` expressions); a `var const` is a variable at run time and does not
-fold.
+fold. It is an ordinary variable: `clr` erases it (it reads 0 or "" after
+that, as does a `run` that starts past the first line), because the value is
+assigned once at the start of the program, and the program can assign to it
+without a warning.
 
 **A FOR body runs at least once.** In BASIC V2 `for k = 1 to 0` runs its body
 once, whatever the end value. When the end value is not a constant (`for k =
