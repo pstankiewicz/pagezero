@@ -101,3 +101,12 @@ func TestVarConst(t *testing.T) {
 		}
 	}
 }
+
+func TestForBoundEmptyBodyIsQuiet(t *testing.T) {
+	_, ds := compile("for i = 1 to n\nnext i\n")
+	for _, d := range ds {
+		if d.Key == "sb_for_once" {
+			t.Errorf("delay loop reported: %v", d)
+		}
+	}
+}

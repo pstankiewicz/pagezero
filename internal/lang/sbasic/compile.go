@@ -91,6 +91,7 @@ type compiler struct {
 	blocks    []*block
 	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
 	labelTok  map[string]tok
+	following []tok             // the logical line after the one being compiled
 	varConsts []varConst        // var const declarations, in order
 	restoreTo map[string]bool   // labels some RESTORE points to
 	alias     map[string]string // generated and user labels that stand for another label
@@ -411,6 +412,10 @@ func (c *compiler) compile() {
 				c.asmUnit(u.asm)
 			}
 		} else {
+			c.following = nil
+			if ui+1 < len(c.lines) {
+				c.following = c.lines[ui+1]
+			}
 			c.line(c.lines[ui])
 		}
 	}
@@ -1410,6 +1415,9 @@ func (c *compiler) keywordNames(toks []tok) {
 // constant: in BASIC V2 the body of a FOR runs once even when the end value
 // is below the start, so a bound that can be 0 needs a test before the loop.
 func (c *compiler) forBounds(toks []tok) {
+	if len(c.following) > 0 && isKw(c.following[0], "next") && isKw(toks[0], "for") {
+		return // an empty body: a delay loop, which a zero count only shortens
+	}
 	for i, t := range toks {
 		if !isKw(t, "for") {
 			continue

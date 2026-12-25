@@ -17,7 +17,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Structured BASIC: an `if` whose condition folds to a constant (`const debug = 0`; whole numbers, strings, consts, + - * /, comparisons, and/or/not) emits no test. False drops the block and keeps the `else`; true keeps the block. DATA in a dropped block is kept (READ finds it anyway). Also the one-line form. Manual 7.4.
 - Structured BASIC: `const` takes constant expressions (`const cursor = screen_base + 40 + 6 * 40 + 5`) of numbers, strings and earlier consts with + - * /, parentheses, comparisons and AND/OR/NOT; whole-number steps only. The error points at the part that is not constant and names why (a variable, `^`, a fraction, inexact division).
 - Structured BASIC: constant arithmetic in expressions is folded (`peek(data_line + 1)` gives `peek(64)`, `map_a + 20 + o` gives `49172+o`). Only constant starts and products after + or - are folded, so evaluation order and results stay those of BASIC V2. `list 10-20` and other line-range statements are left alone.
-
 - Structured BASIC: `var const NAME = value` declares a constant that stays a variable, assigned once at the start of the program, so uses skip the slow re-parsing of a literal (a plain `const` is a literal). Manual 7.4 explains the cost.
 - Structured BASIC: an information message at the end value of a `for` that is not a constant (a V2 body runs once even when the end value is below the start); a name that is a BASIC keyword (`log$`, `step = 1`) gets "LOG is a BASIC keyword and cannot be a variable name".
 
