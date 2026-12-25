@@ -12,6 +12,7 @@ import (
 	"pagezero/internal/basiccost"
 	"pagezero/internal/ide"
 	"pagezero/internal/profiler"
+	"pagezero/internal/ui/kit"
 )
 
 // bcCell waits for the static cost of a line of the shown file.
@@ -344,5 +345,32 @@ func TestBasicCostSnapDroppedOnClose(t *testing.T) {
 	h.s.forgetDoc(od)
 	if _, ok := h.s.bc.snaps[od]; ok {
 		t.Error("the closed document is still in bc.snaps")
+	}
+}
+
+// R69-R6: every column heading, with its sort arrow, fits its column in both
+// languages, for the lines and for the SUBs.
+func TestBasicProfileHeadingsFitTheirColumns(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := memProject(t, lang, map[string]string{"main.bas": "10 a=1\n20 goto 10\n"}, "main.bas")
+		bcCell(h, 1)
+		cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+		cycles[10], counts[10] = 10, 1
+		bcInject(h, basiccost.FromCounts(cycles, counts, 0, 10))
+		p := &h.s.bc.panel
+		for _, by := range []bool{false, true} {
+			p.bySub, p.built = by, nil
+			h.frame()
+			h.frame()
+			for c := range bcCols {
+				if p.heads[c] == "" {
+					t.Fatalf("%s: no heading %d", lang, c)
+				}
+				need := h.s.btnW(h.gtxNow(), btnSpec{label: p.heads[c] + " \u25BC", variant: kit.Ghost, size: kit.Small})
+				if p.colW[c] < need {
+					t.Errorf("%s bySub=%v: %q needs %d px, the column has %d", lang, by, p.heads[c], need, p.colW[c])
+				}
+			}
+		}
 	}
 }

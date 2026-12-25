@@ -77,6 +77,8 @@ type bcPanel struct {
 	subBtn        btnState
 	colBtns       [bcCols]btnState
 	chrome        listChrome
+	colW          [bcCols]int // the column widths of the last frame, in pixels
+	heads         [bcCols]string
 }
 
 // reset makes the rows again from the profile at the next frame.
@@ -460,24 +462,24 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 
 	// The column headings; a click sorts.
 	approx := u.prof != nil && u.prof.Approximate || u.prof == nil && u.mode == bcVICE
-	lineW, wW, shW, cW := gtx.Dp(64), gtx.Dp(110), gtx.Dp(64), gtx.Dp(80)
-	srcX := pad + lineW
-	srcW := max(size.X-srcX-wW-shW-cW-2*pad, gtx.Dp(60))
-	colX := [bcCols]int{pad, srcX + srcW, srcX + srcW + wW, srcX + srcW + wW + shW}
-	colW := [bcCols]int{lineW, wW, shW, cW}
 	weightHead := s.tr.T("bc_col_cycles")
 	if approx {
 		weightHead = s.tr.T("bc_col_samples")
 	}
 	heads := [bcCols]string{s.tr.T("bc_col_line"), weightHead, s.tr.T("bc_col_share"), s.tr.T("bc_col_starts")}
+	colW := [bcCols]int{gtx.Dp(64), gtx.Dp(110), gtx.Dp(64), gtx.Dp(80)}
 	if p.bySub {
 		heads[bcColLine], heads[bcColCount] = s.tr.T("bc_col_sub"), s.tr.T("bc_col_entries")
-		lineW = gtx.Dp(160)
-		srcX = pad + lineW
-		srcW = max(size.X-srcX-wW-shW-cW-2*pad, gtx.Dp(60))
-		colX = [bcCols]int{pad, srcX + srcW, srcX + srcW + wW, srcX + srcW + wW + shW}
-		colW[bcColLine] = lineW
+		colW[bcColLine] = gtx.Dp(160)
 	}
+	// A heading with the sort arrow must fit its column, in any language.
+	for c := range bcCols {
+		colW[c] = max(colW[c], s.btnW(gtx, btnSpec{label: heads[c] + " \u25BC", variant: kit.Ghost, size: kit.Small}))
+	}
+	p.colW, p.heads = colW, heads
+	srcX := pad + colW[bcColLine]
+	srcW := max(size.X-srcX-colW[bcColWeight]-colW[bcColShare]-colW[bcColCount]-2*pad, gtx.Dp(60))
+	colX := [bcCols]int{pad, srcX + srcW, srcX + srcW + colW[bcColWeight], srcX + srcW + colW[bcColWeight] + colW[bcColShare]}
 	hy := p.rowH
 	for c := range bcCols {
 		if c == bcColCount && approx {
@@ -539,7 +541,7 @@ func (s *state) layoutBasicProfile(gtx layout.Context) layout.Dimensions {
 		weight := r.weight
 		pct := s.decimal(r.percent, 1) + " %"
 		semOnly(gtx, image.Rect(0, y, size.X, y+p.rowH), listRowSem(s.tr.TF("bc_row_sem", map[string]any{"Line": num, "Source": src, "Pct": pct}), idx == p.sel))
-		s.drawText(gtx, image.Pt(pad+gtx.Dp(6), y+ty), s.ellipsizeW(gtx, num, sp, lineW-gtx.Dp(8)), sp, st.Kinds[syntax.Label], lineW)
+		s.drawText(gtx, image.Pt(pad+gtx.Dp(6), y+ty), s.ellipsizeW(gtx, num, sp, colW[bcColLine]-gtx.Dp(8)), sp, st.Kinds[syntax.Label], colW[bcColLine])
 		s.drawText(gtx, image.Pt(srcX+gtx.Dp(6), y+ty), s.ellipsizeW(gtx, src, sp, srcW-gtx.Dp(12)), sp, st.Kinds[syntax.Plain], srcW)
 		right(bcColWeight, y, strconv.FormatUint(weight, 10))
 		right(bcColShare, y, pct)
