@@ -6,6 +6,16 @@ import "pagezero/internal/ide"
 // literal, so the translation checks can see it is used.
 func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
+	case ide.CmdViewBasicCost:
+		return s.tr.T("cmd_view_basicCost")
+	case ide.CmdBasicProfileStart:
+		return s.tr.T("cmd_basicProfile_start")
+	case ide.CmdBasicProfileStop:
+		return s.tr.T("cmd_basicProfile_stop")
+	case ide.CmdBasicProfileClear:
+		return s.tr.T("cmd_basicProfile_clear")
+	case ide.CmdViewBasicProfile:
+		return s.tr.T("cmd_view_basicProfile")
 	case ide.CmdViewFlow:
 		return s.tr.T("cmd_view_flow")
 	case ide.CmdFlowRefresh:

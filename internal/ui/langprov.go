@@ -527,6 +527,9 @@ func (s *state) projectItems(od *openDoc) []langedit.Item {
 // infoTipFor returns the tooltip function of a document's info columns.
 func (s *state) infoTipFor(od *openDoc) func(line int) string {
 	return func(line int) string {
+		if isBasicDoc(od) {
+			return s.basicTip(od, line)
+		}
 		legend := s.tr.T("lang_tip_info_columns")
 		tp, ok := s.langProvider(od).(langedit.Tipper)
 		if !ok || od.doc.Buf.Len() > cyclesParseMax {

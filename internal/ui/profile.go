@@ -87,6 +87,9 @@ func (s *state) captureFrame() {
 // heatAt is the heat of a 0-based line of a document: 0 unless a profile is
 // shown and has cycles on the line.
 func (s *state) heatAt(od *openDoc, line int) float32 {
+	if s.bc.prof != nil && isBasicDoc(od) {
+		return s.basicHeat(od, line) // the BASIC line profile (basiccost.go)
+	}
 	a := s.keep.a
 	if a == nil || a.MaxLine == 0 || s.keep.aStale {
 		return 0 // no result, or the code has moved since: the lines would be wrong

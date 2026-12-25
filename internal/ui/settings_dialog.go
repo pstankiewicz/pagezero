@@ -80,6 +80,7 @@ const (
 	setBasicROM
 	setCharROM
 	setSIDModel // 6581 or 8580 in the built-in emulator
+	setBasicCost
 )
 
 type setRow struct {
@@ -172,7 +173,7 @@ func settingsRows() []setRow {
 	r := func(k int) setRow { return setRow{kind: k} }
 	return []setRow{
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
-		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
+		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setBasicCost), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_run"), r(setRunTarget), r(setVideo), r(setReuse), r(setFastGuest),
 		h("settings_cat_vice"), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_builtin"), r(setKeyboard), r(setKernalROM), r(setBasicROM), r(setCharROM), r(setSIDModel),
@@ -645,6 +646,8 @@ func (s *state) settingsToggle(i int) {
 		s.setMinimap(!s.minimap, true)
 	case setAsmInfo:
 		s.setAsmInfo(!s.asmInfo, true)
+	case setBasicCost:
+		s.setBasicCost(!s.bc.on, true)
 	case setGitMarks:
 		s.setGitMarkers(!s.gitMarks, true)
 	case setSticky:
@@ -828,6 +831,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_minimap")
 	case setAsmInfo:
 		return s.tr.T("settings_asm_info")
+	case setBasicCost:
+		return s.tr.T("settings_basic_cost")
 	case setGitMarks:
 		return s.tr.T("settings_git_marks")
 	case setSticky:
@@ -922,6 +927,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_minimap")
 	case setAsmInfo:
 		return s.tr.T("settings_desc_asm_info")
+	case setBasicCost:
+		return s.tr.T("settings_desc_basic_cost")
 	case setGitMarks:
 		return s.tr.T("settings_desc_git_marks")
 	case setSticky:
@@ -1064,6 +1071,8 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.minimap)
 	case setAsmInfo:
 		return onOff(s.asmInfo)
+	case setBasicCost:
+		return onOff(s.bc.on)
 	case setGitMarks:
 		return onOff(s.gitMarks)
 	case setSticky:

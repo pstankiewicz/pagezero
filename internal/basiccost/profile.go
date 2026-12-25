@@ -248,7 +248,7 @@ func (s *Sampler) Profile() *Profile {
 // the same frame start again.
 const SampleEvery = 20 * time.Millisecond
 
-// Run samples with read until ctx ends: read returns $39 and $3A of the
+// Run samples with read until done is closed: read returns $39 and $3A of the
 // running machine; ok false skips the sample (the program is stopped). A
 // read error ends the run and is returned.
 func (s *Sampler) Run(done <-chan struct{}, every time.Duration, read func() (lo, hi byte, ok bool, err error)) error {

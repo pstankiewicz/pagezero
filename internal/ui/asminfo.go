@@ -43,11 +43,17 @@ func isHighLevel(od *openDoc) bool {
 // assembler files (zpasm assembles them live, the other assemblers give their
 // addresses after a build) and C and Prog8 files after a build.
 func (s *state) infoColumns(od *openDoc) bool {
+	if isBasicDoc(od) {
+		return s.bc.on // the cost of each BASIC line (basiccost.go)
+	}
 	return s.asmInfo && (isAsm(od) || isHighLevel(od)) && s.relPath(od) != ""
 }
 
 // infoFor returns the view's Info function of a document.
 func (s *state) infoFor(od *openDoc) func(line int) view.InfoCell {
+	if isBasicDoc(od) {
+		return func(line int) view.InfoCell { return s.basicCell(od, line) }
+	}
 	return func(line int) view.InfoCell {
 		rel := s.relPath(od)
 		if isHighLevel(od) {
@@ -102,6 +108,7 @@ func (s *state) setAsmInfo(on, save bool) {
 
 // gutterFrame runs once per frame, before the layout.
 func (s *state) gutterFrame() {
+	s.basicCostFrame()
 	// Switch the columns on the views of the shown tabs.
 	for _, g := range s.groups() {
 		for _, t := range g.tabs {

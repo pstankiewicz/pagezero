@@ -26,6 +26,8 @@ func (s *state) specificReason(c ide.Command) string {
 		return s.tr.T("why_snap_select")
 	case ide.CmdViewFlow, ide.CmdFlowRefresh:
 		return s.flowReason(c)
+	case ide.CmdBasicProfileStart, ide.CmdBasicProfileStop, ide.CmdBasicProfileClear:
+		return s.basicCostReason(c)
 	case ide.CmdDebugFrameXray, ide.CmdXrayRefresh:
 		return s.xrayReason(c)
 	case ide.CmdViewVarsMap, ide.CmdProjectNewVarsFile, ide.CmdProjectAllocateVars:

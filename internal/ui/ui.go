@@ -402,6 +402,7 @@ type state struct {
 
 	// The assembler info columns of the gutter (see asminfo.go).
 	asmInfo bool // the [editor] asm_info setting
+	bc      bcUI // the cost of BASIC lines (basiccost.go)
 	gut     *gutter.Service
 	gutVer  uint64           // what the last frame saw of the sources
 	gutProj *project.Project // the project the snapshot is for
@@ -464,6 +465,7 @@ func newState(opts Options, wake func()) *state {
 		lhPending: make(chan func(), 16),
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
+	s.bc.on = settings.Default().Editor.BasicCost
 	s.loadLook(settings.Default())
 	s.gut = gutter.New(wake)
 	s.asmShare = asmshare.New()
@@ -488,6 +490,7 @@ func newState(opts Options, wake func()) *state {
 		} else {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
+			s.bc.on = set.Editor.BasicCost
 			s.gitMarks = set.Editor.GitMarkers
 			s.crumb.stickyOn, s.crumb.barOn = set.Editor.StickyScroll, set.Editor.Breadcrumbs
 			s.vim.on = set.Editor.Vim
@@ -916,6 +919,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.refsPanelFrame()
+	s.bcPanelFrame()
 	s.bookmarksFrame()
 	s.histPendingFrame()
 	s.historyFrame()

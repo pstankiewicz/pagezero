@@ -130,6 +130,7 @@ func (s *state) registerShellCommands() {
 	s.registerMacroCommands()
 	s.registerVarsCommands()
 	s.registerFlowCommands()
+	s.registerBasicCostCommands()
 	s.registerXrayCommands()
 	d.On(ide.CmdEditUndoBulk, s.undoBulk)
 	d.On(ide.CmdEditUndoDelete, s.undoLastDelete)
