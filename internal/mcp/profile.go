@@ -355,7 +355,7 @@ func (s *Server) viceProfStop(ctx context.Context, d *ide.Debug, st *basiccost.S
 	fmt.Fprintf(&sb, "%d cycles in %.1f seconds (%s).\n", an.Total, time.Since(vp.at).Seconds(), kind)
 	out := map[string]any{"emulator": "vice", "approximate": an.Sampled, "total_cycles": an.Total, "outside_project_cycles": an.Outside,
 		"seconds": round2(time.Since(vp.at).Seconds()),
-		"note": "Routines: VICE's profiler counts every CPU cycle (cycles the VIC steals are not in them); code outside the project is grouped by the function VICE saw it in, named after its ROM routine where it has one."}
+		"note":    "Routines: VICE's profiler counts every CPU cycle (cycles the VIC steals are not in them); code outside the project is grouped by the function VICE saw it in, named after its ROM routine where it has one."}
 	out["routines"] = routinesOut(&sb, an, top, true)
 	if len(an.Hot) > top {
 		out["routines_truncated"] = fmt.Sprintf("%d of %d routines shown; raise top.", top, len(an.Hot))

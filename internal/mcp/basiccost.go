@@ -149,7 +149,7 @@ var toolBasicCost = &tool{
 			prof = pr
 			out["profile"] = map[string]any{"source": prof.Source, "approximate": true, "samples": n, "samples_in_lines": prof.Total,
 				"direct_samples": prof.Direct,
-				"note": "Approximate: CURLIN ($39/$3A) read about every 20 ms from the running VICE (it answers between frames), so percent is the share of samples, with no cycles and no counts. While BASIC waits at READY after the program ended, CURLIN still names its last line: stop sampling before that, or use profile \"builtin\" for exact numbers."}
+				"note":           "Approximate: CURLIN ($39/$3A) read about every 20 ms from the running VICE (it answers between frames), so percent is the share of samples, with no cycles and no counts. While BASIC waits at READY after the program ended, CURLIN still names its last line: stop sampling before that, or use profile \"builtin\" for exact numbers."}
 		default:
 			return errResult("profile is none, builtin or vice.")
 		}

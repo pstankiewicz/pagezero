@@ -96,10 +96,10 @@ type ProfileResult struct {
 	// Routines is the instruction profile of the same run, from the
 	// autostart on.
 	Routines *profiler.Profile
-	Frames  int
-	Started bool // the program ran program lines
-	Ended   bool // and went back to direct mode
-	Jammed  bool // the CPU stopped on a JAM instruction
+	Frames   int
+	Started  bool // the program ran program lines
+	Ended    bool // and went back to direct mode
+	Jammed   bool // the CPU stopped on a JAM instruction
 	// CountsStarts is false when the BASIC ROM is not the known one: the
 	// starts of the lines are not counted then.
 	CountsStarts bool
