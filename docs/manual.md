@@ -92,6 +92,7 @@ Contents:
     - 12.1 [Code coverage](#121-code-coverage)
     - 12.2 [The Flow view](#122-the-flow-view)
     - 12.3 [The Frame X-ray](#123-the-frame-x-ray)
+    - 12.4 [BASIC line profile](#124-basic-line-profile)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
 14. [Graphics editors](#14-graphics-editors)
     - 14.1 [FLI pictures](#141-fli-pictures)
@@ -6284,44 +6285,6 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
 
-### 12.0a BASIC line profile
-
-`Debug > Profiler > Profile BASIC Lines` measures where a BASIC program spends
-its time, line by line. It works on the program that runs now:
-
-- On the built-in emulator (the emulator panel, or a debug session on it) it
-  is exact: every CPU cycle is counted for the BASIC line in CURLIN
-  (`$39`/`$3A`), including the time in the ROM routines it calls and the
-  interrupts, and each line counts how often it started (a NEXT or RETURN that
-  goes on in the middle of a line does not start it). Time at READY and in
-  direct mode goes to no line.
-- Under the VICE debugger it is approximate: PageZero reads CURLIN every 20 ms
-  and counts samples, so only the share of each line is known, not its
-  cycles. A program waiting at READY keeps its last line in CURLIN, so stop
-  the profile before the program ends. The panel, the tooltip and MCP say
-  "approximate".
-
-`Stop BASIC Line Profile` ends it. The gutter of the BASIC files then shows
-the heat of each line (from the colour of a cold line to that of the hottest),
-the tooltip of the cost columns gives its cycles, starts and percent, and the
-`BASIC Profile` panel (a tab of the result area, `View > Show BASIC Profile
-Panel`) lists the lines hottest first, with the source line of each (the
-`.sbas` line for structured BASIC). A click on a heading sorts by that column
-(again: the other way round), and `S` steps through the columns with the
-keyboard; a click selects a line, a double click or Enter opens its source
-line, Escape closes the panel. In structured BASIC the time is that of the
-whole numbered line, which several source lines may share; the tooltip says
-so. `By SUB` in the panel's header (or `P`) lists the time per `sub`,
-`proc` and `function` of a structured BASIC program instead: the time of
-the lines of its own block, so the SUBs it calls are not included, and its
-entries (the starts of its first line); Enter opens its definition. `Clear
-BASIC Line Profile` drops the result. The commands are off, with
-the reason, when no program runs, when no profile runs, or when there is no
-result. MCP agents use the same counts through `basic_cost` and `profile`
-([section 3.5](#35-ai-agents-mcp)), which can also time the way between two
-lines (`from` and `to`) on the built-in emulator; the editor has no span
-marks.
-
 ### 12.0 Small debug comforts
 
 - **Window to the front:** when the program stops at a breakpoint, a
@@ -6548,6 +6511,44 @@ start of the program; the first is frame 2, after the start-up), T switches
 PAL and NTSC, 1 to 5 switch the layers, + and - zoom, 0 fits the width, Escape
 cancels a run or closes the panel. The wheel pans, Cmd or Ctrl and the wheel
 zoom, and dragging pans.
+
+### 12.4 BASIC line profile
+
+`Debug > Profiler > Profile BASIC Lines` measures where a BASIC program spends
+its time, line by line. It works on the program that runs now:
+
+- On the built-in emulator (the emulator panel, or a debug session on it) it
+  is exact: every CPU cycle is counted for the BASIC line in CURLIN
+  (`$39`/`$3A`), including the time in the ROM routines it calls and the
+  interrupts, and each line counts how often it started (a NEXT or RETURN that
+  goes on in the middle of a line does not start it). Time at READY and in
+  direct mode goes to no line.
+- Under the VICE debugger it is approximate: PageZero reads CURLIN every 20 ms
+  and counts samples, so only the share of each line is known, not its
+  cycles. A program waiting at READY keeps its last line in CURLIN, so stop
+  the profile before the program ends. The panel, the tooltip and MCP say
+  "approximate".
+
+`Stop BASIC Line Profile` ends it. The gutter of the BASIC files then shows
+the heat of each line (from the colour of a cold line to that of the hottest),
+the tooltip of the cost columns gives its cycles, starts and percent, and the
+`BASIC Profile` panel (a tab of the result area, `View > Show BASIC Profile
+Panel`) lists the lines hottest first, with the source line of each (the
+`.sbas` line for structured BASIC). A click on a heading sorts by that column
+(again: the other way round), and `S` steps through the columns with the
+keyboard; a click selects a line, a double click or Enter opens its source
+line, Escape closes the panel. In structured BASIC the time is that of the
+whole numbered line, which several source lines may share; the tooltip says
+so. `By SUB` in the panel's header (or `P`) lists the time per `sub`,
+`proc` and `function` of a structured BASIC program instead: the time of
+the lines of its own block, so the SUBs it calls are not included, and its
+entries (the starts of its first line); Enter opens its definition. `Clear
+BASIC Line Profile` drops the result. The commands are off, with
+the reason, when no program runs, when no profile runs, or when there is no
+result. MCP agents use the same counts through `basic_cost` and `profile`
+([section 3.5](#35-ai-agents-mcp)), which can also time the way between two
+lines (`from` and `to`) on the built-in emulator; the editor has no span
+marks.
 
 ## 13. Documentation of every memory cell
 
