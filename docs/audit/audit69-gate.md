@@ -360,7 +360,9 @@ because the GUI was not started. Check it on a Polish screenshot, or use
   program saw TI. `type` right after `run` lands after the autostart's RUN
   (4 of 4). At the moment `run` returns, RUN has been read and the program
   is about to run (the gate state was checked with `pause`).
-- `PAGEZERO_VICE_TESTS=1 go test ./internal/mcp -run '^TestReal'` passes.
+- `PAGEZERO_VICE_TESTS=1 go test ./internal/mcp -run '^TestReal'` and
+  `PAGEZERO_VICE_TESTS=1 go test ./internal/gametest -run TestReal` pass, as
+  do `go test ./internal/mcp` and `go test ./internal/ui -run Basic`.
 - `warnings` summary: errors are always in `problems`. `capProblems` keeps
   errors first. `build` and `run` validate `warnings` and `severity`.
 - Races: `go test -race` passes for `internal/basiccost`, `c64emu`, `emu`,
