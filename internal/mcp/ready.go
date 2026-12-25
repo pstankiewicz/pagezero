@@ -85,7 +85,7 @@ func (s *Server) armReady(ws *cli.Workspace) *toolResult {
 func (s *Server) disarmReady() {
 	s.cmu.Lock()
 	h, added := s.readyAt, s.readyAdded
-	s.readyAt, s.readyAdded = readyHooks{}, false
+	s.readyAt, s.readyAdded, s.readyByRun = readyHooks{}, false, false
 	ctl := s.ctl
 	s.cmu.Unlock()
 	if h.end == 0 || ctl == nil {

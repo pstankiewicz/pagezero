@@ -604,3 +604,136 @@ func TestAutostartNotStarted(t *testing.T) {
 		t.Fatalf("type before the start: %v %q", isErr, text)
 	}
 }
+
+// R69-B2: a breakpoint that stops the boot ends run's wait at once; run
+// reports the start and the stop, never "not started".
+func TestRunStoppedDuringBoot(t *testing.T) {
+	r := newRig(t, opts{})
+	r.init()
+	// BASIC never leaves direct mode with RUN waiting: the gate stays shut
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x3A, []byte{0xFF})
+	_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0xC6, []byte{3})
+	go func() {
+		time.Sleep(600 * time.Millisecond)
+		r.dbg.StopAt(0xEA31, debugger.ReasonBreakpoint, "", 0)
+	}()
+	start := time.Now()
+	run := r.ok("run", nil)
+	if run["started"] != true || run["autostart"] != nil || time.Since(start) > 10*time.Second {
+		t.Fatalf("run %v after %v", run, time.Since(start))
+	}
+	sess, _ := run["session"].(map[string]any)
+	if sess == nil || sess["state"] != "stopped" {
+		t.Fatalf("session %v", run["session"])
+	}
+}
+
+// R69-B3: the blinking cursor does not break stable_ms.
+func TestWaitForScreenStableIgnoresCursor(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[0xD3], r.dbg.Mem[0xD6] = 0, 2 // the cursor cell is the reverse space at row 2
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for on := false; ; on = !on {
+			select {
+			case <-stop:
+				return
+			case <-time.After(30 * time.Millisecond):
+				c := byte(0x20)
+				if on {
+					c = 0xA0
+				}
+				_ = r.dbg.WriteMemory(context.Background(), debugger.BankRAM, 0x0400+80, []byte{c})
+			}
+		}
+	}()
+	got := r.ok("wait_for_screen", map[string]any{"text": "ready.", "stable_ms": 500, "timeout_seconds": 5})
+	close(stop)
+	<-done
+	if got["found"] != true || got["stable"] != true {
+		t.Fatalf("blinking cursor %v", got)
+	}
+}
+
+// R69-P1: a stop at READY that a wait_stop armed and left behind (the wait
+// ended on another stop) is removed, and a later wait does not take it for
+// run's.
+func TestUntilReadyLeftoverIsNotRuns(t *testing.T) {
+	r := liveRig(t)
+	bps := &r.srv.controller().Breakpoints
+	r.dbg.Mem[0x3A] = 0
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		r.dbg.StopAt(0x0810, debugger.ReasonBreakpoint, "", 0)
+	}()
+	ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 5, "until_ready": true})
+	if ws["timed_out"] != false {
+		t.Fatalf("first wait %v", ws)
+	}
+	if _, ok := bps.GetAddr(0xA84B); ok || r.srv.readyAt.end != 0 {
+		t.Fatalf("leftover stop at READY: %v", bps.List())
+	}
+	r.ok("resume", nil)
+	ws = r.ok("wait_stop", map[string]any{"timeout_seconds": 1, "until_ready": true})
+	if ws["timed_out"] != true || ws["ready_stop_disarmed"] != true || strings.Contains(ws["message"].(string), "run armed") {
+		t.Fatalf("second wait %v", ws)
+	}
+	if _, ok := bps.GetAddr(0xA84B); ok {
+		t.Fatal("the wait's own stop stayed")
+	}
+}
+
+// R69-P4: a program that clears the zero page or overwrites its own start
+// opens the gate once it was seen in RAM and RUN has left the buffer.
+func TestWaitForScreenGateLatchedLoad(t *testing.T) {
+	for _, name := range []string{"zeropage", "stub"} {
+		t.Run(name, func(t *testing.T) {
+			r := liveRig(t)
+			closeGate(r)
+			r.srv.cmu.Lock()
+			head := append([]byte(nil), r.srv.gateHead...)
+			r.srv.gateLoaded = false
+			r.srv.cmu.Unlock()
+			args := map[string]any{"text": "ready.", "timeout_seconds": 1}
+			// loaded, RUN waits in the buffer, VARTAB does not tell
+			r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 3, 8
+			r.dbg.Mem[0x3A], r.dbg.Mem[0xC6] = 0xFF, 4
+			copy(r.dbg.Mem[0x0801:], head)
+			if got := r.ok("wait_for_screen", args); got["found"] != false {
+				t.Fatalf("RUN pending %v", got)
+			}
+			// RUN taken, the program has wiped what the gate looks at
+			r.dbg.Mem[0xC6] = 0
+			if name == "zeropage" {
+				r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 0, 0
+			} else {
+				clear(r.dbg.Mem[0x0801:0x0809])
+			}
+			if got := r.ok("wait_for_screen", args); got["found"] != true {
+				t.Fatalf("started program %v", got)
+			}
+		})
+	}
+}
+
+// R69-P4: "not started" is an error only when it is sure; when the program
+// is in RAM and RUN was taken it is a warning, and type is not refused.
+func TestAutostartUnconfirmedIsWarning(t *testing.T) {
+	old, oldBoot := autostartWait, bootWait
+	autostartWait, bootWait = 300*time.Millisecond, 600*time.Millisecond
+	defer func() { autostartWait, bootWait = old, oldBoot }()
+	r := newRig(t, opts{})
+	r.init()
+	r.dbg.Mem[0x2D], r.dbg.Mem[0x2E] = 3, 8
+	r.dbg.Mem[0x3A], r.dbg.Mem[0xC6] = 0xFF, 0
+	run, isErr, text := r.tool("run", nil)
+	_ = run
+	if isErr || !strings.Contains(text, `"autostart":"unconfirmed"`) || !strings.Contains(text, `"warning"`) || !strings.Contains(text, `"started":true`) {
+		t.Fatalf("%v %q", isErr, text)
+	}
+	if _, isErr, text := r.tool("type", map[string]any{"text": "x", "timeout_seconds": 1}); isErr && strings.Contains(text, "not started") {
+		t.Fatalf("type refused: %q", text)
+	}
+}

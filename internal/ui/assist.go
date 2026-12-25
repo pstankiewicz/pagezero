@@ -484,4 +484,5 @@ func (s *state) forgetDoc(od *openDoc) {
 	s.buildSq.forget(od)
 	delete(s.as.docs, od)
 	delete(s.as.snaps, od)
+	delete(s.bc.snaps, od)
 }

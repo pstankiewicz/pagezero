@@ -1,13 +1,18 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/ide"
+	"pagezero/internal/profiler"
+	"pagezero/internal/ui/kit"
 )
 
 // bcCell waits for the static cost of a line of the shown file.
@@ -252,5 +257,120 @@ func TestBasicProfilePanelBySub(t *testing.T) {
 	h.frame()
 	if p.bySub || len(p.rows) != 3 {
 		t.Fatalf("back to lines: %+v", p.rows)
+	}
+}
+
+// R69-P3: the mouse wheel scrolls the BASIC Profile list although the
+// selection (row 0) stays where it is; a key move shows the selection again.
+func TestBasicProfilePanelWheelScrolls(t *testing.T) {
+	var src strings.Builder
+	for i := 1; i <= 80; i++ {
+		fmt.Fprintf(&src, "%d a=a+%d\n", i*10, i)
+	}
+	h := memProject(t, "en", map[string]string{"main.bas": src.String()}, "main.bas")
+	bcCell(h, 2)
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	for i := 1; i <= 80; i++ {
+		cycles[i*10], counts[i*10] = uint64(1000-i), 1
+	}
+	bcInject(h, basiccost.FromCounts(cycles, counts, 0, 80000))
+	h.frame()
+	h.frame()
+	p := &h.s.bc.panel
+	if len(p.rows) != 80 || p.sel != 0 || p.top != 0 || p.vis >= 80 {
+		t.Fatalf("rows %d sel %d top %d vis %d", len(p.rows), p.sel, p.top, p.vis)
+	}
+	moved := false
+	for y := h.size.Y - 8; y > h.size.Y/2 && !moved; y -= 12 {
+		h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(300, float32(y)), Scroll: f32.Pt(0, 30)})
+		h.frame()
+		h.frame()
+		moved = p.top > 0
+	}
+	if !moved {
+		t.Fatal("the wheel did not scroll the list")
+	}
+	if p.sel != 0 {
+		t.Errorf("the wheel moved the selection to %d", p.sel)
+	}
+	top := p.top
+	h.frame()
+	if p.top != top {
+		t.Errorf("a frame moved the list from %d to %d", top, p.top)
+	}
+	p.focusReq = true
+	h.frame()
+	h.press(key.NameDownArrow, 0)
+	h.frame()
+	if p.sel != 1 || p.top > p.sel || p.sel >= p.top+p.vis {
+		t.Errorf("the key move did not show the selection: sel %d top %d", p.sel, p.top)
+	}
+}
+
+// R69-R4: a BASIC line profile colours the BASIC lines of a .sbas file and
+// leaves the heat of the routine profiler on the other lines (asm blocks).
+func TestBasicProfileKeepsRoutineHeatOnAsmLines(t *testing.T) {
+	src := "print 1\nasm $c000\n  a9 00\n  60\nend asm\nend\n"
+	h := memProject(t, "en", map[string]string{"main.sbas": src}, "main.sbas")
+	bcCell(h, 1)
+	rel := h.s.relPath(h.s.cur)
+	h.s.keep.a = &profiler.Analysis{MaxLine: 7, Heat: map[string]map[int]uint64{rel: {1: 7, 3: 7}}}
+	if got := h.s.heatAt(h.s.cur, 2); got != 1 {
+		t.Fatalf("routine heat before the BASIC profile: %v", got)
+	}
+	st, _ := h.s.bcStatic(h.s.cur)
+	cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+	cycles[st.Lines[0].Number], counts[st.Lines[0].Number] = 100, 1
+	bcInject(h, basiccost.FromCounts(cycles, counts, 0, 100))
+	if got := h.s.heatAt(h.s.cur, 0); got != 1 {
+		t.Errorf("BASIC heat on the measured line: %v", got)
+	}
+	// a line the BASIC profile does not cover keeps the routine heat
+	if got := h.s.basicHeat(h.s.cur, 2); got != 0 {
+		t.Fatalf("the asm line has BASIC heat: %v", got)
+	}
+	if got := h.s.heatAt(h.s.cur, 2); got != 1 {
+		t.Errorf("routine heat lost under the BASIC profile: %v", got)
+	}
+}
+
+// R69-R5: closing a document drops its static cost.
+func TestBasicCostSnapDroppedOnClose(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+	bcCell(h, 0)
+	od := h.s.cur
+	if h.s.bc.snaps[od] == nil {
+		t.Fatal("no static cost kept")
+	}
+	h.s.forgetDoc(od)
+	if _, ok := h.s.bc.snaps[od]; ok {
+		t.Error("the closed document is still in bc.snaps")
+	}
+}
+
+// R69-R6: every column heading, with its sort arrow, fits its column in both
+// languages, for the lines and for the SUBs.
+func TestBasicProfileHeadingsFitTheirColumns(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := memProject(t, lang, map[string]string{"main.bas": "10 a=1\n20 goto 10\n"}, "main.bas")
+		bcCell(h, 1)
+		cycles, counts := make([]uint64, 0xFF00), make([]uint64, 0xFF00)
+		cycles[10], counts[10] = 10, 1
+		bcInject(h, basiccost.FromCounts(cycles, counts, 0, 10))
+		p := &h.s.bc.panel
+		for _, by := range []bool{false, true} {
+			p.bySub, p.built = by, nil
+			h.frame()
+			h.frame()
+			for c := range bcCols {
+				if p.heads[c] == "" {
+					t.Fatalf("%s: no heading %d", lang, c)
+				}
+				need := h.s.btnW(h.gtxNow(), btnSpec{label: p.heads[c] + " \u25BC", variant: kit.Ghost, size: kit.Small})
+				if p.colW[c] < need {
+					t.Errorf("%s bySub=%v: %q needs %d px, the column has %d", lang, by, p.heads[c], need, p.colW[c])
+				}
+			}
+		}
 	}
 }

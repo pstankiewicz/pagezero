@@ -231,6 +231,7 @@ func (s *Server) setStartGate(ws *cli.Workspace, res *build.Result) {
 	}
 	s.cmu.Lock()
 	s.gate, s.gateOpen, s.gateHead, s.gateEnd = gate, false, head, end
+	s.gateLoaded, s.gateVar, s.gateKey = false, 0, 0
 	s.cmu.Unlock()
 }
 
@@ -242,6 +243,7 @@ func (s *Server) setStartGate(ws *cli.Workspace, res *build.Result) {
 func (s *Server) startedNow(h debugger.Halted) bool {
 	s.cmu.Lock()
 	gate, open, head, progEnd := s.gate, s.gateOpen, s.gateHead, s.gateEnd
+	loaded, loadedVar := s.gateLoaded, s.gateVar
 	s.cmu.Unlock()
 	if !gate || open {
 		return true
@@ -257,15 +259,36 @@ func (s *Server) startedNow(h debugger.Halted) bool {
 	end := int(zp[0]) | int(zp[1])<<8
 	running := zp[zpCurLin-zpVarTab+1] != 0xFF
 	ok := end > emptyProg && (running || key[0] == 0)
-	if !ok && key[0] == 0 && len(head) > 0 {
+	s.cmu.Lock()
+	s.gateKey = key[0]
+	s.cmu.Unlock()
+	if !ok && len(head) > 0 {
 		// A machine code program may use $2D/$2E as its own zero page, so
 		// VARTAB says nothing. The program is in RAM (its first bytes are at
 		// $0801) and RUN has been taken: BASIC runs a line, or the CPU is
 		// in the program's own range. Uninitialised RAM before the boot
 		// matches neither.
-		if mem, err := h.Read(debugger.BankRAM, emptyProg-2, len(head)); err == nil && bytes.Equal(mem, head) {
-			pc, perr := h.PC()
-			ok = running || perr == nil && int(pc) >= emptyProg-2 && int(pc) < progEnd
+		//
+		// The moment right after RUN is short, so the program is also
+		// latched once seen in RAM: when RUN has left the buffer and its
+		// first bytes or VARTAB are not what they were (the program cleared
+		// the zero page or overwrote its own stub), it has started.
+		mem, err := h.Read(debugger.BankRAM, emptyProg-2, len(head))
+		if err == nil && bytes.Equal(mem, head) {
+			if !loaded {
+				s.cmu.Lock()
+				s.gateLoaded, s.gateVar = true, end
+				s.cmu.Unlock()
+			}
+			if key[0] == 0 {
+				pc, perr := h.PC()
+				ok = running || perr == nil && int(pc) >= emptyProg-2 && int(pc) < progEnd
+				if !ok && loaded && end != loadedVar {
+					ok = true
+				}
+			}
+		} else if err == nil && loaded && key[0] == 0 {
+			ok = true // the stub is gone: the program is running over it
 		}
 	}
 	if ok {
@@ -283,6 +306,18 @@ type shot struct {
 	colours []byte // nil unless asked for
 	shade   bool   // graphics characters are "▒" (graphics: "shade")
 	started bool   // the program of the run has started (see startedNow)
+	cursor  int    // index of the cursor cell in codes, -1 when unknown
+}
+
+// steady is the screen codes without the blinking cursor: the KERNAL flips
+// the reverse bit of the cursor cell about three times a second, so that
+// bit does not count as a change. Other reverse cells do.
+func (sh shot) steady() []byte {
+	out := append([]byte(nil), sh.codes...)
+	if sh.cursor >= 0 && sh.cursor < len(out) {
+		out[sh.cursor] &^= 0x80
+	}
+	return out
 }
 
 // lines is the screen as text, one string a row, trailing blanks kept.
@@ -342,7 +377,15 @@ func (s *Server) readScreen(machineID string, colours, unicode bool) (shot, erro
 		if err != nil {
 			return err
 		}
-		sh = shot{layout: ts, codes: codes, shade: !unicode, started: s.startedNow(h)}
+		sh = shot{layout: ts, codes: codes, shade: !unicode, started: s.startedNow(h), cursor: -1}
+		if machineID == "c64" || machineID == "vic20" {
+			// the KERNAL's cursor column ($D3) and row ($D6)
+			if cz, err := h.Read(debugger.BankRAM, 0xD3, 4); err == nil {
+				if col, row := int(cz[0]), int(cz[3]); col < ts.cols && row < ts.rows {
+					sh.cursor = row*ts.cols + col
+				}
+			}
+		}
 		if colours {
 			col, err := h.Read(debugger.BankIO, ts.colour, n)
 			if err != nil {
@@ -606,12 +649,13 @@ var toolWaitForScreen = &tool{
 		"the program has started (BASIC loaded and RUN typed by the autostart; a C64 program that loads at $0801), so the boot " +
 		"screen never matches; started false in the answer says it had not by the end. Graphics characters are as in screen. " +
 		"A stop or pause call ends the wait early. With warp the emulator runs without its speed limit until the text shows (or the wait ends). With stable_ms the screen must also have stayed unchanged that long (text may then " +
-		"be left out: wait for the screen to settle).",
+		"be left out: wait for the screen to settle). The blinking cursor does not count as a change (its cell is compared without the reverse bit), " +
+		"so stable_ms matches at INPUT and READY.",
 	schema: obj(map[string]any{
 		"text":            strProp("The text to wait for, 1 to 200 characters. Optional with stable_ms.", 200),
 		"timeout_seconds": intProp("How long to wait, 1 to 600. Default 10.", 1, 600),
 		"warp":            boolProp("Run without the speed limit while waiting (VICE warp), and put the speed back at the end unless run had warp on."),
-		"stable_ms":       intProp("Also require the screen (its text codes) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
+		"stable_ms":       intProp("Also require the screen (its text codes, not the blinking cursor) to stay unchanged for this many milliseconds, 100 to 10000.", 100, 10000),
 		"graphics":        graphicsProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
@@ -680,8 +724,8 @@ var toolWaitForScreen = &tool{
 			}
 			lines = sh.lines()
 			started = sh.started
-			if !bytes.Equal(sh.codes, lastCodes) {
-				lastCodes, changed = sh.codes, time.Now()
+			if st := sh.steady(); !bytes.Equal(st, lastCodes) {
+				lastCodes, changed = st, time.Now()
 			}
 			stable = a.Stable == 0 || time.Since(changed) >= time.Duration(a.Stable)*time.Millisecond
 			found = started && (a.Text == "" || screenHas(lines, a.Text)) && stable
@@ -735,23 +779,36 @@ var (
 
 // waitAutostart waits until the program of a gated run has started. It gives
 // up autostartWait after the prompt first showed, or after bootWait when it
-// never did. It reports whether the program started.
-func (s *Server) waitAutostart(ctx context.Context, mach string) (bool, error) {
+// never did. A debugger that is stopped (a breakpoint during the boot, an
+// error) ends the wait at once: the run stands at the stop, and the time
+// counts only while the CPU runs. It reports whether the program started (or
+// the session stopped), and certain, when it did not, whether the failure is
+// sure: the program never reached RAM or RUN still waits in the keyboard
+// buffer. Otherwise the check may only have missed the start.
+func (s *Server) waitAutostart(ctx context.Context, mach string) (started, certain bool, err error) {
 	s.cmu.Lock()
 	gated := s.gate
 	s.cmu.Unlock()
 	if !gated {
-		return true, nil
+		return true, false, nil
 	}
-	began := time.Now()
+	ctl := s.controller()
 	var prompt time.Time
-	started := false
 	var rerr error
+	var ran time.Duration // time the CPU ran
+	last := time.Now()
 	seen := s.intr.Load()
-	s.wait(ctx, bootWait, func() bool {
-		if s.intr.Load() != seen || !s.controller().Status().Running {
+	s.wait(ctx, bootWait+time.Minute, func() bool {
+		now := time.Now()
+		if s.intr.Load() != seen || !ctl.Status().Running {
 			return true
 		}
+		if d := ctl.Debug(); d != nil && d.Status().Stopped() {
+			started = true
+			return true
+		}
+		ran += now.Sub(last)
+		last = now
 		sh, err := s.readScreen(mach, false, true)
 		if err != nil {
 			rerr = err
@@ -764,9 +821,14 @@ func (s *Server) waitAutostart(ctx context.Context, mach string) (bool, error) {
 		if prompt.IsZero() && screenHasAny(sh.lines(), "basic v2", "ready.") {
 			prompt = time.Now()
 		}
-		return !prompt.IsZero() && time.Since(prompt) > autostartWait || time.Since(began) > bootWait
+		return !prompt.IsZero() && time.Since(prompt) > autostartWait || ran > bootWait
 	})
-	return started, rerr
+	if !started && rerr == nil {
+		s.cmu.Lock()
+		certain = !s.gateLoaded || s.gateKey != 0
+		s.cmu.Unlock()
+	}
+	return started, certain, rerr
 }
 
 // screenHasAny reports whether the screen shows any of the texts.

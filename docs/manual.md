@@ -570,9 +570,16 @@ never trusts a folder by itself, and the agent has no tool for it.
   (`ti_applied: "before RUN"`); if RUN is not seen within 8 seconds, or
   without the debugger, TI is written right after the start and the answer
   says `late` or `after the start`. The value used is in `ti`). `run` also waits up to 20 seconds for a
-  C64 program that loads at $0801 to start (the same gate); if it did not,
-  the answer is an error with `started: false` and `autostart: "not started"`
-  (call `stop` and `run` again); `stop`, `pause`, `resume`, `registers`, `read_memory`
+  C64 program that loads at $0801 to start (the same gate); if it did not
+  and the cause is sure (the program never reached RAM, or RUN still waits in
+  the keyboard buffer), the answer is an error with `started: false` and
+  `autostart: "not started"` (call `stop` and `run` again); if the program is
+  in RAM and RUN was taken but the start was not seen (a program that clears the
+  zero page or overwrites its own start), the answer is no error: it has
+  `autostart: "unconfirmed"` and a `warning`, and `type` is not refused. A
+  debugger stopped at a breakpoint or an error (during the boot too) ends the
+  wait at once: `run` returns `started: true` with the stop in `session`;
+  `stop`, `pause`, `resume`, `registers`, `read_memory`
   (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
@@ -644,6 +651,8 @@ never trusts a folder by itself, and the agent has no tool for it.
   (100 to 10000) the screen must also have stayed the same (its text codes,
   read every 200 ms) for that long before it counts as found; the `text` may
   then be left out, to wait for the screen to settle (`stable` in the answer).
+  The blinking cursor does not count: its cell is compared without the reverse
+  bit, so `stable_ms` matches at INPUT and READY.
   With `warp` true the emulator runs without its speed limit while waiting
   and the speed is put back at the end (unless `run` turned warp on).
 - `type`: types keys into the running program through the KERNAL keyboard
