@@ -593,9 +593,11 @@ func (c *compiler) constIf(toks []tok) bool {
 		return true
 	}
 	if !truth {
-		c.keepData(rest)
+		c.checkDropped(rest)
+		c.keepData(rest, false)
 		return true
 	}
+	rest = skipThenData(rest)
 	if len(rest) == 0 {
 		return true
 	}
@@ -607,11 +609,50 @@ func (c *compiler) constIf(toks []tok) bool {
 	return true
 }
 
+// skipThenData removes a DATA statement that stands right after THEN: the
+// C64 never lets READ find it, so it must not move to the start of a
+// statement. The statements behind it stay.
+func skipThenData(rest []tok) []tok {
+	if len(rest) == 0 || !isKw(rest[0], "data") {
+		return rest
+	}
+	i := 1
+	if i < len(rest) && rest[i].kind == kRaw {
+		i++
+	}
+	if i < len(rest) && rest[i].kind == kColon {
+		i++
+	}
+	return rest[i:]
+}
+
+// checkDropped compiles the text of a dropped one-line IF only to report its
+// errors (labels that do not exist, a misplaced ELSE) and throws the output
+// away.
+func (c *compiler) checkDropped(rest []tok) {
+	if len(rest) == 0 {
+		return
+	}
+	items, pending, refs := len(c.items), c.pending, len(c.refs)
+	used := make(map[string]bool, len(c.used))
+	for k, v := range c.used {
+		used[k] = v
+	}
+	c.stmts(rest)
+	c.items, c.pending, c.refs, c.used = c.items[:items], pending, c.refs[:refs], used
+}
+
 // keepData emits the DATA statements of dropped code: READ finds DATA
-// wherever it is, whether or not an IF around it runs.
-func (c *compiler) keepData(toks []tok) {
+// wherever it is, whether or not an IF around it runs. It must be at the
+// start of a statement, as READ sees nothing else: the start of the code
+// (atStart) or right after a colon. DATA right after THEN or ELSE is part of
+// the IF and is dropped with it.
+func (c *compiler) keepData(toks []tok, atStart bool) {
 	for i, t := range toks {
 		if !isKw(t, "data") {
+			continue
+		}
+		if i == 0 && !atStart || i > 0 && toks[i-1].kind != kColon {
 			continue
 		}
 		item := []tok{t}
@@ -662,7 +703,7 @@ func (c *compiler) deadLine(toks []tok) bool {
 			c.dropped[label.text] = true
 		}
 	}
-	c.keepData(rest)
+	c.keepData(rest, true)
 	return true
 }
 
