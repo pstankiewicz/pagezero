@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-25
+
 ### Fixed
 
 - MCP `run` with `ti` and `warp` no longer leaves VICE stopped at reset (`$FD75`, `ti_applied: "late"`): warp is sent while the debugger holds the CPU, and `run` continues once at its own RUN checkpoint, then lets go only of that checkpoint's stop or one it did not ask for (also a stop typed in VICE's monitor meanwhile). A breakpoint of yours, also at `$A871`, keeps the program stopped.
