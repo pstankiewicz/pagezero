@@ -736,6 +736,26 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   would spoil the autostart's RUN. On a stopped program that has started,
   `type` puts up to ten keys into the buffer and says to call `resume` for the
   rest; `wait: "read"` is refused there.
+  `{stop}` presses RUN/STOP, not a PETSCII 3. VICE's monitor has no key matrix
+  input, so the tool stops the program at the KERNAL's STOP check (`$F6ED`,
+  the target of the STOP vector at `$0328`), sets the STOP flag `$91` to
+  `$7F` (what the keyboard scan sets while the key is down) and lets the
+  program go on: BASIC breaks into direct mode with `BREAK IN`, where you can
+  set variables by name. It works on the C64 under the debugger, on a running
+  program, and combines with other keys (`{stop}{return}`). `stop_pressed`
+  counts the presses; when the program does not call STOP within 3 s (it reads
+  the matrix itself, or has its own STOP vector) the key is not pressed and
+  `message` says so.
+- When the emulator is gone (it exited, crashed, or this server closed it after
+  the idle time or with `stop`), the first call that needs it says so: the
+  exit status or signal, who ended it, VICE's last output lines and the last
+  pc a tool reported. `vice_log` has the whole tail.
+- `set_breakpoint` on a source line with no code in the last build (a `sub`
+  line, a comment, a blank line) puts the breakpoint on the next line with
+  code in the same SUB (`line` and `requested_line` say so, with a `warning`),
+  or refuses when there is none. Before the first build nothing is known: the
+  breakpoint is kept, and `run` lists the ones without code as
+  `unresolved_breakpoints`.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,

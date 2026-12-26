@@ -685,3 +685,50 @@ func (s *Breakpoints) MoveFiles(from, to string) int {
 	}
 	return n
 }
+
+// LineCode reports whether the line has code in the last build: known is
+// false when there is no build yet (nothing can be said), and then has is
+// false too. A line breakpoint on a line without code never hits.
+func (s *Breakpoints) LineCode(file string, line int) (known, has bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lines == nil {
+		return false, false
+	}
+	return true, len(s.lines.AddrsOf(norm(file), line)) > 0
+}
+
+// NextCodeLine returns the first line after from, up to and including to,
+// that has code in the last build. The structured BASIC's "sub" line has no
+// generated line, for example: its first statement is the line to stop at.
+func (s *Breakpoints) NextCodeLine(file string, from, to int) (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lines == nil {
+		return 0, false
+	}
+	file = norm(file)
+	for l := from + 1; l <= to; l++ {
+		if len(s.lines.AddrsOf(file, l)) > 0 {
+			return l, true
+		}
+	}
+	return 0, false
+}
+
+// Unresolved lists the line breakpoints without code in the last build (empty
+// without a build): they are kept, but never hit.
+func (s *Breakpoints) Unresolved() []Breakpoint {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lines == nil {
+		return nil
+	}
+	var out []Breakpoint
+	for _, b := range s.items {
+		if !b.ByAddr && !b.Resolved {
+			out = append(out, *b)
+		}
+	}
+	return out
+}
