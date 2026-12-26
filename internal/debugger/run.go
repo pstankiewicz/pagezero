@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"pagezero/internal/fsutil"
+	"pagezero/internal/preload"
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 )
@@ -414,6 +415,9 @@ type AutostartOptions struct {
 	// where a loader has installed a BASIC extension (the disk version of
 	// TSB). The machine must be at the BASIC prompt.
 	Inject bool
+	// Preload is put into RAM (under any ROM) before the autostart: the
+	// reset of the autostart keeps RAM, so the program finds it there.
+	Preload []preload.Block
 }
 
 // Autostart makes VICE load and run a file, given by a path on VICE's side.
@@ -429,6 +433,10 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 	defer s.opMu.Unlock()
 	c, release, err := s.halted(ctx)
 	if err != nil {
+		release()
+		return err
+	}
+	if err := s.writePreload(ctx, c, opt.Preload); err != nil {
 		release()
 		return err
 	}
@@ -465,6 +473,27 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 	}
 	s.afterResumingCommand(ctx)
 	return nil
+}
+
+// writePreload puts the blocks into RAM through the monitor while the CPU is
+// held.
+func (s *Session) writePreload(ctx context.Context, c *binmon.Client, blocks []preload.Block) error {
+	if len(blocks) == 0 {
+		return nil
+	}
+	id, err := s.bankID(BankRAM)
+	if err != nil {
+		return err
+	}
+	for _, b := range blocks {
+		cctx, cancel := s.callCtx(ctx)
+		err := c.MemorySet(cctx, binmon.MemMain, id, b.Addr, b.Data, false)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("preload %s: %w", b.Name, err)
+		}
+	}
+	return nil // afterResumingCommand drops the memory cache
 }
 
 // startInjected is Autostart for AutostartOptions.Inject: the program goes

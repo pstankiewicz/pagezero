@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pagezero/internal/preload"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -33,6 +34,9 @@ type Env struct {
 	// Launch starts the emulator (nil: vice.Launch). The IDE passes its
 	// own launcher, so the settings and the tests' options apply.
 	Launch func(ctx context.Context, cfg vice.Config) (Session, error)
+	// Preload is written into RAM after the machine has booted and before
+	// the program is loaded (the parts of the program that BASIC would load).
+	Preload []preload.Block
 }
 
 // Session is a running emulator with a binary monitor connection
@@ -81,6 +85,7 @@ func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 		_ = s.Stop()
 		return nil, nil, err
 	}
+	d.Preload = e.Preload
 	return s, d, nil
 }
 

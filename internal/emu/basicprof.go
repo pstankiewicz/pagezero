@@ -5,6 +5,7 @@ import (
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/c64emu"
+	"pagezero/internal/preload"
 	"pagezero/internal/profiler"
 	"pagezero/internal/vicii"
 )
@@ -82,6 +83,8 @@ type ProfileRun struct {
 	// (plain text, see c64emu.Machine.Type; at most 64 characters).
 	Type string
 	NTSC bool
+	// Preload is put into RAM when the program is loaded, before it starts.
+	Preload []preload.Block
 	// Spans asks the run to time the way from each start of BASIC line
 	// SpanFrom to the next start of line SpanTo (Span in the result).
 	Spans            bool
@@ -140,6 +143,7 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 	if err := m.AutostartNamed(r.Name, r.PRG, c64emu.StartAuto, 0); err != nil {
 		return ProfileResult{}, err
 	}
+	m.AutostartPreload(r.Preload)
 	p := m.StartLineProfile()
 	res := ProfileResult{CountsStarts: p.CountsStarts, NTSC: r.NTSC}
 	if r.Spans && p.CountsStarts {

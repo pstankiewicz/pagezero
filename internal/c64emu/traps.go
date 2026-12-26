@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+
+	"pagezero/internal/preload"
 )
 
 // KERNAL traps. The machine looks at the PC before each instruction in the
@@ -346,6 +348,8 @@ type autostart struct {
 	mode StartMode
 	sys  uint16
 	name []byte // the file name LOAD would have been given (PETSCII)
+	// preload is put into RAM when the program is loaded, before it starts.
+	preload []preload.Block
 }
 
 // Errors of program loading.
@@ -412,6 +416,15 @@ func (m *Machine) AutostartNamed(name, prg []byte, mode StartMode, sys uint16) e
 	return nil
 }
 
+// AutostartPreload sets memory blocks the pending autostart writes into RAM
+// (under any ROM) just before it loads the program and starts it. It does
+// nothing when no autostart is pending.
+func (m *Machine) AutostartPreload(blocks []preload.Block) {
+	if m.auto != nil {
+		m.auto.preload = blocks
+	}
+}
+
 // autoNameAt is where the autostart leaves the file name: BASIC's input
 // buffer after the LOAD token and the quote, where the name of a typed
 // LOAD"name",8,1 is when the KERNAL gets it.
@@ -448,6 +461,11 @@ func (m *Machine) autoFallback() {
 func (m *Machine) autoInject() {
 	a := m.auto
 	m.auto = nil
+	for _, b := range a.preload {
+		if b.End() <= len(m.ram) {
+			copy(m.ram[b.Addr:], b.Data)
+		}
+	}
 	load, end, err := m.LoadPRG(a.prg)
 	if err != nil {
 		return

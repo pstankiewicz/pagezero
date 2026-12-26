@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/secret"
 	"pagezero/internal/settings"
@@ -104,6 +105,9 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// Preload writes memory blocks into the RAM of a launched emulator (nil:
+	// through its binary monitor).
+	Preload func(ctx context.Context, s Session, blocks []preload.Block) error
 	// SysIO gives the memory and keyboard of a launched emulator, to start a
 	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
 	// means such a program is not started for the user.
@@ -371,6 +375,10 @@ type Job struct {
 	// machine cannot (BASIC, extensions, disk images) instead of refusing:
 	// Debug follows the run target "builtin" only where it can.
 	BuiltinFallback bool
+	// Preload lists what is put into RAM after the machine's reset and
+	// before the program starts, besides the targets the run target's own
+	// `preload` key names (see PreloadSpecs). Needs Run.
+	Preload []PreloadSpec
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -554,6 +562,9 @@ type live struct {
 	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why    ReloadReason // then why
 	inject bool         // the program is injected after a loader (Restart under the debugger)
+	// preload is what the run put into RAM before the program started; a
+	// restart under the debugger puts it there again.
+	preload []preload.Block
 	// stamp fingerprints the build output the emulator was started (or last
 	// patched) with, taken then; a later Build rewrites the file but does
 	// not change what the emulator runs.
@@ -953,8 +964,35 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		builtinWhy = builtinRefusal(res, mach)
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	var blocks []preload.Block // put into RAM before the program starts
+	if specs := PreloadSpecs(job.Project, job.Target, job.Preload); len(specs) > 0 {
+		var err error
+		blocks, err = ResolvePreload(ctx, job.Project, job.Target, specs, func(name string) (string, error) {
+			r, err := buildFn(ctx, job.Project, name, bopts)
+			if err != nil {
+				return "", err
+			}
+			if !r.OK {
+				e, _ := count(r.Diagnostics)
+				return "", fmt.Errorf("it does not build (%d errors)", e)
+			}
+			return r.Output, nil
+		})
+		if err == nil {
+			err = CheckPreload(blocks, res.Output, job.Target)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(&RunError{Err: err})
+		}
+		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 {
+			return fail(&RunError{Err: errors.New("preload runs on VICE or the built-in emulator; this machine's emulator cannot do it")})
+		}
+	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
-		return c.runBuiltin(ctx, job, set, res, mach)
+		return c.runBuiltin(ctx, job, set, res, mach, blocks)
 	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
