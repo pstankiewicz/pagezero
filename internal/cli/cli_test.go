@@ -102,7 +102,7 @@ func TestHelpListsTheCommands(t *testing.T) {
 			t.Errorf("%v: %q", args, out)
 		}
 	}
-	if code, out, _ := exec(t, Env{}, "help", "mcp"); code != ExitOK || !strings.Contains(out, "usage: pagezero mcp [-h] [project-dir]") {
+	if code, out, _ := exec(t, Env{}, "help", "mcp"); code != ExitOK || !strings.Contains(out, "usage: pagezero mcp [-h] [-idle-timeout minutes] [project-dir]") {
 		t.Errorf("help mcp: %d %q", code, out)
 	}
 	if code, out, _ := exec(t, Env{}, "help", "dap"); code != ExitOK || !strings.Contains(out, "usage: pagezero dap [-h] [project-dir]") {
