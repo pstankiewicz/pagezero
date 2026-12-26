@@ -141,7 +141,7 @@ func TestTokenizeDiagnostics(t *testing.T) {
 		{name: "long line", src: "10 rem " + strings.Repeat("x", 250) + "\n",
 			want: []Diagnostic{{Line: 0, Col: 0, End: 257, Severity: Warning, Code: CodeLongLine}}},
 		{name: "screen line", src: "10 rem " + strings.Repeat("x", 80) + "\n",
-			want: []Diagnostic{{Line: 0, Col: 0, End: 87, Severity: Info, Code: CodeScreenLine}}},
+			want: []Diagnostic{{Line: 0, Col: 0, End: 87, Severity: Warning, Code: CodeScreenLine}}},
 		{name: "fits the screen", src: "10 rem " + strings.Repeat("x", 72) + "\n"},
 	}
 	for _, c := range cases {

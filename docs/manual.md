@@ -516,6 +516,11 @@ and run nothing) returns an error that says: open the folder in PageZero
 and choose `File > Trust Project Folder`, then call the tool again. The server
 never trusts a folder by itself, and the agent has no tool for it.
 
+**VICE's monitor ports.** While PageZero runs VICE, its monitor ports (the binary
+monitor and the text remote monitor) belong to PageZero. A second client, such as
+`nc` on the remote monitor port, gets no answer and hangs. Agents use `screen`,
+`read_memory`, `write_memory` and the other tools instead.
+
 **Tools.**
 
 - `project_info`: name, machine, targets, source languages, and whether the
@@ -2918,7 +2923,8 @@ documented, so nothing is loaded from the disk.
 *What the build checks and refuses.* One source file only (the resident
 compiler has no include). Blank lines and the blanks around a line are
 dropped (a blank line would end the editor's numbering). A line over 80
-characters including its number does not fit the C64 screen editor. The
+characters including its number does not fit the C64 screen editor: the
+problem list shows it as a warning (`warning_counts.warning` over MCP). The
 characters `{ } | ~` and the backtick have no key on a C64 and are errors.
 Letters are typed with their case swapped: the system starts in lower case
 mode, and the keyboard feed of VICE types an upper case letter as the
