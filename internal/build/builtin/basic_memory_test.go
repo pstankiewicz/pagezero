@@ -1,11 +1,13 @@
 package builtin
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"pagezero/internal/build"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/toolchain"
 )
@@ -150,5 +152,32 @@ func TestBASICMemoryUncertainOverflowIsAWarning(t *testing.T) {
 				t.Fatalf("error for an uncertain estimate: %v", res.Diagnostics)
 			}
 		})
+	}
+}
+
+// A BASIC build is never skipped as up to date, so the estimate is in every
+// result (audit 72, R72-R6).
+func TestBASICMemoryOnRepeatedIncrementalBuild(t *testing.T) {
+	p := newProject(t, "[[targets]]\nsources = [\"g.bas\"]\n", map[string]string{"g.bas": "10 print 1\n"})
+	for i := 0; i < 2; i++ {
+		res, err := build.Build(context.Background(), p, "main", build.Options{Compilers: Compilers(), Incremental: true})
+		if err != nil || !res.OK || res.BasicMemory == nil {
+			t.Fatalf("build %d: %v %+v", i, err, res)
+		}
+	}
+}
+
+// Arrays DIMmed after a CLR or in different branches are not added up into
+// an error (audit 72, R72-B2): the build goes on with a warning.
+func TestBASICMemoryClrAndBranchesAreOnlyWarnings(t *testing.T) {
+	for _, src := range []string{
+		"10 dim a(7000):clr:dim b(7000)\n",
+		"10 m=2\n20 if m=1 then dim a(7000)\n30 if m=2 then dim b(7000)\n",
+	} {
+		p := newProject(t, "[[targets]]\nsources = [\"g.bas\"]\n", map[string]string{"g.bas": src})
+		res := buildTarget(t, p)
+		if !res.OK || memDiag(nil, res.Diagnostics, "bas_mem_over") != nil || memDiag(nil, res.Diagnostics, "bas_mem_low") == nil {
+			t.Errorf("%q: ok=%v %v", src, res.OK, res.Diagnostics)
+		}
 	}
 }

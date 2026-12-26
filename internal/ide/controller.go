@@ -1230,6 +1230,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		return c.crashed(err, err.Error())
 	}
+	// vice_log shows this emulator from now on, also when the start fails
+	// after the process began (audit 72, R72-P2).
+	c.mu.Lock()
+	c.lastOut = sess
+	c.mu.Unlock()
 	if loader != "" {
 		wait := c.deps.WaitLoader
 		if wait == nil {

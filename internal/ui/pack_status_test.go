@@ -41,3 +41,22 @@ func TestBuildStatusShowsPackingAndUpToDate(t *testing.T) {
 		t.Error("packPercent")
 	}
 }
+
+// A negative estimate is shown as "over by N", never as "about -N free"
+// (audit 72, R72-R4).
+func TestBuildStatusBasicOverIsNotNegative(t *testing.T) {
+	for _, c := range []struct{ tag, want string }{{"en", "over BASIC memory by about 500 bytes"}, {"pl", "przekroczenie pamięci BASIC-a o około 500 B"}} {
+		tr, err := i18n.New(c.tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		r := pzbuild.Result{Language: project.LangBASIC, Size: 99, BasicMemory: &pzbuild.BasicMemory{Free: -500}}
+		for _, w := range []int{0, 2} {
+			got := s.describe(ide.Status{Kind: ide.KindBuilt, Target: "main", Result: &r, Warnings: w})
+			if !strings.Contains(got, c.want) || strings.Contains(got, "-500") {
+				t.Errorf("%s: %q", c.tag, got)
+			}
+		}
+	}
+}

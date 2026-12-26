@@ -195,26 +195,30 @@ func literalDialect(d *Dialect) bool {
 	return d == X16 || d == BASIC65
 }
 
-// ReservedVar says key is a variable the system owns (TI, TI$, ST, DS, DS$).
+// ReservedVar says key is a variable BASIC V2 owns (TI, TI$, ST). DS and DS$
+// are ordinary variables there; see ReservedVarIn for the other dialects.
 func ReservedVar(key string) bool {
 	switch key {
-	case "TI", "TI$", "ST", "DS", "DS$":
+	case "TI", "TI$", "ST":
 		return true
 	}
 	return false
 }
 
 // ReservedVarIn is ReservedVar for dialect d, by the two character identity
-// (VarOcc.Short): the X16 owns TI, TI$ and ST; BASIC 65 also DS, DS$, EL, ER
+// (VarOcc.Short): BASIC V2, the X16 and the extensions on V2 own TI, TI$ and
+// ST. BASIC 3.5 and 7.0 also own DS and DS$; BASIC 65 also DS, DS$, EL, ER
 // and DT$ (a name is refused when it starts with these, as the ROM would
 // read it, and when it is not certain it does not).
 func ReservedVarIn(d *Dialect, short string) bool {
 	switch d.orV2() {
-	case X16:
-		return short == "TI" || short == "TI$" || short == "ST"
+	case BASIC35, BASIC7:
+		if short == "DS" || short == "DS$" {
+			return true
+		}
 	case BASIC65:
 		switch short {
-		case "EL", "ER", "DT$":
+		case "DS", "DS$", "EL", "ER", "DT$":
 			return true
 		}
 	}

@@ -141,6 +141,12 @@ func TestMemoryCertain(t *testing.T) {
 		{"unreadable top", "10 poke 56,peek(56)-1\n20 dim a(9000)\n", false},
 		{"redim", "10 dim a(9000)\n20 dim a(9000)\n", false},
 		{"implicit only", "10 a(1,1,1,1,1,1,1)=1\n", false},
+		{"clr between dims", "10 dim a(7000)\n20 clr\n30 dim b(7000)\n", false},
+		{"clr on one line", "10 dim a(7000):clr:dim b(7000)\n", false},
+		{"dims in branches", "10 m=2\n20 if m=1 then dim a(7000)\n30 if m=2 then dim b(7000)\n", false},
+		{"dim after goto", "10 goto 30\n20 end\n30 dim a(9000)\n", false},
+		{"two dims straight", "10 dim a(5000)\n20 dim b(5000)\n", true},
+		{"poke 56 twice", "10 poke 56,100\n20 dim a(9000)\n999 poke 56,160\n", false},
 		{"dim plus implicit over", "10 dim a(7000)\n20 b(1,1,1,1,1)=1\n30 c(1,1,1,1)=1\n", false},
 	}
 	for _, c := range cases {
@@ -153,5 +159,13 @@ func TestMemoryCertain(t *testing.T) {
 	e := MemoryEstimate{Program: 40000, Limit: 38911, Free: -1089, Redim: true}
 	if !e.Certain() {
 		t.Error("program over the limit is not certain")
+	}
+}
+
+func TestEstimateMemoryReservedPerDialect(t *testing.T) {
+	prg := make([]byte, 100)
+	e := EstimateMemory([]byte("10 ds=1:ds$=\"x\":ti=2\n"), V2, len(prg), 0x0801, 0xA000)
+	if e.Vars != 2 {
+		t.Errorf("V2 counts DS and DS$ but not TI: %+v", e)
 	}
 }

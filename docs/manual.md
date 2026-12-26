@@ -589,10 +589,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run; VICE gets `-sounddev dummy` unless `sound` is true, so
-  it opens no audio device and cannot print "Cannot initialize SID engine".
-  The dummy device does not clock the SID: a test that reads SID registers
-  back (oscillator 3 at `$D41B`, the envelope at `$D41C`) needs `sound` true.
+  false: a plain run; VICE keeps its normal sound like the IDE, so the SID runs.
+  With `sound` false VICE gets `-sounddev dummy`: it opens no audio device and
+  cannot print "Cannot initialize SID engine", but the dummy device does not
+  clock the SID, so SID random numbers (oscillator 3 at `$D41B`) and other SID
+  reads (the envelope at `$D41C`) return constants.
   `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
   ended, so such messages are visible; the setting `[emulator] sound_device`
   does the same for the IDE; `warp` true takes the speed limit off through the
@@ -2024,7 +2025,7 @@ for the C64 estimates how much BASIC memory the program leaves, so that
 `$0801` to the top of BASIC at `$A000`) minus the program (the PRG without its
 2-byte load address), minus 7 bytes for every distinct simple variable (names
 are told apart by their first two letters and the `$` or `%` suffix; `TI`,
-`TI$` and `ST` take nothing), minus the arrays. An array from a `DIM` with
+`TI$` and `ST` take nothing; `DS` and `DS$` are ordinary here), minus the arrays. An array from a `DIM` with
 number sizes takes 5 + 2 per dimension + elements * 5 (`%`: 2, `$`: 3); an
 array used with no `DIM` is counted as 10 (11 elements) per dimension. A `DIM`
 whose size is not a plain number (`DIM A(N)`, `DIM A(2*3)`) counts its header
@@ -2033,9 +2034,11 @@ its size is only known when the program runs. The status line says about how
 much is free and a warning appears under 2048 bytes free. It is an error (the
 build fails, no program is written) only when it is sure: the program text
 alone is over the limit, or the sum is negative with the top known, no array
-`DIM`med twice and the implicit arrays left out. Any other negative sum (an
-unreadable top, an array `DIM`med in two branches, or only the implicit arrays)
-is the warning, worded as an estimate. A program that sets
+`DIM`med twice, no `CLR` after a `DIM`, no `DIM` behind an `IF`, `GOTO`,
+`GOSUB`, `ON`, `END`, `STOP`, `RUN` or `RETURN`, and the implicit arrays left
+out. Any other negative sum (an unreadable top, a second `POKE` of 55 or 56,
+arrays that may not exist together, or only the implicit arrays) is the
+warning, worded as an estimate. `DS` and `DS$` count as variables on the C64. A program that sets
 the top of BASIC with constants (`POKE 56,128` and `POKE 55,0`) is measured
 against that top; a `POKE 55` or `56` with a value the build cannot read
 gives an info that the estimate assumes the default top. Another start address
@@ -2128,7 +2131,8 @@ are fine, because every long name becomes a short BASIC name of its own.
 A variable may share its name with a SUB, PROC or label (`title$` and
 `sub title`); both are still shortened. As a last check on the listing, every
 variable name the compiler writes must be at most two characters, must not be
-a reserved variable (`TI`, `TI$`, `ST`) and must not contain a keyword; a
+a reserved variable (`TI`, `TI$`, `ST`; `DS` and `DS$` are ordinary on the C64
+and reserved only on BASIC 3.5, 7.0 and 65) and must not contain a keyword; a
 violation is an error that names the source variable, its file and line, and
 the name written. Structured BASIC has no long-name output option.
 
@@ -4339,9 +4343,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     spellings of the same variable change too (`SC` and `SCARE` are one
     variable). A new name must be letters and digits, start with a letter, hold
     no keyword (`SCORE` holds `OR`) and not be the variable of another name in
-    the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
-    and `DS` are the system's and are refused (on the X16 `TI`, `TI$` and `ST`;
-    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts
+    the project (same first two letters, suffix and array); `TI`, `TI$` and
+    `ST` are the system's and are refused (in BASIC 3.5 and 7.0 also `DS` and
+    `DS$`; in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts
     everything back. In the X16 and BASIC 65 dialects the words of that BASIC
     count as keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are
     numbers and not variables, and a name next to `&` or `@`, or running on from
