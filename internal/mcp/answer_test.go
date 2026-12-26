@@ -280,6 +280,11 @@ func TestAnswerKeysQuietScreenIsNotDone(t *testing.T) {
 	if !strings.Contains(strings.Join(anyStrings(out["screen"]), "\n"), "DAY 2") {
 		t.Errorf("screen from before the key was handled: %v", out["screen"])
 	}
+	// d.Continue runs on its own goroutine, so the tool can return before the
+	// session has recorded the final Continue: wait for it (initial, feed, final).
+	for end := time.Now().Add(5 * time.Second); r.dbg.Count("Continue") < 3 && time.Now().Before(end); {
+		time.Sleep(2 * time.Millisecond)
+	}
 	calls := r.dbg.Calls()
 	lastRemove, lastContinue := -1, -1
 	for i, c := range calls {
