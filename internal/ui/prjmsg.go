@@ -157,6 +157,14 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_segment_overlap", args), true
 	case "prj_disk_no_target":
 		return s.tr.TF("prj_disk_no_target", args), true
+	case "prj_needs_unknown":
+		return s.tr.TF("prj_needs_unknown", args), true
+	case "prj_needs_cycle":
+		return s.tr.TF("prj_needs_cycle", args), true
+	case "prj_needs_many":
+		return s.tr.TF("prj_needs_many", args), true
+	case "bld_needs_failed":
+		return s.tr.TF("bld_needs_failed", args), true
 	case "prj_disk_in_disk":
 		return s.tr.TF("prj_disk_in_disk", args), true
 	case "prj_disk_empty":
@@ -413,6 +421,10 @@ var prjKeys = []string{
 	"prj_segment_size",
 	"prj_segment_overlap",
 	"prj_disk_no_target",
+	"prj_needs_unknown",
+	"prj_needs_cycle",
+	"prj_needs_many",
+	"bld_needs_failed",
 	"prj_disk_in_disk",
 	"prj_disk_empty",
 	"prj_disk_many",

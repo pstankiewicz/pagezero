@@ -187,6 +187,10 @@ type Target struct {
 	Assembler string    `toml:"assembler"`
 	Sources   []string  `toml:"sources"`
 	Segments  []Segment `toml:"segments"`
+	// Needs names targets that are built first, each once, in dependency
+	// order (a needed target may need others). A failing needed target stops
+	// the build.
+	Needs []string `toml:"needs"`
 	// The next three apply to C targets (language "c", or "auto" with a .c
 	// entry source).
 	Compiler    string   `toml:"compiler"`     // see Compilers; "" means "auto"
@@ -806,6 +810,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 	}
 	checkLoaderTargets(p, fold, add)
+	checkNeeds(p, add)
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
