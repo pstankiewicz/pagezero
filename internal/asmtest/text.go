@@ -56,12 +56,20 @@ func Message(tr Translator, p toolchain.Diagnostic) (string, bool) {
 	case "t65_fail":
 		d["Cycles"] = arg(1)
 		var det []string
-		for i := 2; i+2 < len(a); i += 3 {
+		for i := 2; i+3 < len(a); i += 4 {
 			what := a[i]
 			if what == "cycles" {
 				what = tr.T("t65_what_cycles")
 			}
-			det = append(det, tr.TF("t65_mismatch", map[string]any{"What": what, "Got": a[i+1], "Want": a[i+2]}))
+			md := map[string]any{"What": what, "Got": a[i+1], "Want": a[i+2]}
+			switch a[i+3] {
+			case HintROM:
+				det = append(det, tr.TF("t65_mismatch_rom", md))
+			case HintIO:
+				det = append(det, tr.TF("t65_mismatch_io", md))
+			default:
+				det = append(det, tr.TF("t65_mismatch", md))
+			}
 		}
 		d["Details"] = strings.Join(det, "; ")
 		return tr.TF("t65_fail", d), true

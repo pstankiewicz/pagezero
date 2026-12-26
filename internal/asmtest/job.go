@@ -73,8 +73,15 @@ func Problems(results []Result, errs []ParseError, lone bool) []toolchain.Diagno
 				if i == MaxMismatches {
 					break
 				}
-				args = append(args, m.What, m.Got, m.Want)
-				det = append(det, m.What+" = "+m.Got+", expected "+m.Want)
+				args = append(args, m.What, m.Got, m.Want, m.Hint)
+				d := m.What + " = " + m.Got + ", expected " + m.Want
+				switch m.Hint {
+				case HintROM:
+					d += " (reads the ROM; use ram[...] for the RAM underneath)"
+				case HintIO:
+					d += " (reads the I/O area; use ram[...] for the RAM underneath)"
+				}
+				det = append(det, d)
 			}
 			p.Message = "Test \"" + t.Name + "\" failed after " + cyc + " cycles: " + strings.Join(det, "; ")
 		case NeedsROM:

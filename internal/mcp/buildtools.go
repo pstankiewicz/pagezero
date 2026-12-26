@@ -58,7 +58,8 @@ var toolBuild = &tool{
 var toolTest = &tool{
 	name: "test", title: "Run the 6502 unit tests",
 	description: "Run the 6502 unit tests (the \"; @test\" comment lines of the assembler sources) on the built-in 6502 core, " +
-		"without VICE, as pagezero test does. Returns the passed, failed and needs_rom counts, one row per test and the problems.",
+		"without VICE, as pagezero test does. In a test, mem[addr]=bytes reads and writes memory as the CPU sees it (through the $01 banking: " +
+		"under a visible ROM or the I/O area it reads the ROM or I/O byte); ram[addr]=bytes always reads or writes the RAM underneath. Returns the passed, failed and needs_rom counts, one row per test and the problems.",
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: every target that has an assembler source.", 100),
 		"pattern": strProp("Run only the tests whose name contains this text (any case).", 200),

@@ -18,6 +18,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - `needs = ["drive"]` on a `[[targets]]`: building the target first builds the targets it needs, transitively, each once, in dependency order (IDE, `pagezero build`, `test`, MCP `build`/`run`/`test`/`game_test`). An unknown name or a cycle is an error that names it; a failing needed target stops the build and is named. Manual 8.2.
 - Structured BASIC: an information message on a `DO ... LOOP`, `WHILE ... WEND` or `REPEAT ... UNTIL` that starts 200 or more BASIC lines into the program. Its jump back is a GOTO to a lower line, which BASIC V2 finds by searching from the first line (about 60 cycles per line, every turn); the message gives lines and cycles and suggests `FOR ... NEXT`. EN and PL. Manual 7.
 - MCP `basic_cost` and the cost gutter's tooltip: every BASIC line with a jump back (GOTO, GOSUB or THEN to a line at or below it) carries `back_jump` (`to_line`, `lines_scanned`, `cycles`), and `back_jumps` lists the dearest ones with their source lines. Manual 3.5.
+- Unit tests (`; @test`): `ram[address]=bytes` sets or checks the RAM underneath whatever `$01` banks in (under BASIC, KERNAL, character ROM or I/O), in every form of `mem[...]`, which reads as the CPU does, through `$01`. A failed `mem[...]` check whose RAM would have matched says "reads the ROM; use ram[...] for the RAM underneath". Manual 10.1.
 
 ### Changed
 

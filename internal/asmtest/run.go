@@ -44,7 +44,17 @@ const (
 // what the test expected, as text ("A", "$31", "$30").
 type Mismatch struct {
 	What, Got, Want string
+	// Hint is set for a mem[...] check that failed at an address under a
+	// visible ROM or the I/O area while the RAM underneath held the wanted
+	// byte: HintROM or HintIO. Empty otherwise.
+	Hint string
 }
+
+// The hints of a Mismatch.
+const (
+	HintROM = "rom" // the address reads BASIC, KERNAL or the character ROM
+	HintIO  = "io"  // the address reads the I/O area
+)
 
 // The codes of a Result with Status Error or NeedsROM.
 const (
@@ -333,7 +343,12 @@ func (m *machine) run(ctx context.Context, t *Test, lookup func(string) []int64)
 		case KindMem:
 			a := r.addr(it.Addr)
 			for i, v := range it.Values {
-				m.Write(a+uint16(i), r.byte(v))
+				if it.RAM {
+					m.ram[a+uint16(i)] = r.byte(v)
+					m.mark(a + uint16(i))
+				} else {
+					m.Write(a+uint16(i), r.byte(v))
+				}
 			}
 		}
 		if r.code != "" {
@@ -398,8 +413,21 @@ func (m *machine) run(ctx context.Context, t *Test, lookup func(string) []int64)
 					break
 				}
 				at := a + uint16(i)
-				if got := m.Read(at); got != want {
-					res.Mismatches = append(res.Mismatches, Mismatch{What: "mem[" + hex16(at) + "]", Got: hex8(got), Want: hex8(want)})
+				if it.RAM {
+					if got := m.ram[at]; got != want {
+						res.Mismatches = append(res.Mismatches, Mismatch{What: "ram[" + hex16(at) + "]", Got: hex8(got), Want: hex8(want)})
+					}
+				} else if got := m.Read(at); got != want {
+					mm := Mismatch{What: "mem[" + hex16(at) + "]", Got: hex8(got), Want: hex8(want)}
+					if m.ram[at] == want {
+						switch m.romAt(at) {
+						case "BASIC", "KERNAL", "CHAR":
+							mm.Hint = HintROM
+						case "IO":
+							mm.Hint = HintIO
+						}
+					}
+					res.Mismatches = append(res.Mismatches, mm)
 				}
 			}
 		case KindCycles:
