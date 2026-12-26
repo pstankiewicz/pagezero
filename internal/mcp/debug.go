@@ -41,6 +41,9 @@ type runState struct {
 	stackMark *stackMark
 	// ranTarget is the target the last run started (empty: none yet).
 	ranTarget string
+	// chain is the last comparison of the BASIC text in memory with the
+	// targets' outputs (basicchain.go), guarded by cmu.
+	chain *chainMatch
 	// cartRun says that the last run started a cartridge target, whose
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
@@ -168,6 +171,9 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		}
 		m["registers"] = regsJSON(sp.Registers)
 		heapROMStop(ctx, d, m, sp.PC, s.cartRun)
+		if !sp.HasLine {
+			s.basicChain(ctx, d, m)
+		}
 	}
 	return m
 }

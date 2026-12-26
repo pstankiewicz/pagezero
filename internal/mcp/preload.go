@@ -74,4 +74,3 @@ func (s *Server) targetPreload(ctx context.Context, p *project.Project, target, 
 	}
 	return blocks, nil
 }
-
