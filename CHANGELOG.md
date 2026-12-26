@@ -10,10 +10,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
-### Added
-
-- MCP `basic_heap` has a `stack` object for a paused C64: SP, bytes used and free, the BASIC FOR and GOSUB frames with their lines and loop variables, and a note when under 16 bytes are free (a `?OUT OF MEMORY` then comes from the CPU stack, not the heap). `mark: true` fills the unused stack with a pattern, and a later call reports the lowest stack pointer reached (an estimate). Manual 3.5.
-
 ## [1.10.3] - 2026-12-26
 
 ### Fixed
@@ -22,6 +18,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MCP `basic_heap` has a `stack` object for a paused C64: SP, bytes used and free, the BASIC FOR and GOSUB frames with their lines and loop variables, and a note when under 16 bytes are free (a `?OUT OF MEMORY` then comes from the CPU stack, not the heap). `mark: true` fills the unused stack with a pattern, and a later call reports the lowest stack pointer reached (an estimate). Manual 3.5.
 - BASIC builds (C64, V2 and structured) estimate the memory left: program, 7 bytes per variable, arrays from `DIM` (non-constant sizes named unknown) against 38911 or the top of constant `POKE 55/56`. In the status line and as `basic_memory` in `build -json` and MCP `build`/`run`. Warns under 2048 free, errors when surely over. Strings not counted. Manual 7, 3.5.
 - MCP: `run` keeps VICE's normal sound like the IDE; `sound: false` starts it with `-sounddev dummy` (no audio device, but the SID stops, so SID random at $D41B returns constants). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
 - MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
