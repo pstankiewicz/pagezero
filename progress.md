@@ -114,3 +114,4 @@ history of this file.
 - 2026-12-25: release 1.10.0 prepared (BASIC line cost and profile, MCP basic_cost/profile/answer_keys, structured BASIC constant folding)
 - 2026-12-25: release 1.10.1 prepared (MCP run warp/ti fixes, stopped-emulator answers, profile file names and SUB spans)
 - 2026-12-26: release 1.10.2 prepared (MCP write_memory/basic_heap, stop details, BASIC-only target, long monitor lines, answer_keys)
+- 2026-12-26: release 1.10.3 prepared (structured BASIC SUB name clash, BASIC memory estimate, LIST length warning, MCP vice_log/sound/idle timeout)
