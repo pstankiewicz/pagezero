@@ -497,6 +497,9 @@ func (s *state) describe(st ide.Status) string {
 		}
 		var re *ide.RunError
 		if errors.As(st.Err, &re) {
+			if m, ok := s.preloadRunStatus(re.Err); ok {
+				return m
+			}
 			return s.tr.TF("status_run_error", map[string]any{"Err": s.viceErrText(re.Err)})
 		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})

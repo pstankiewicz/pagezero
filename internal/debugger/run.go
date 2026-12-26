@@ -437,6 +437,20 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 		release()
 		return err
 	}
+	// A run checkpoint of an earlier start that was never hit (a program
+	// that did not reach RUN) must not write its old blocks into this run.
+	s.mu.Lock()
+	old := s.preloadCP
+	s.preloadCP, s.preload = 0, nil
+	if old != 0 {
+		delete(s.cps, old)
+	}
+	s.mu.Unlock()
+	if old != 0 {
+		cctx, cancel := s.callCtx(ctx)
+		_ = c.CheckpointDelete(cctx, old)
+		cancel()
+	}
 	if len(opt.Preload) > 0 {
 		cctx, cancel := s.callCtx(ctx)
 		op := &operation{}

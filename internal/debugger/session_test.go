@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/preload"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -1391,5 +1392,33 @@ func TestStepOutNativeSkippedIRQ(t *testing.T) {
 	st, _ := s.WaitStopped(ctx)
 	if st.Reason != ReasonStep || st.PC != 0x0812 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+// A restart sets a new run checkpoint for its own blocks; the one of the
+// start before, never hit, is taken out so it cannot write old blocks.
+func TestAutostartReplacesAnUnhitPreloadCheckpoint(t *testing.T) {
+	s, f, _ := attach(t, Options{})
+	ctx := ctxT(t, 5*time.Second)
+	old := []preload.Block{{Name: "old", Addr: 0xC200, Data: []byte{1}}}
+	fresh := []preload.Block{{Name: "new", Addr: 0xC300, Data: []byte{2}}}
+	if err := s.Autostart(ctx, "/tmp/a.prg", AutostartOptions{Preload: old}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.cpAt(preloadRunHook)); n != 1 {
+		t.Fatalf("run checkpoints after the first start: %d", n)
+	}
+	if err := s.Autostart(ctx, "/tmp/a.prg", AutostartOptions{Preload: fresh}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.cpAt(preloadRunHook)); n != 1 {
+		t.Fatalf("run checkpoints after the restart: %d", n)
+	}
+	// A restart without blocks leaves none.
+	if err := s.Autostart(ctx, "/tmp/a.prg", AutostartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.cpAt(preloadRunHook)); n != 0 {
+		t.Fatalf("run checkpoints after a start without blocks: %d", n)
 	}
 }

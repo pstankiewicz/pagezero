@@ -577,6 +577,7 @@ func (s *Session) forgetInstalledLocked() {
 		p.nums, p.installed = nil, false
 	}
 	s.startCP = 0
+	s.preloadCP, s.preload = 0, nil
 	s.op = nil
 	s.irq = interruptState{want: s.irq.want}
 	if s.basicErr != nil {

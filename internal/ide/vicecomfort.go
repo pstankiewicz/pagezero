@@ -226,8 +226,23 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 	if gone {
 		return fail(ErrNoReload)
 	}
+	// The preloaded targets are built again too, so a restart never writes
+	// blocks of an older build.
+	var blocks []preload.Block
+	if specs := PreloadSpecs(job.Project, job.Target, job.Preload); len(specs) > 0 {
+		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, c.deps.Build, bopts, res.Output)
+		if err != nil {
+			if ctx.Err() != nil {
+				return func(st *Status) { st.Kind = KindCancelled }
+			}
+			return fail(&RunError{Err: err})
+		}
+	}
+	c.mu.Lock()
+	l.preload = blocks
+	c.mu.Unlock()
 	d.reloaded(ctx, res)
-	err = c.restartDebug(ctx, d, res, inject, l.preload, l.sess.Exited())
+	err = c.restartDebug(ctx, d, res, inject, blocks, l.sess.Exited())
 	c.mu.Lock()
 	gone = c.sess != l
 	c.mu.Unlock()

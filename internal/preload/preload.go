@@ -5,6 +5,9 @@ package preload
 
 import (
 	"fmt"
+	"strconv"
+
+	"pagezero/internal/toolchain"
 )
 
 // Limits of one run.
@@ -16,6 +19,19 @@ const (
 	IOStart = 0xD000
 	IOEnd   = 0xDFFF
 )
+
+// Err makes an error that PageZero words itself: key is the ID of its
+// localized message and args are its values ({{.Arg1}}, {{.Arg2}} and so on);
+// format is the English text, which Error returns (every arg is a string).
+func Err(key, format string, args ...string) error {
+	a := make([]any, len(args))
+	for i, s := range args {
+		a[i] = s
+	}
+	return &toolchain.Keyed{Key: key, Arg: toolchain.PackArgs(args), Msg: fmt.Sprintf(format, a...)}
+}
+
+func hex(v int) string { return fmt.Sprintf("$%04X", v) }
 
 // Block is bytes at an address of the C64's 64 KiB.
 type Block struct {
@@ -32,14 +48,14 @@ func (b Block) End() int { return int(b.Addr) + len(b.Data) }
 // and the data.
 func FromPRG(name string, prg []byte) (Block, error) {
 	if len(prg) < 3 {
-		return Block{}, fmt.Errorf("%s has no data (a PRG file is a load address and at least one byte)", name)
+		return Block{}, Err("preload_no_data", "preload %s has no data (a PRG file is a load address and at least one byte)", name)
 	}
 	b := Block{Name: name, Addr: uint16(prg[0]) | uint16(prg[1])<<8, Data: prg[2:]}
 	if b.End() > 0x10000 {
-		return Block{}, fmt.Errorf("%s runs past $FFFF (loads at $%04X, %d bytes)", name, b.Addr, len(b.Data))
+		return Block{}, Err("preload_past", "preload %s runs past $FFFF (loads at %s, %s bytes)", name, hex(int(b.Addr)), strconv.Itoa(len(b.Data)))
 	}
 	if int(b.Addr) <= IOEnd && b.End() > IOStart {
-		return Block{}, fmt.Errorf("%s ($%04X to $%04X) touches the I/O area $D000 to $DFFF", name, b.Addr, b.End()-1)
+		return Block{}, Err("preload_io", "preload %s (%s to %s) touches the I/O area $D000 to $DFFF", name, hex(int(b.Addr)), hex(b.End()-1))
 	}
 	return b, nil
 }
@@ -50,20 +66,20 @@ func FromPRG(name string, prg []byte) (Block, error) {
 // range is not known (a disk), and nothing is compared with it.
 func Check(blocks []Block, mainStart, mainEnd int, mainName string) error {
 	if len(blocks) > MaxBlocks {
-		return fmt.Errorf("too many preload blocks (%d, the limit is %d)", len(blocks), MaxBlocks)
+		return Err("preload_too_many", "too many preload blocks (%s, the limit is %s)", strconv.Itoa(len(blocks)), strconv.Itoa(MaxBlocks))
 	}
 	total := 0
 	for i, b := range blocks {
 		total += len(b.Data)
 		if total > MaxBytes {
-			return fmt.Errorf("the preload blocks are over %d bytes together", MaxBytes)
+			return Err("preload_too_big", "the preload blocks are over %s bytes together", strconv.Itoa(MaxBytes))
 		}
 		if mainEnd > mainStart && int(b.Addr) < mainEnd && mainStart < b.End() {
-			return fmt.Errorf("preload %s ($%04X to $%04X) overlaps the program %s ($%04X to $%04X); move one of them", b.Name, b.Addr, b.End()-1, mainName, mainStart, mainEnd-1)
+			return Err("preload_overlap_main", "preload %s (%s to %s) overlaps the program %s (%s to %s); move one of them", b.Name, hex(int(b.Addr)), hex(b.End()-1), mainName, hex(mainStart), hex(mainEnd-1))
 		}
 		for _, o := range blocks[:i] {
 			if int(b.Addr) < o.End() && int(o.Addr) < b.End() {
-				return fmt.Errorf("preload %s ($%04X to $%04X) overlaps preload %s ($%04X to $%04X)", b.Name, b.Addr, b.End()-1, o.Name, o.Addr, o.End()-1)
+				return Err("preload_overlap", "preload %s (%s to %s) overlaps preload %s (%s to %s)", b.Name, hex(int(b.Addr)), hex(b.End()-1), o.Name, hex(int(o.Addr)), hex(o.End()-1))
 			}
 		}
 	}
