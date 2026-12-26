@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `needs = ["drive"]` on a `[[targets]]`: building the target first builds the targets it needs, transitively, each once, in dependency order (IDE, `pagezero build`, `test`, MCP `build`/`run`/`test`/`game_test`). An unknown name or a cycle is an error that names it; a failing needed target stops the build and is named. Manual 8.2.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

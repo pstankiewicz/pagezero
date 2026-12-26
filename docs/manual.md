@@ -3170,6 +3170,7 @@ Other keys of a target:
 | `compiler` | C targets; BASIC targets | C: `auto`, `cc65`, `oscar64`, `llvm-mos`. BASIC: `mospeed` |
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
+| `needs` | any target | names of targets built first, e.g. `needs = ["drive"]`; see below |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
@@ -3178,6 +3179,17 @@ Other keys of a target:
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
+
+**`needs`.** `needs = ["drive"]` makes every build of the target (IDE Build
+and Run, `pagezero build`, `pagezero test`, MCP `build`, `run`, `test` and
+`game_test`) build the target `drive` first. A needed target may need others:
+all are built in dependency order, each once per build, before the target
+itself. Use it when a source includes a file another target writes, such as
+`!binary "../build/drive.prg",,2`, so a changed drive source is rebuilt before
+main and a fresh copy builds from nothing. An unknown name is an error that
+lists the known targets; targets that need each other (or themselves) are an
+error that names the cycle. If a needed target fails, the build stops and the
+Problems panel names it. The `programs` of a disk are built the same way.
 
 All paths are inside the project folder; `..`, absolute paths and links
 that leave the folder are refused. Windows paths with backslashes and drive

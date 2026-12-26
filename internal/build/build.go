@@ -109,6 +109,9 @@ type Options struct {
 	Settings settings.Settings
 	// vars is what the variables pre-step made (set by Build).
 	vars *VarsResult
+	// needsDone holds the needed targets already built by this build, so a
+	// target several others need is built once (see buildNeeds).
+	needsDone map[string]bool
 	// Profile is "debug" or "release"; empty uses the project's default.
 	Profile string
 	// Timeout bounds the external tools (default toolchain.DefaultTimeout).
@@ -243,6 +246,12 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		return &Result{Target: targetName, Diagnostics: vd}, nil
 	}
 	opts.vars = vars
+	if res, err := buildNeeds(ctx, p, targetName, &opts); res != nil || err != nil {
+		if res != nil && len(vd) > 0 {
+			res.Diagnostics = append(vd, res.Diagnostics...)
+		}
+		return res, err
+	}
 	res, err := buildTarget(ctx, p, targetName, opts)
 	if res != nil && len(vd) > 0 {
 		res.Diagnostics = append(vd, res.Diagnostics...)
