@@ -51,6 +51,10 @@ type MemoryEstimate struct {
 	// Redim says an array is DIMmed more than once (maybe in different
 	// branches): only the first is counted, so the estimate is uncertain.
 	Redim bool
+	// DimUncertain says the DIMs cannot be added up: the program has a CLR, or
+	// a DIM that is not reached straight from its start (after an IF, GOTO,
+	// GOSUB, ON, END, STOP, RUN or RETURN), so arrays may not exist together.
+	DimUncertain bool
 	// Vars and ArrayCount count the distinct simple variables and arrays.
 	Vars, ArrayCount int
 }
@@ -92,6 +96,7 @@ func EstimateMemory(src []byte, d *Dialect, prgSize, load, top int) MemoryEstima
 		}
 	}
 	est.Redim = s.redim
+	est.DimUncertain = s.clr || s.uncertain
 	est.Limit = est.Top - load
 	est.Free = est.Limit - est.Program - est.Variables - est.Arrays
 	return est
@@ -114,10 +119,16 @@ type memScanner struct {
 	hasHi    bool
 	topBad   bool
 	redim    bool
+	d        *Dialect
+	// uncertain: the DIMs cannot be added up: a CLR, or a DIM that is not
+	// reached straight from the start of the program.
+	uncertain bool
+	branched  bool // a GOTO, GOSUB, IF or ON was seen on an earlier line
+	clr       bool
 }
 
 func memScan(src []byte, d *Dialect) *memScanner {
-	s := &memScanner{simple: map[string]bool{}, declared: map[string]memArray{}, implicit: map[string]memArray{}}
+	s := &memScanner{simple: map[string]bool{}, declared: map[string]memArray{}, implicit: map[string]memArray{}, d: d}
 	lx := Lexer{Dialect: d}
 	for pos := 0; pos <= len(src); {
 		end := bytes.IndexByte(src[pos:], '\n')
@@ -250,7 +261,15 @@ func (s *memScanner) scan(i, end int) {
 	for ; i < end; i++ {
 		switch t := s.toks[i]; {
 		case s.isKw(i, "dim"):
+			if s.branched {
+				s.uncertain = true
+			}
 			i = s.dimList(i + 1)
+		case s.isKw(i, "clr"):
+			s.clr = true
+		case s.isKw(i, "if"), s.isKw(i, "goto"), s.isKw(i, "gosub"), s.isKw(i, "on"), s.isKw(i, "go"),
+			s.isKw(i, "end"), s.isKw(i, "stop"), s.isKw(i, "run"), s.isKw(i, "return"):
+			s.branched = true
 		case s.isKw(i, "fn"):
 			// DEF FN and a call: the function has an entry in the variable table.
 			if i+1 < len(s.toks) && s.toks[i+1].Kind == syntax.Plain {
@@ -270,7 +289,7 @@ func (s *memScanner) scan(i, end int) {
 				}
 				continue
 			}
-			if k := VarKey(name, suf, false, false); !ReservedVar(k) {
+			if k := VarKey(name, suf, false, false); !ReservedVarIn(s.d, k) {
 				s.simple[k] = true
 			}
 		}
@@ -324,19 +343,23 @@ func (s *memScanner) poke(i int) {
 		s.topBad = true
 		return
 	}
+	// A second POKE of the same byte (lowered at the start, restored at the
+	// end): which one counts depends on the flow, so the top is not known.
 	if addr == "55" {
+		s.topBad = s.topBad || s.hasLo
 		s.lo, s.hasLo = int(v), true
 	} else {
+		s.topBad = s.topBad || s.hasHi
 		s.hi, s.hasHi = int(v), true
 	}
 }
 
 // Certain says the program does not fit for sure: its text alone is over the
-// limit, or the total is over it with the top known, no array DIMmed twice and
-// the implicit arrays left out. Otherwise a negative Free is only a warning.
+// limit, or the total is over it with the top known, no array DIMmed twice, no
+// CLR or DIM behind a branch (DimUncertain) and the implicit arrays left out. Otherwise a negative Free is only a warning.
 func (e MemoryEstimate) Certain() bool {
 	if e.Free >= 0 {
 		return false
 	}
-	return e.Program > e.Limit || (e.TopKnown && !e.Redim && e.Free+e.Implicit < 0)
+	return e.Program > e.Limit || (e.TopKnown && !e.Redim && !e.DimUncertain && e.Free+e.Implicit < 0)
 }

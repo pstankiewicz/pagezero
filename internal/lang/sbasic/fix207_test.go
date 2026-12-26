@@ -77,3 +77,40 @@ func TestCheckEmittedSystemNames(t *testing.T) {
 		t.Fatalf("TI$ lost:\n%s", res.Text)
 	}
 }
+
+// DS and DS$ are ordinary variables on the C64 (BASIC V2): only BASIC 3.5,
+// 7.0 and 65 reserve them (audit 72, R72-B1).
+func TestDSIsOrdinaryOnV2(t *testing.T) {
+	for _, src := range []string{
+		"ds = 1\nprint ds\n",
+		"ds$ = \"a\"\nprint ds$\n",
+		"distance = 1\ndist = 2\nprint distance; dist\n",
+	} {
+		res, ds := compile(src)
+		if HasErrors(ds) {
+			t.Errorf("%q: %v", src, ds)
+		}
+		if len(res.Text) == 0 {
+			t.Errorf("%q: no output", src)
+		}
+	}
+	for _, c := range []struct {
+		d    *basic.Dialect
+		want string
+	}{{basic.V2, ""}, {basic.BASIC7, "sb_emit_reserved"}, {basic.BASIC35, "sb_emit_reserved"}} {
+		cc := &compiler{
+			dialect:  c.d,
+			names:    map[string]string{"ds": "ds"},
+			labelTok: map[string]tok{},
+			items:    []item{{toks: []tok{{kind: kName, text: "ds$", line: 1}}}},
+		}
+		cc.checkEmitted()
+		got := ""
+		if len(cc.diags) > 0 {
+			got = cc.diags[0].Key
+		}
+		if got != c.want {
+			t.Errorf("%s: key %q, want %q", c.d.ID, got, c.want)
+		}
+	}
+}

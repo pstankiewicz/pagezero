@@ -118,8 +118,11 @@ func TestReservedVarIn(t *testing.T) {
 	if !ReservedVarIn(BASIC65, "EL") || !ReservedVarIn(BASIC65, "DT$") || !ReservedVarIn(BASIC65, "DS") {
 		t.Error("basic65")
 	}
-	if ReservedVarIn(nil, "ER") || !ReservedVarIn(nil, "DS$") {
+	if ReservedVarIn(nil, "ER") || ReservedVarIn(nil, "DS$") || ReservedVarIn(V2, "DS") || !ReservedVarIn(nil, "TI") {
 		t.Error("v2")
+	}
+	if !ReservedVarIn(BASIC7, "DS$") || !ReservedVarIn(BASIC35, "DS") || ReservedVarIn(TSB, "DS") {
+		t.Error("basic 3.5/7")
 	}
 }
 
