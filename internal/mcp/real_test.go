@@ -218,3 +218,36 @@ func TestRealWriteMemory(t *testing.T) {
 	}
 	r.ok("stop", nil)
 }
+
+// basic_heap stack part against a real VICE: the FOR and GOSUB frames of a
+// program parked inside two loops and a GOSUB, and the mark.
+func TestRealBasicHeapStack(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 for i=1 to 5\n20 for j=5 to 1 step -1\n30 gosub 100\n40 next j\n50 next i\n60 end\n100 poke 49152,peek(49152)+1:goto 100\n",
+		"src/game.asm":  realGame,
+	})
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	time.Sleep(3 * time.Second)
+	r.ok("pause", nil)
+	out := r.ok("basic_heap", map[string]any{"mark": true})
+	st, _ := out["stack"].(map[string]any)
+	if st == nil || st["frames_found"] != true || st["for_frames"] != 2.0 || st["gosub_frames"] != 1.0 {
+		t.Fatalf("stack %v", out["stack"])
+	}
+	fr := st["frames"].([]any)
+	if len(fr) != 3 || fr[2].(map[string]any)["variable"] != "I" || fr[1].(map[string]any)["variable"] != "J" || fr[0].(map[string]any)["line"] != 30.0 {
+		t.Fatalf("frames %v", fr)
+	}
+	r.ok("resume", nil)
+	time.Sleep(time.Second)
+	r.ok("pause", nil)
+	out = r.ok("basic_heap", nil)
+	st, _ = out["stack"].(map[string]any)
+	if st["low_water"] == nil {
+		t.Fatalf("low water %v", st)
+	}
+	r.ok("stop", nil)
+}
