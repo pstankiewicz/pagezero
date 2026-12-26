@@ -246,28 +246,55 @@ var toolAnswerKeys = &tool{
 			return false
 		})
 		// No key the tool fed stays unread when it returns: what the program
-		// has not taken of the last feed goes out of the buffer again.
+		// has not taken of the last feed goes out of the buffer again. Not
+		// while the KERNAL is in the middle of taking a key (see
+		// kernalBufBusy): a running program is let go a moment and halted
+		// again, a few times; after that, or on a stopped program, the
+		// buffer stays as it is and buffer_left shows it.
 		takeBack := func() (int, []byte, bool) {
-			if st := d.Status(); !st.Active || st.State == debugger.Exited {
-				return 0, nil, false
+			for try := 0; ; try++ {
+				if st := d.Status(); !st.Active || st.State == debugger.Exited {
+					return 0, nil, false
+				}
+				var (
+					back int
+					left []byte
+					busy bool
+				)
+				err := ctl.WithHalted(func(h debugger.Halted) error {
+					var err error
+					back, left, busy, err = takeBackKeys(h, lastFed)
+					return err
+				})
+				if err != nil {
+					return 0, nil, false
+				}
+				if !busy || try+1 >= takeBackTries || d.Status().Stopped() {
+					return back, left, true
+				}
+				time.Sleep(takeBackRetry)
 			}
-			var (
-				back int
-				left []byte
-			)
-			err := ctl.WithHalted(func(h debugger.Halted) error {
-				var err error
-				back, left, err = takeBackKeys(h, lastFed)
-				return err
-			})
-			return back, left, err == nil
+		}
+		// Before every return: the hooks go out and must have reached the
+		// emulator, then a stop at one is let go (unless something else
+		// stopped the program); else the program could stay stopped at a
+		// breakpoint that is gone.
+		finish := func() {
+			cleanup()
+			hooks := []uint16{hookGetin, hookInput}
+			if reason == "stopped" {
+				hooks = nil // the program stays at the stop that ended the call
+			}
+			s.afterHooks(ctx, d, hooks...)
 		}
 		if feedErr != nil {
 			takeBack()
+			finish()
 			return screenError(feedErr)
 		}
 		if ctx.Err() != nil {
 			takeBack()
+			finish()
 			return errResult("Cancelled.")
 		}
 		if !done || reason == "" {
@@ -286,6 +313,7 @@ var toolAnswerKeys = &tool{
 			}
 			if ctx.Err() != nil {
 				takeBack()
+				finish()
 				return errResult("Cancelled.")
 			}
 		}
@@ -295,17 +323,8 @@ var toolAnswerKeys = &tool{
 		if unfed > 0 && answers > 0 {
 			answers--
 		}
-		// Leave the program running unless something else stopped it. The
-		// hooks go out first and must have reached the emulator: else the
-		// program could stop at one again after the tool let it go, and stay
-		// stopped at a breakpoint that is gone.
-		cleanup()
-		syncCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		d.WaitBreakpointsSynced(syncCtx)
-		cancel()
-		if st := d.Status(); reason != "stopped" && st.Stopped() && st.Stop != nil && (st.Stop.PC == hookGetin || st.Stop.PC == hookInput) {
-			d.Continue()
-		}
+		// Leave the program running unless something else stopped it.
+		finish()
 		if sh, err := s.readScreen(mach, false, unicode); err == nil {
 			lines = sh.lines()
 		}
@@ -335,37 +354,82 @@ var toolAnswerKeys = &tool{
 // keys that are left. Every feed starts with an empty buffer (the hooks need
 // $C6 = 0) and the KERNAL reads from the front, so the unread keys of the
 // feed are its tail at the front of the buffer; keys behind them are not the
-// tool's and stay.
-func takeBackKeys(h debugger.Halted, fed []byte) (int, []byte, error) {
+// tool's and stay. When the CPU is in the KERNAL's buffer code (busy, see
+// kernalBufBusy) nothing is changed and left is the whole buffer.
+func takeBackKeys(h debugger.Halted, fed []byte) (back int, left []byte, busy bool, err error) {
 	cnt, err := h.Read(debugger.BankRAM, keyCount, 1)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, false, err
 	}
 	n := int(cnt[0])
 	if n == 0 {
-		return 0, nil, nil
+		return 0, nil, false, nil
 	}
 	if n > kernalBufMax {
-		return 0, nil, fmt.Errorf("the keyboard buffer count $C6 is %d", n)
+		return 0, nil, false, fmt.Errorf("the keyboard buffer count $C6 is %d", n)
 	}
 	buf, err := h.Read(debugger.BankRAM, keyBuf, n)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, false, err
 	}
 	j := unreadFed(buf, fed)
 	if j == 0 {
-		return 0, buf, nil
+		return 0, buf, false, nil
+	}
+	pc, err := h.PC()
+	if err != nil {
+		return 0, buf, false, err
+	}
+	if kernalBufBusy(pc) {
+		return 0, buf, true, nil
 	}
 	rest := append([]byte(nil), buf[j:]...)
 	if len(rest) > 0 {
 		if err := h.Write(debugger.BankRAM, keyBuf, rest); err != nil {
-			return 0, buf, err
+			return 0, buf, false, err
 		}
 	}
 	if err := h.Write(debugger.BankRAM, keyCount, []byte{byte(len(rest))}); err != nil {
-		return 0, buf, err
+		return 0, buf, false, err
 	}
-	return j, rest, nil
+	return j, rest, false, nil
+}
+
+// How often the take-back halts a running program that is in the KERNAL's
+// buffer code, and how long it lets it run in between.
+const (
+	takeBackTries = 5
+	takeBackRetry = 10 * time.Millisecond
+)
+
+// kernalBufBusy says whether pc is in C64 KERNAL code that has read the
+// keyboard buffer count $C6 and acts on it, so that a change of $C6 and of
+// the buffer now corrupts memory or the buffer (audit 73, R73-P2). The
+// addresses are those of KERNAL 901227-03:
+//   - $E5B4-$E5C5, the buffer read (LP2: "LDY $0277 / LDX #0 / LDA $0278,X /
+//     STA $0277,X / INX / CPX $C6 / BNE / DEC $C6"): with $C6 lowered under X
+//     the loop runs until X wraps and copies 255 bytes over $0278-$0376
+//     (the vectors at $0314) and $C6 ends as $FF;
+//   - $F144-$F149 in GETIN, after "LDA $C6" found keys: "BEQ / SEI / JMP
+//     $E5B4";
+//   - $E5CF-$E5E9 in the input line wait, after "LDA $C6" found keys:
+//     "STA $CC / STA $0292 / BEQ / SEI / ... / JSR $EA13 / JSR $E5B4", with
+//     the cursor routine it calls on the way, $EA13-$EA30;
+//   - $EB37-$EB41 in the keyboard scan, between "LDX $C6" and "STX $C6",
+//     which would undo the take-back with stale keys.
+//
+// A halt in an interrupt handler that interrupted one of these before its
+// SEI is not seen (only the PC is known).
+func kernalBufBusy(pc uint16) bool {
+	switch {
+	case pc >= 0xE5B4 && pc <= 0xE5C5,
+		pc >= 0xF144 && pc <= 0xF149,
+		pc >= 0xE5CF && pc <= 0xE5E9,
+		pc >= 0xEA13 && pc <= 0xEA30,
+		pc >= 0xEB37 && pc <= 0xEB41:
+		return true
+	}
+	return false
 }
 
 // unreadFed returns how many keys at the front of buf are the unread tail of
@@ -536,12 +600,8 @@ func (s *Server) waitForKeyWait(ctx context.Context, ctl *ide.Controller, ws *cl
 	})
 	cleanup()
 	// The hooks must be gone from the emulator before the program goes on,
-	// else it could stop at one again and stay stopped.
-	syncCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	dbg.WaitBreakpointsSynced(syncCtx)
-	cancel()
-	if st := dbg.Status(); hit && st.Stopped() {
-		dbg.Continue()
-	}
+	// else it could stop at one again and stay stopped; then any stop at
+	// one is let go, also one the wait above did not see.
+	s.afterHooks(ctx, dbg, hookGetin, hookInput)
 	return hit, nil
 }

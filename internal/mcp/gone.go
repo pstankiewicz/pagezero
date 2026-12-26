@@ -10,6 +10,7 @@ import (
 
 // Why the emulator is gone: the first call that finds it ended says by whom,
 // with what exit status, with its last output and where the program last was.
+// Later calls give their short refusal only (vice_log keeps the output).
 
 // Who ended the emulator, when this server did.
 const (
@@ -20,7 +21,7 @@ const (
 // noteEnd records who is about to end the emulator.
 func (s *Server) noteEnd(by string) {
 	s.cmu.Lock()
-	s.endedBy = by
+	s.endedBy, s.goneTold = by, false
 	s.cmu.Unlock()
 }
 
@@ -34,12 +35,13 @@ func (s *Server) noteStop(pc uint16) {
 // forgetEnd clears the notes of the previous emulator at a new run.
 func (s *Server) forgetEnd() {
 	s.cmu.Lock()
-	s.endedBy, s.hasLastPC = "", false
+	s.endedBy, s.hasLastPC, s.goneTold = "", false, false
 	s.cmu.Unlock()
 }
 
 // goneNote says why the emulator of this server is not running, or "" when it
-// runs, none was started, or the status gives no reason.
+// runs, none was started, or a call was told already since it ended (the
+// note is given once).
 func (s *Server) goneNote(ctl *ide.Controller) string {
 	st := ctl.Status()
 	if st.Running || st.Busy {
@@ -50,8 +52,12 @@ func (s *Server) goneNote(ctl *ide.Controller) string {
 		return ""
 	}
 	s.cmu.Lock()
-	by, pc, hasPC := s.endedBy, s.lastPC, s.hasLastPC
+	by, pc, hasPC, told := s.endedBy, s.lastPC, s.hasLastPC, s.goneTold
+	s.goneTold = true
 	s.cmu.Unlock()
+	if told {
+		return ""
+	}
 	var b strings.Builder
 	b.WriteString("The emulator has ended: ")
 	switch {
