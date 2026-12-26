@@ -599,8 +599,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   targets named in the `preload` key of the target that runs ([section
   8.2](#82-targets)) are added without any argument, and that key is what
   `game_test`, `basic_cost` and `profile` (built-in emulator) use too, as they
-  take no `preload` argument. VICE gets the bytes through the monitor after
-  the launch and before the autostart (the autostart's reset keeps RAM); a game
+  take no `preload` argument. The autostart's reset sets RAM to VICE's start
+  pattern, so the bytes go in after it: under the debugger at BASIC's RUN (the
+  program is loaded and has not started); in a plain run the autostart only
+  loads, the bytes are written, and RUN is typed. So on VICE the program must
+  start with BASIC's RUN (a BASIC program, a `SYS` line at `$0801`, or a disk
+  whose first file is one); a `.prg` that loads elsewhere is refused. A game
   test writes them after its boot to the BASIC prompt; the built-in emulator
   writes them when the program is loaded. Errors name the item: an unknown
   target, the target itself, a target that does not build, a file that is not a

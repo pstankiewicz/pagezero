@@ -415,15 +415,16 @@ type AutostartOptions struct {
 	// where a loader has installed a BASIC extension (the disk version of
 	// TSB). The machine must be at the BASIC prompt.
 	Inject bool
-	// Preload is put into RAM (under any ROM) before the autostart: the
-	// reset of the autostart keeps RAM, so the program finds it there.
+	// Preload is put into RAM (under any ROM) after the autostart's reset
+	// and before the program starts: at BASIC's RUN, so the program must
+	// start with RUN (a BASIC start at the machine's BASIC address).
 	Preload []preload.Block
 }
 
 // Autostart makes VICE load and run a file, given by a path on VICE's side.
 func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptions) error {
 	if opt.Inject {
-		return s.startInjected(ctx, path)
+		return s.startInjected(ctx, path, opt.Preload)
 	}
 	body, err := binmon.AutostartBody(path, true, 0)
 	if err != nil {
@@ -436,9 +437,18 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 		release()
 		return err
 	}
-	if err := s.writePreload(ctx, c, opt.Preload); err != nil {
-		release()
-		return err
+	if len(opt.Preload) > 0 {
+		cctx, cancel := s.callCtx(ctx)
+		op := &operation{}
+		err := s.tempCheckpoint(cctx, c, op, preloadRunHook, preloadRunHook, preloadRunCond, tagPreload)
+		cancel()
+		if err != nil {
+			release()
+			return err
+		}
+		s.mu.Lock()
+		s.preloadCP, s.preload = op.temps[0], opt.Preload
+		s.mu.Unlock()
 	}
 	if opt.HasStartAddr {
 		cctx, cancel := s.callCtx(ctx)
@@ -475,9 +485,34 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 	return nil
 }
 
-// writePreload puts the blocks into RAM through the monitor while the CPU is
-// held.
-func (s *Session) writePreload(ctx context.Context, c *binmon.Client, blocks []preload.Block) error {
+// The autostart resets the machine and VICE sets RAM to its start pattern
+// then, so the preload cannot go in before it. It goes in when BASIC takes the
+// RUN the autostart types: the program is loaded and has not started.
+const (
+	preloadRunHook = 0xA871 // BASIC's RUN: PHP / LDA #0 / JSR $FF90
+	preloadRunCond = "@cpu:$3a == $ff"
+)
+
+// writeAtRun is the stop at preloadRunHook: the blocks go into RAM, the
+// checkpoint is taken out, and the program goes on.
+func (s *Session) writeAtRun(ctx context.Context, c *binmon.Client) {
+	s.mu.Lock()
+	n, blocks := s.preloadCP, s.preload
+	s.preloadCP, s.preload = 0, nil
+	if n != 0 {
+		delete(s.cps, n)
+	}
+	s.mu.Unlock()
+	if n != 0 {
+		_ = c.CheckpointDelete(ctx, n)
+	}
+	if err := s.writeBlocks(ctx, c, blocks); err != nil {
+		s.report(err)
+	}
+}
+
+// writeBlocks puts the blocks into RAM through the monitor.
+func (s *Session) writeBlocks(ctx context.Context, c *binmon.Client, blocks []preload.Block) error {
 	if len(blocks) == 0 {
 		return nil
 	}
@@ -493,13 +528,13 @@ func (s *Session) writePreload(ctx context.Context, c *binmon.Client, blocks []p
 			return fmt.Errorf("preload %s: %w", b.Name, err)
 		}
 	}
-	return nil // afterResumingCommand drops the memory cache
+	return nil
 }
 
 // startInjected is Autostart for AutostartOptions.Inject: the program goes
 // into memory and RUN into the keyboard buffer while the CPU is held, then
 // the CPU is let go.
-func (s *Session) startInjected(ctx context.Context, path string) error {
+func (s *Session) startInjected(ctx context.Context, path string, blocks []preload.Block) error {
 	prg, err := fsutil.ReadRegular(path)
 	if err != nil {
 		return err
@@ -515,6 +550,9 @@ func (s *Session) startInjected(ctx context.Context, path string) error {
 	cctx, cancel := s.callCtx(ctx)
 	s.rwClear(cctx, c)
 	err = basicload.Inject(cctx, c, prg)
+	if err == nil {
+		err = s.writeBlocks(cctx, c, blocks)
+	}
 	if err == nil {
 		err = c.Resume(cctx)
 	}

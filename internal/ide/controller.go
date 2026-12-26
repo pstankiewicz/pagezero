@@ -105,9 +105,10 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
-	// Preload writes memory blocks into the RAM of a launched emulator (nil:
-	// through its binary monitor).
-	Preload func(ctx context.Context, s Session, blocks []preload.Block) error
+	// StartPreloaded starts the program like StartProgram, with memory blocks
+	// put into RAM after the reset and before RUN (nil: through the binary
+	// monitor, see startPreloaded).
+	StartPreloaded func(ctx context.Context, s Session, path string, blocks []preload.Block) error
 	// SysIO gives the memory and keyboard of a launched emulator, to start a
 	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
 	// means such a program is not started for the user.
@@ -987,8 +988,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 			return fail(&RunError{Err: err})
 		}
-		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 {
-			return fail(&RunError{Err: errors.New("preload runs on VICE or the built-in emulator; this machine's emulator cannot do it")})
+		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 || !mach.IsC64() {
+			return fail(&RunError{Err: errors.New("preload runs on the C64, on VICE or the built-in emulator; this machine cannot do it")})
+		}
+		if !(job.Debug && job.Builtin != nil && builtinWhy == nil) {
+			// VICE puts the blocks in at BASIC's RUN: the program has to start there.
+			if s, _, ok := outputRange(res.Output); ok && s != int(mach.BasicStart) {
+				return fail(&RunError{Err: fmt.Errorf("preload on VICE needs a program that starts with BASIC's RUN; %s loads at $%04X, not $%04X", job.Target, s, mach.BasicStart)})
+			}
 		}
 	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
@@ -1536,17 +1543,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	return nil
 }
 
-// startProg writes the preload blocks into RAM and starts the program through
-// the monitor.
+// startProg starts the program through the monitor; with preload blocks they
+// are put into RAM after the autostart's reset and before RUN.
 func (c *Controller) startProg(ctx context.Context, sess Session, path string, blocks []preload.Block) error {
 	if len(blocks) > 0 {
-		w := c.deps.Preload
+		w := c.deps.StartPreloaded
 		if w == nil {
-			w = writePreload
+			w = startPreloaded
 		}
-		if err := w(ctx, sess, blocks); err != nil {
-			return err
-		}
+		return w(ctx, sess, path, blocks)
 	}
 	return c.deps.StartProgram(ctx, sess, path)
 }

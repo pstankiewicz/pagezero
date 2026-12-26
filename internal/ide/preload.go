@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"pagezero/internal/fsutil"
 	"pagezero/internal/preload"
@@ -125,20 +126,69 @@ func CheckPreload(blocks []preload.Block, output, name string) error {
 	return preload.Check(blocks, start, end, name)
 }
 
-// writePreload puts blocks into RAM through the monitor of a launched VICE.
-func writePreload(ctx context.Context, s Session, blocks []preload.Block) error {
+// preloadStartWait bounds the wait for an autostart to load the program.
+const preloadStartWait = 60 * time.Second
+
+// startPreloaded starts the program through the monitor with blocks put into
+// RAM after the autostart's reset (which sets RAM to VICE's start pattern):
+// the autostart only loads the program, the blocks go in, and then RUN is
+// typed. The program is known to be loaded when BASIC's end of program
+// pointer ($2D/$2E) has left its value after the reset.
+func startPreloaded(ctx context.Context, s Session, path string, blocks []preload.Block) error {
 	c, err := monitorOf(s)
 	if err != nil {
 		return err
 	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	// A program of three bytes ends where an empty one does; BASIC V2 is
+	// at $0803 after a reset.
+	if err := c.Autostart(cctx, path, false); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(preloadStartWait)
+	for {
+		mctx, mcancel := context.WithTimeout(ctx, callTimeout)
+		b, err := c.MemoryGet(mctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x2D, End: 0x2E})
+		_ = c.Resume(mctx) // a monitor command stops the CPU until then
+		mcancel()
+		if err == nil && len(b) == 2 && (b[0] != 0x03 || b[1] != 0x08) && b[1] >= 0x08 {
+			break
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if time.Now().After(deadline) {
+			return errors.New("the program was not loaded in time, so the preload was not written")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	wctx, wcancel := context.WithTimeout(ctx, callTimeout)
+	defer wcancel()
 	for _, b := range blocks {
-		cctx, cancel := context.WithTimeout(ctx, callTimeout)
-		err := c.MemorySet(cctx, binmon.MemMain, 0, b.Addr, b.Data, false)
-		cancel()
-		if err != nil {
+		if err := c.MemorySet(wctx, binmon.MemMain, 0, b.Addr, b.Data, false); err != nil {
 			return fmt.Errorf("preload %s: %w", b.Name, err)
 		}
 	}
-	_ = c.Resume(ctx) // a monitor command stops the CPU until then
-	return nil
+	if err := c.KeyboardFeed(wctx, "RUN\r"); err != nil {
+		return err
+	}
+	return c.Resume(wctx)
+}
+
+// outputRange is the load address and end of a PRG output; ok is false for
+// any other file (a disk has no single range).
+func outputRange(output string) (start, end int, ok bool) {
+	if !strings.EqualFold(filepath.Ext(output), ".prg") {
+		return 0, 0, false
+	}
+	f, err := fsutil.ReadCapped(output, maxPreloadFile)
+	if err != nil {
+		return 0, 0, false
+	}
+	return preload.PRGRange(f)
 }
