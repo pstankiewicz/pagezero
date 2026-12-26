@@ -589,11 +589,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run; VICE gets `-sounddev dummy` unless `sound` is true, so
-  it opens no audio device and cannot print "Cannot initialize SID engine".
-  The dummy device does not clock the SID, so SID random numbers (oscillator
-  3 at `$D41B`) and other SID reads (the envelope at `$D41C`) return constants:
-  a game that reads the SID, or a test that reads it back, needs `sound` true.
+  false: a plain run; VICE keeps its normal sound like the IDE, so the SID runs.
+  With `sound` false VICE gets `-sounddev dummy`: it opens no audio device and
+  cannot print "Cannot initialize SID engine", but the dummy device does not
+  clock the SID, so SID random numbers (oscillator 3 at `$D41B`) and other SID
+  reads (the envelope at `$D41C`) return constants.
   `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
   ended, so such messages are visible; the setting `[emulator] sound_device`
   does the same for the IDE; `warp` true takes the speed limit off through the

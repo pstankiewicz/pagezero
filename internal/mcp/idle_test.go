@@ -34,20 +34,20 @@ func TestRunSoundDevice(t *testing.T) {
 	r := newRig(t, opts{})
 	r.init()
 	r.ok("run", nil)
-	if got := r.launched(); len(got) != 1 || got[0] != "dummy" {
-		t.Fatalf("default run: sound devices %q, want [dummy]", got)
+	if got := r.launched(); len(got) != 1 || got[0] != "" {
+		t.Fatalf("default run: sound devices %q, want VICE's own", got)
 	}
 	r.ok("stop", nil)
-	r.ok("run", map[string]any{"sound": true})
-	if got := r.launched(); len(got) != 2 || got[1] != "" {
-		t.Fatalf("sound true: sound devices %q, want VICE's own", got)
+	r.ok("run", map[string]any{"sound": false})
+	if got := r.launched(); len(got) != 2 || got[1] != "dummy" {
+		t.Fatalf("sound false: sound devices %q, want [.. dummy]", got)
 	}
 }
 
 func TestSoundDeviceSetting(t *testing.T) {
 	r := newRig(t, opts{set: func(s *settings.Settings) { s.Emulator.SoundDevice = settings.SoundDeviceNone }})
 	r.init()
-	r.ok("run", map[string]any{"sound": true})
+	r.ok("run", nil)
 	if got := r.launched(); len(got) != 1 || got[0] != "dummy" {
 		t.Fatalf("setting none: sound devices %q, want [dummy]", got)
 	}

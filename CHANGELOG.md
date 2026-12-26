@@ -13,15 +13,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - BASIC builds (C64, V2 and structured) estimate the memory left: program, 7 bytes per variable, arrays from `DIM` (non-constant sizes named unknown) against 38911 or the top of constant `POKE 55/56`. In the status line and as `basic_memory` in `build -json` and MCP `build`/`run`. Warns under 2048 free, errors when surely over. Strings not counted. Manual 7, 3.5.
-- MCP: `run` starts VICE with `-sounddev dummy` (`sound: true` keeps the normal device; SID readback tests need it). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
+- MCP: `run` keeps VICE's normal sound like the IDE; `sound: false` starts it with `-sounddev dummy` (no audio device, but the SID stops, so SID random at $D41B returns constants). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
 - MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
 
 ### Fixed
 
 - Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
-
 - Structured BASIC: `DS` and `DS$` are reserved only on BASIC 3.5, 7.0 and 65, so a C64 program with `ds` or `dist` builds again. Reserved-name message no longer lists the wrong names. Manual 7.
-- BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start. MCP `run`'s `sound` says that without it SID random numbers ($D41B) are constants.
+- BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start.
 
 ### Changed
 

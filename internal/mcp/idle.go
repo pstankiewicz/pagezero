@@ -105,8 +105,8 @@ var toolViceLog = &tool{
 		text, cut := tailLog(raw, a.Lines)
 		out := map[string]any{"available": true, "running": ctl.Status().Running, "log": text, "truncated": cut}
 		if strings.Contains(raw, "SID engine") {
-			out["hint"] = "VICE could not open its sound device. run starts VICE without one unless sound is true; " +
-				"with sound true, close other programs that hold the audio device, or set PageZero's VICE sound device to None."
+			out["hint"] = "VICE could not open its sound device. Run with sound false to start VICE without one (the SID then stops, so SID random " +
+				"numbers return constants), or close other programs that hold the audio device, or set PageZero's VICE sound device to None."
 		}
 		return okResult(out)
 	},
