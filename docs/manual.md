@@ -489,6 +489,15 @@ There is no network listener. The server ends, and VICE with it, when the
 agent closes the pipe, when the agent program ends, or on Ctrl+C. Standard
 output carries the protocol only; messages for you go to standard error.
 
+**VICE ends with the session.** The VICE that this server started is closed
+when the client disconnects (the input ends, or the server gets Ctrl+C or a
+termination signal), and after an idle time with no tool call. The idle time is
+30 minutes; `pagezero mcp -idle-timeout 10 /path/to/project` sets it in
+minutes, and `-idle-timeout 0` turns it off. A call in progress is never cut,
+the server itself stays up, and the next `run` starts VICE again. A VICE you
+started yourself is never touched. After a hard kill of the server (SIGKILL)
+macOS cannot tie VICE to it; the next start reaps such an orphan.
+
 **Register it in Claude Code:**
 
     claude mcp add pagezero -- /path/to/pagezero mcp /path/to/project
@@ -573,7 +582,13 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run; `warp` true takes the speed limit off through the
+  false: a plain run; VICE gets `-sounddev dummy` unless `sound` is true, so
+  it opens no audio device and cannot print "Cannot initialize SID engine".
+  The dummy device does not clock the SID: a test that reads SID registers
+  back (oscillator 3 at `$D41B`, the envelope at `$D41C`) needs `sound` true.
+  `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
+  ended, so such messages are visible; the setting `[emulator] sound_device`
+  does the same for the IDE; `warp` true takes the speed limit off through the
   monitor once the program is loaded, until a run with `warp` false or `stop`;
   the built-in emulator is not driven by MCP; `ti` sets the jiffy clock `TI`
   (0 to 5183999, or `"random"`) before the program starts, so that
@@ -1500,6 +1515,7 @@ video = "pal"                 # "pal" (default) or "ntsc", for VICE and the buil
 warp_until_start = false      # run at full speed until the program has started
 confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
+sound_device = "default"      # "none": VICE gets -sounddev dummy and opens no audio device
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
 run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator

@@ -181,6 +181,25 @@ type Emulator struct {
 	// "symbolic" (the character typed is the character the C64 gets). A user
 	// setting only.
 	Keyboard string `toml:"keyboard"`
+	// SoundDevice is the sound device VICE started by the IDE uses: empty
+	// or "default" (VICE's own choice) or "none" (-sounddev dummy: no audio
+	// device is opened, nothing is heard). A user setting only.
+	SoundDevice string `toml:"sound_device"`
+}
+
+// Sound devices of VICE (see Emulator.SoundDevice).
+const (
+	SoundDeviceDefault = "default"
+	SoundDeviceNone    = "none"
+)
+
+// ViceSoundDevice is the value of VICE's -sounddev for the setting: "dummy"
+// for "none", empty (VICE's own device) otherwise.
+func (e Emulator) ViceSoundDevice() string {
+	if strings.EqualFold(e.SoundDevice, SoundDeviceNone) {
+		return "dummy"
+	}
+	return ""
 }
 
 // SID models of the built-in emulator.
@@ -688,6 +707,11 @@ func (s Settings) Validate() error {
 	case "", KeyboardPositional, KeyboardSymbolic:
 	default:
 		return fmt.Errorf("settings: emulator.keyboard %q must be \"positional\" or \"symbolic\"", s.Emulator.Keyboard)
+	}
+	switch strings.ToLower(s.Emulator.SoundDevice) {
+	case "", SoundDeviceDefault, SoundDeviceNone:
+	default:
+		return fmt.Errorf("settings: emulator.sound_device %q must be \"default\" or \"none\"", s.Emulator.SoundDevice)
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)

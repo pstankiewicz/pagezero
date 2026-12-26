@@ -6,9 +6,19 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
 	"pagezero/internal/cli"
+)
+
+const (
+	// DefaultIdleTimeout is how long the emulator of a server may stay open
+	// without a tool call (-idle-timeout sets the minutes; 0 turns it off).
+	DefaultIdleTimeout = 30 * time.Minute
+	maxIdleMinutes     = 7 * 24 * 60
 )
 
 // Run is pagezero mcp: args are the arguments after the command name. It
@@ -16,8 +26,27 @@ import (
 // the exit code. out is the protocol stream; nothing else is written to it.
 func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int {
 	dir := ""
-	for _, a := range args {
+	idle := DefaultIdleTimeout
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
+		case a == "-idle-timeout" || a == "--idle-timeout" || strings.HasPrefix(a, "-idle-timeout=") || strings.HasPrefix(a, "--idle-timeout="):
+			v, hasEq := "", strings.Contains(a, "=")
+			if hasEq {
+				_, v, _ = strings.Cut(a, "=")
+			} else if i+1 < len(args) {
+				i++
+				v = args[i]
+			} else {
+				fmt.Fprintln(stderr, "pagezero mcp: "+cli.TF("cli_err_flag_needs_value", map[string]any{"Flag": "-idle-timeout"}))
+				return cli.ExitUsage
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 || n > maxIdleMinutes {
+				fmt.Fprintln(stderr, "pagezero mcp: "+cli.TF("cli_err_bad_idle_timeout", map[string]any{"Flag": "-idle-timeout", "Value": fmt.Sprintf("%q", cli.OneLine(v, 40))}))
+				return cli.ExitUsage
+			}
+			idle = time.Duration(n) * time.Minute
 		case a == "-h" || a == "-help" || a == "--help":
 			fmt.Fprintln(out, cli.ServerUsage("mcp"))
 			return cli.ExitOK
@@ -43,7 +72,7 @@ func Run(args []string, in io.Reader, out, stderr io.Writer, version string) int
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	srv := NewServer(Config{Dir: root, Version: version, Stderr: stderr}, out)
+	srv := NewServer(Config{Dir: root, Version: version, Stderr: stderr, IdleTimeout: idle}, out)
 	if err := srv.Serve(ctx, in); err != nil && ctx.Err() == nil {
 		fmt.Fprintln(stderr, "pagezero mcp:", err)
 		return cli.ExitFailed

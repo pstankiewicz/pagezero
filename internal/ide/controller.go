@@ -344,6 +344,10 @@ type Job struct {
 	// build: a soft reset and an autostart through the monitor. It is
 	// started by Restart; Project and Target come from the running job.
 	Restart bool
+	// SoundDevice overrides the VICE sound device of the settings for this
+	// start: "dummy" opens no audio device. Empty uses the setting. It is
+	// part of the options a reused emulator must have been started with.
+	SoundDevice string
 	// Program runs a finished PRG file (an absolute path) in the emulator
 	// instead of building: Target is not built, nothing is debugged. Used for
 	// the program a graphics editor exports.
@@ -589,7 +593,10 @@ type Controller struct {
 	busy     bool
 	cancel   context.CancelFunc
 	sess     *live
-	shut     bool
+	// lastOut is the VICE session whose output EmulatorOutput gives: the
+	// last one launched, kept after it ended so its error text can be read.
+	lastOut Session
+	shut    bool
 	// ending is the emulator a Stop is still ending in the background; a
 	// run waits for it before it launches (audit 52, A52-P4).
 	ending Session
@@ -997,7 +1004,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, Warp: res.Guest != nil && set.Emulator.FastGuestBoot && c.deps.SetWarp != nil, TextMonitor: job.Debug, SIDChips: chips,
-		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound}
+		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound, SoundDevice: set.Emulator.ViceSoundDevice()}
+	if job.SoundDevice != "" {
+		cfg.SoundDevice = job.SoundDevice
+	}
 	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
 	if trackWindow && c.deps.LoadWindow != nil {
 		cfg.Window = c.deps.LoadWindow(mach.ID)
@@ -1387,6 +1397,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return cancelled
 	}
 	c.sess = l
+	c.lastOut = l.sess
 	if reused != nil {
 		l.byUs.Store(false)
 		select {
@@ -1566,6 +1577,18 @@ func (c *Controller) resolveBreakpoints(res *build.Result) {
 	}
 	drive := c.Breakpoints.DriveCode()
 	c.Breakpoints.ResolveDrive(NewComputerLines(res.Debug, drive), NewDriveLines(res.Debug, drive))
+}
+
+// EmulatorOutput is the tail of what the last VICE this controller launched
+// wrote to its stdout and stderr (a few KiB), and whether there was one.
+func (c *Controller) EmulatorOutput() (string, bool) {
+	c.mu.Lock()
+	s := c.lastOut
+	c.mu.Unlock()
+	if s == nil {
+		return "", false
+	}
+	return s.Output(), true
 }
 
 // Debug returns the running debug session, or nil.
