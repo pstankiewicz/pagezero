@@ -577,3 +577,29 @@ func TestScreenAssertFollowsVIC(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestReadStep(t *testing.T) {
+	tst, err := Parse([]byte("[[poke]]\nframe = 1\nmem = \"$0345\"\nbytes = [0x34, 0x12]\n[[read]]\nframe = 1\nmem = \"$0345\"\nlength = 2\n[[read]]\nframe = 1\nmem = \"lbl\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tst.Resolve(labelSet{"lbl": 0x345}); err != nil {
+		t.Fatal(err)
+	}
+	r := Play(context.Background(), &fake{}, tst, 0)
+	if r.Err != nil || len(r.Reads) != 2 || r.Reads[0].Hex != "$34 $12" || r.Reads[0].Word != 0x1234 || r.Reads[1].Hex != "$34" || r.Reads[1].Word != -1 || r.Reads[1].Addr != 0x345 {
+		t.Fatalf("%+v", r)
+	}
+	for _, bad := range []string{"[[read]]\nframe = 1\nmem = \"$ffff\"\nlength = 2\n", "[[read]]\nframe = 1\nlength = 2\n", "[[read]]\nframe = 1\nmem = \"$10\"\nlength = 99999\n"} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	b, err := tst.Write()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Parse(b); err != nil || len(again.Reads) != 2 {
+		t.Fatalf("%v\n%s", err, b)
+	}
+}

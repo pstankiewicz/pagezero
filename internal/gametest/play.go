@@ -36,11 +36,23 @@ type Failure struct {
 	Got, Want string
 }
 
+// ReadResult is what a read step found.
+type ReadResult struct {
+	Frame int
+	Mem   string // as written in the test
+	Addr  int
+	Hex   string // "$01 $02"
+	// Word is the little-endian value of a 2-byte read; -1 for another length.
+	Word int
+}
+
 // Result is the outcome of a replay.
 type Result struct {
 	Frames   int // frames played
 	Asserts  int // assertions evaluated
 	Failures []Failure
+	// Reads are the values of the read steps, in order.
+	Reads []ReadResult
 	// Err is set when the replay could not finish (the emulator died, the
 	// context was canceled); the failures found before are kept.
 	Err error
@@ -53,7 +65,7 @@ func (r Result) OK() bool { return r.Err == nil && len(r.Failures) == 0 }
 const MaxFailures = 16
 
 // Play replays t on m. At each frame, in this order: the pokes of the frame
-// are written, the assertions of the frame look at the state of the boundary, the input events of the frame are
+// are written, the reads of the frame are taken, the assertions of the frame look at the state of the boundary, the input events of the frame are
 // applied, the joysticks are set, and the machine runs to the next
 // boundary. limit (when above zero) lowers the test's frame limit.
 func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
@@ -68,7 +80,7 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 		return res
 	}
 	var joy [3]byte
-	ii, ai, pi := 0, 0, 0
+	ii, ai, pi, ri := 0, 0, 0, 0
 	for f := 0; f <= last; f++ {
 		if err := ctx.Err(); err != nil {
 			res.Err = err
@@ -79,6 +91,14 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 				res.Err = err
 				return res
 			}
+		}
+		for ; ri < len(t.Reads) && t.Reads[ri].Frame == f; ri++ {
+			rr, err := t.Reads[ri].run(ctx, m)
+			if err != nil {
+				res.Err = err
+				return res
+			}
+			res.Reads = append(res.Reads, rr)
 		}
 		for ; ai < len(t.Asserts) && t.Asserts[ai].Frame == f; ai++ {
 			res.Asserts++
@@ -154,6 +174,25 @@ func ScreenText(mem []byte) string {
 		}
 	}
 	return sb.String()
+}
+
+func (r Read) run(ctx context.Context, m Machine) (ReadResult, error) {
+	addr, err := memAddr(r.Mem, r.addr, r.resolved)
+	if err != nil {
+		return ReadResult{}, err
+	}
+	if addr+r.n() > 0x10000 {
+		return ReadResult{}, fmt.Errorf("read of %d bytes at $%04x goes past $FFFF", r.n(), addr)
+	}
+	b, err := m.Read(ctx, uint16(addr), r.n())
+	if err != nil {
+		return ReadResult{}, err
+	}
+	out := ReadResult{Frame: r.Frame, Mem: r.Mem, Addr: addr, Hex: hexBytes(b), Word: -1}
+	if len(b) == 2 {
+		out.Word = int(b[0]) | int(b[1])<<8
+	}
+	return out, nil
 }
 
 func (p Poke) apply(ctx context.Context, m Machine) error {

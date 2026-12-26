@@ -31,6 +31,11 @@ func (t *Test) HasLabels() bool {
 			return true
 		}
 	}
+	for _, r := range t.Reads {
+		if isLabel(r.Mem) {
+			return true
+		}
+	}
 	return false
 }
 
@@ -44,6 +49,11 @@ func (t *Test) unresolved() string {
 	for _, p := range t.Pokes {
 		if isLabel(p.Mem) && !p.resolved {
 			return p.Mem
+		}
+	}
+	for _, r := range t.Reads {
+		if isLabel(r.Mem) && !r.resolved {
+			return r.Mem
 		}
 	}
 	return ""
@@ -89,6 +99,14 @@ func (t *Test) Resolve(l Labels) error {
 			return err
 		}
 		p.addr, p.resolved = addr, true
+	}
+	for i := range t.Reads {
+		r := &t.Reads[i]
+		addr, err := look("read", i, r.Mem, r.n())
+		if err != nil {
+			return err
+		}
+		r.addr, r.resolved = addr, true
 	}
 	for i := range t.Asserts {
 		a := &t.Asserts[i]

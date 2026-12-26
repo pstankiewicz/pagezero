@@ -777,7 +777,7 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   a file without one runs on the target of the call, or the first. If the call
   names a target, a file that names another one is an error row. Assertions
   may name memory by a label of the build and compare with more than equality,
-  and `[[poke]]` steps write memory (section 10.1a); an unknown label, a bad
+  `[[poke]]` steps write memory and `[[read]]` steps return bytes (section 10.1a); an unknown label, a bad
   combination or a value out of range is an error row naming the file, line and key.
   A BASIC program with no SYS line (`entry = "basic"` in the test, or
   nothing given) is loaded as `LOAD` does and started with `RUN`; see
@@ -5795,7 +5795,11 @@ target in MCP). Besides `eq`, a `mem` or `reg` assertion may use exactly one of
 in `eq`), and `size = 1`, `2` or `4` reads memory as a little-endian number of
 that many bytes (default 1); `eq` with `size` is one number, without it the
 bytes as before. A `[[poke]]` step with `frame`, `mem` and `bytes = [0..255,
-...]` writes memory at that frame, before the frame's assertions. `target`
+...]` writes memory at that frame, before the frame's assertions. A `[[read]]`
+step with `frame`, `mem` and `length` (default 1) compares nothing and returns
+the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
+`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). Use `ge`
+and `le` for minimum and maximum (there are no `min` and `max`). `target`
 names the target the test is for: MCP `game_test` builds and uses it; the IDE
 refuses a test whose target is not the one last built. Errors name the file,
 line and key. The `screen` assertion reads the text screen where the program

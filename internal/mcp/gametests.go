@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -37,7 +38,16 @@ type gameRow struct {
 	Asserts int           `json:"asserts,omitempty"`
 	Error   string        `json:"error,omitempty"`
 	Fails   []gameFailure `json:"failures,omitempty"`
+	Reads   []gameRead    `json:"reads,omitempty"`
 	MS      int64         `json:"duration_ms"`
+}
+
+type gameRead struct {
+	Frame   int    `json:"frame"`
+	Mem     string `json:"mem"`
+	Address string `json:"address"`
+	Hex     string `json:"hex"`
+	Word    *int   `json:"word,omitempty"`
 }
 
 type gameFailure struct {
@@ -90,7 +100,7 @@ var toolGameTest = &tool{
 		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
 		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
 		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
-		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions. A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
+		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes). A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: the target each test file names with `target`, else the first target. A file that names another target is an error row.", 100),
 		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
@@ -266,6 +276,14 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		return row
 	}
 	row.Frames, row.Asserts = res.Frames, res.Asserts
+	for _, r := range res.Reads {
+		g := gameRead{Frame: r.Frame, Mem: r.Mem, Address: fmt.Sprintf("$%04X", r.Addr), Hex: r.Hex}
+		if r.Word >= 0 {
+			w := r.Word
+			g.Word = &w
+		}
+		row.Reads = append(row.Reads, g)
+	}
 	for _, f := range res.Failures {
 		row.Fails = append(row.Fails, gameFailure{Frame: f.Frame, What: cli.OneLine(f.What, 200), Got: cli.OneLine(f.Got, 300), Want: cli.OneLine(f.Want, 300)})
 	}

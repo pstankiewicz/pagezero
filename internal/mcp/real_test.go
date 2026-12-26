@@ -155,6 +155,7 @@ func TestRealGameTestTargetLabelsPoke(t *testing.T) {
 			"[[poke]]\nframe = 4\nmem = \"counter\"\nbytes = [9, 1]\n" +
 			"[[assert]]\nframe = 4\nmem = \"counter\"\nsize = 2\nbetween = [260, 270]\n" +
 			"[[assert]]\nframe = 4\nmem = \"counter\"\nge = 9\n" +
+			"[[read]]\nframe = 4\nmem = \"counter\"\nlength = 2\n" +
 			"[[assert]]\nframe = 5\nmem = \"counter\"\nsize = 2\nle = 100\n",
 	})
 	gt := r.ok("game_test", nil)
@@ -167,6 +168,10 @@ func TestRealGameTestTargetLabelsPoke(t *testing.T) {
 	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 5 || !strings.Contains(f[0].(map[string]any)["what"].(string), "counter") ||
 		!strings.Contains(f[0].(map[string]any)["got"].(string), "265") || row["asserts"].(float64) != 4 {
 		t.Fatalf("row %v", row)
+	}
+	rd, _ := row["reads"].([]any)
+	if len(rd) != 1 || rd[0].(map[string]any)["hex"] != "$09 $01" || rd[0].(map[string]any)["word"].(float64) != 265 {
+		t.Fatalf("reads %v", row["reads"])
 	}
 }
 
