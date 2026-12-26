@@ -22,11 +22,11 @@ const MaxIncludes = 64
 
 // Scan is what the target-wide checks need from one source file.
 type Scan struct {
-	Names    []string // labels and constants the file defines, sorted, without duplicates
-	Includes []string // the source files it includes, as written (slashes as in the text)
+	Names    []string       // labels and constants the file defines, sorted, without duplicates
+	Includes []string       // the source files it includes, as written (slashes as in the text)
 	Consts   map[string]int // the constants (NAME = value) with a value the reader knows
 	Stores   []string       // distinct operands of its stores to a name or an address, at most MaxScanStores
-	Illegal  bool     // it switches undocumented opcodes on for the assembler of d
+	Illegal  bool           // it switches undocumented opcodes on for the assembler of d
 }
 
 // ScanAsm reads the names, includes and CPU directive of an assembler source.
