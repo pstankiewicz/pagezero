@@ -51,7 +51,7 @@ type MemoryEstimate struct {
 	// Redim says an array is DIMmed more than once (maybe in different
 	// branches): only the first is counted, so the estimate is uncertain.
 	Redim bool
-	// DimUncertain says the DIMs cannot be added up: the program has a CLR, or
+	// DimUncertain says the DIMs cannot be added up: the program has a CLR after a DIM, or
 	// a DIM that is not reached straight from its start (after an IF, GOTO,
 	// GOSUB, ON, END, STOP, RUN or RETURN), so arrays may not exist together.
 	DimUncertain bool
@@ -124,7 +124,8 @@ type memScanner struct {
 	// reached straight from the start of the program.
 	uncertain bool
 	branched  bool // a GOTO, GOSUB, IF or ON was seen on an earlier line
-	clr       bool
+	clr       bool // a CLR after a DIM: the arrays before it are gone
+	dimSeen   bool
 }
 
 func memScan(src []byte, d *Dialect) *memScanner {
@@ -264,9 +265,12 @@ func (s *memScanner) scan(i, end int) {
 			if s.branched {
 				s.uncertain = true
 			}
+			s.dimSeen = true
 			i = s.dimList(i + 1)
 		case s.isKw(i, "clr"):
-			s.clr = true
+			// A CLR before every DIM frees nothing (POKE 56 then CLR is the
+			// usual way to move the top).
+			s.clr = s.clr || s.dimSeen
 		case s.isKw(i, "if"), s.isKw(i, "goto"), s.isKw(i, "gosub"), s.isKw(i, "on"), s.isKw(i, "go"),
 			s.isKw(i, "end"), s.isKw(i, "stop"), s.isKw(i, "run"), s.isKw(i, "return"):
 			s.branched = true
@@ -356,7 +360,7 @@ func (s *memScanner) poke(i int) {
 
 // Certain says the program does not fit for sure: its text alone is over the
 // limit, or the total is over it with the top known, no array DIMmed twice, no
-// CLR or DIM behind a branch (DimUncertain) and the implicit arrays left out. Otherwise a negative Free is only a warning.
+// CLR after a DIM or a DIM behind a branch (DimUncertain) and the implicit arrays left out. Otherwise a negative Free is only a warning.
 func (e MemoryEstimate) Certain() bool {
 	if e.Free >= 0 {
 		return false

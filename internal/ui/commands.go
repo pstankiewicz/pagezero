@@ -451,10 +451,15 @@ func (s *state) describe(st ide.Status) string {
 		}
 		if m := r.BasicMemory; m != nil && !r.Skipped {
 			data["Free"] = m.Free
-			if st.Warnings > 0 {
-				return s.tr.TF("status_build_basic_warnings", data)
+			suffix := ""
+			if m.Free < 0 { // an uncertain estimate: say it as "over", not as a negative number
+				data["Over"] = -m.Free
+				suffix = "_over"
 			}
-			return s.tr.TF("status_build_basic", data)
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_basic"+suffix+"_warnings", data)
+			}
+			return s.tr.TF("status_build_basic"+suffix, data)
 		}
 		switch {
 		case r.Skipped:

@@ -20,6 +20,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
 
+- Structured BASIC: `DS` and `DS$` are reserved only on BASIC 3.5, 7.0 and 65, so a C64 program with `ds` or `dist` builds again. Reserved-name message no longer lists the wrong names. Manual 7.
+- BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start. MCP `run`'s `sound` says that without it SID random numbers ($D41B) are constants.
+
 ### Changed
 
 - The BASIC check "LIST shows N characters" (a line over the 80 the C64 screen editor takes) is a warning, not an info, in the problems and over MCP (`warning_counts.warning`). Manual 3.5.
