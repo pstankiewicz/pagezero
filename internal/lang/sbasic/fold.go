@@ -44,9 +44,115 @@ func (c *compiler) foldCond(cond []tok) (truth, ok bool) {
 	f := &folder{c: c, toks: cond, strict: true}
 	v := f.or()
 	if f.bad || f.pos != len(f.toks) || v.str {
-		return false, false
+		return c.foldPartial(cond)
 	}
 	return v.n != 0, true
+}
+
+// pureKw are the keywords a dropped operand may contain: functions without
+// side effects. RND (it moves the seed), FN, PEEK (reading an I/O register
+// can clear it), FRE (it collects garbage) and every dialect word stay out.
+var pureKw = map[string]bool{
+	"and": true, "or": true, "not": true, "abs(": true, "int(": true, "sgn(": true,
+	"len(": true, "asc(": true, "val(": true, "left$(": true, "right$(": true,
+	"mid$(": true, "chr$(": true, "str$(": true, "ti": true, "ti$": true, "st": true,
+}
+
+// sideEffectFree reports whether evaluating toks changes nothing: variables,
+// arrays, numbers, strings, operators and the pure functions only.
+func (c *compiler) sideEffectFree(toks []tok) bool {
+	for _, t := range toks {
+		switch t.kind {
+		case kNum, kStr, kOp:
+		case kName:
+			if c.callable(t.text) != nil {
+				return false
+			}
+		case kKw:
+			if !pureKw[t.text] {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// splitKw cuts toks at the keyword word outside parentheses.
+func splitKw(toks []tok, word string) [][]tok {
+	var parts [][]tok
+	depth, from := 0, 0
+	for i, t := range toks {
+		switch {
+		case isOp(t, "("):
+			depth++
+		case isOp(t, ")"):
+			depth--
+		case depth == 0 && isKw(t, word):
+			parts = append(parts, toks[from:i])
+			from = i + 1
+		}
+	}
+	return append(parts, toks[from:])
+}
+
+// foldPartial decides a condition that has a variable in it when the
+// constant part settles the result whatever the rest is: "0 and x" is false
+// and "x or 1" is true (AND and OR are bitwise, so a zero operand of AND
+// gives 0 and a non-zero operand of OR keeps its bits). The rest must be free of
+// side effects, since it is never run. One pass per operator level.
+func (c *compiler) foldPartial(cond []tok) (truth, ok bool) {
+	terms := splitKw(cond, "or")
+	allFalse := true
+	for _, term := range terms {
+		if len(term) == 0 {
+			return false, false
+		}
+		if v, ok := c.foldTerm(term); ok {
+			if v {
+				// a non-zero term decides an OR: its bits stay set
+				return true, c.sideEffectFree(cond)
+			}
+			continue
+		}
+		allFalse = false
+	}
+	if allFalse && c.sideEffectFree(cond) {
+		return false, true
+	}
+	return false, false
+}
+
+// foldTerm folds one OR operand: constant, or false because a conjunct is.
+func (c *compiler) foldTerm(term []tok) (truth, ok bool) {
+	f := &folder{c: c, toks: term, strict: true}
+	if v := f.or(); !f.bad && f.pos == len(f.toks) && !v.str {
+		// AND and OR take 16-bit operands: 40000 is ?ILLEGAL QUANTITY on the C64
+		_, in := word16(v)
+		return v.n != 0 && in, in
+	}
+	for _, part := range splitKw(term, "and") {
+		if len(part) == 0 {
+			return false, false
+		}
+		if n := len(part); n > 2 && isOp(part[0], "(") && isOp(part[n-1], ")") && wrapped(part) {
+			// "(0 and x)": the same decision inside the parentheses
+			if v, ok := c.foldPartial(part[1 : n-1]); ok && !v {
+				return false, true
+			}
+		}
+		g := &folder{c: c, toks: part, strict: true}
+		if v := g.not(); !g.bad && g.pos == len(g.toks) && !v.str {
+			if _, in := word16(v); !in {
+				return false, false
+			}
+			if v.n == 0 {
+				return false, true
+			}
+		}
+	}
+	return false, false
 }
 
 // failWhy fails and remembers the first cause.
@@ -536,4 +642,21 @@ func (c *compiler) foldValueOf(toks []tok) (foldValue, bool) {
 	f := &folder{c: c, toks: toks}
 	v := f.or()
 	return v, !f.bad && f.pos == len(toks)
+}
+
+// wrapped reports whether the first parenthesis of toks closes at the end.
+func wrapped(toks []tok) bool {
+	depth := 0
+	for i, t := range toks {
+		switch {
+		case isOp(t, "("):
+			depth++
+		case isOp(t, ")"):
+			depth--
+			if depth == 0 {
+				return i == len(toks)-1
+			}
+		}
+	}
+	return false
 }
