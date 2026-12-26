@@ -119,6 +119,10 @@ func (s *state) runGameTests() {
 		return
 	}
 	prgPath, ok := s.gameProgram()
+	built := gameBuilt{}
+	if res := s.ctl.Status().Result; ok && res != nil {
+		built = gameBuilt{target: res.Target, labels: gametest.InfoLabels(res.Debug)}
+	}
 	if !ok {
 		s.status = s.tr.T("gt_build_first")
 		return
@@ -131,7 +135,7 @@ func (s *state) runGameTests() {
 	// language of this moment.
 	errText := (&state{tr: s.tr}).osErrText
 	s.bg(func() func() {
-		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes(), errText)
+		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes(), errText, built)
 		return func() {
 			cancel()
 			s.gt.running, s.gt.cancel = false, nil
@@ -148,9 +152,16 @@ func (s *state) runGameTests() {
 	})
 }
 
+// gameBuilt describes the build the tests run on: its target (a test that
+// names another target is refused) and its labels (for mem = "label").
+type gameBuilt struct {
+	target string
+	labels gametest.Labels
+}
+
 // runGameTestJob replays the files one after the other. errText gives the
 // reason of a failure in the UI language (it is called from the job).
-func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string, files []string, maxFrames, maxBytes int, errText func(error) string) (probs []problems.Problem, pass, fail int) {
+func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string, files []string, maxFrames, maxBytes int, errText func(error) string, built gameBuilt) (probs []problems.Problem, pass, fail int) {
 	prg, err := readCapped(prgPath, maxTestPRG)
 	if err != nil {
 		return []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", errText(err))}, 0, 1
@@ -172,6 +183,16 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 		name := t.Name
 		if name == "" {
 			name = strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
+		}
+		if t.Target != "" && built.target != "" && t.Target != built.target {
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_target", name, t.Target, built.target))
+			fail++
+			continue
+		}
+		if err := t.Resolve(built.labels); err != nil {
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, errText(err)))
+			fail++
+			continue
 		}
 		if t.Snapshot != "" {
 			// A snapshot is a file of the project; the path never leaves it.
@@ -246,6 +267,8 @@ func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
 		return s.tr.TF("gt_fail", map[string]any{"Name": arg(0), "Frame": arg(1), "What": arg(2), "Got": arg(3), "Want": arg(4)}), true
 	case "gt_err":
 		return s.tr.TF("gt_err", map[string]any{"Name": arg(0), "Err": arg(1)}), true
+	case "gt_target":
+		return s.tr.TF("gt_target", map[string]any{"Name": arg(0), "Target": arg(1), "Built": arg(2)}), true
 	}
 	return "", false
 }

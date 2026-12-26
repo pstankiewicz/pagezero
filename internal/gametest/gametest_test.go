@@ -130,6 +130,16 @@ func (f *fake) Read(_ context.Context, a uint16, n int) ([]byte, error) {
 	return out, nil
 }
 
+func (f *fake) Write(_ context.Context, a uint16, b []byte) error {
+	if f.mem == nil {
+		f.mem = map[uint16]byte{}
+	}
+	for i, v := range b {
+		f.mem[a+uint16(i)] = v
+	}
+	return nil
+}
+
 func (f *fake) Regs(context.Context) (Regs, error) { return f.regs, nil }
 
 func (f *fake) SetJoy(_ context.Context, p int, s byte) error {
@@ -175,7 +185,7 @@ func TestAssertions(t *testing.T) {
 			scr[i] = 32
 		}
 	}
-	f := &fake{mem: map[uint16]byte{0x400: 7, 0x401: 8, 0xd020: 2}, regs: Regs{A: 5, PC: 0x0900}}
+	f := &fake{mem: map[uint16]byte{0x400: 7, 0x401: 8, 0xd020: 2, 0xdd00: 3, 0xd018: 0x14}, regs: Regs{A: 5, PC: 0x0900}}
 	for i, b := range scr {
 		if b != 0 {
 			f.mem[0x400+uint16(i)] = b
@@ -242,7 +252,9 @@ func (p *pinFake) Read(_ context.Context, a uint16, n int) ([]byte, error) {
 		out[i] = 32
 	}
 	for i, c := range p.screen {
-		out[i] = byte(c-'a') + 1
+		if i < n {
+			out[i] = byte(c-'a') + 1
+		}
 	}
 	return out, nil
 }
@@ -370,5 +382,198 @@ func TestStartOf(t *testing.T) {
 	}
 	if _, err := Parse([]byte("entry = \"basic\"\n[[assert]]\nframe = 1\nscreen = \"x\"\n")); err != nil {
 		t.Fatalf("entry basic: %v", err)
+	}
+}
+
+type labelSet map[string]int
+
+func (l labelSet) Addr(n string) (int, bool) { v, ok := l[n]; return v, ok }
+func (l labelSet) Names() []string {
+	var out []string
+	for k := range l {
+		out = append(out, k)
+	}
+	return out
+}
+
+func TestCompareAssertions(t *testing.T) {
+	src := `
+[[poke]]
+frame = 0
+mem = "rendered_frames"
+bytes = [150, 1]
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+size = 2
+eq = 406
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+size = 2
+ge = 400
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+size = 2
+le = 405
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+size = 2
+between = [400, 410]
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+ne = 150
+
+[[assert]]
+frame = 1
+mem = "rendered_frames"
+ne = 406
+size = 2
+
+[[assert]]
+frame = 1
+mem = "$c000"
+eq = "$96 $01"
+
+[[assert]]
+frame = 1
+reg = "A"
+ge = 3
+`
+	tst, err := Parse([]byte(strings.ReplaceAll(src, "eq = 406", "eq = \"406\"")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tst.HasLabels() {
+		t.Error("HasLabels")
+	}
+	if _, err := Run(context.Background(), Env{}, nil, tst, 0); err == nil || !strings.Contains(err.Error(), "not resolved") {
+		t.Errorf("run unresolved: %v", err)
+	}
+	if err := tst.Resolve(labelSet{"rendered_frames": 0xC000}); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{regs: Regs{A: 5}}
+	r := Play(context.Background(), f, tst, 0)
+	if r.Err != nil || r.Asserts != 8 {
+		t.Fatalf("%+v", r)
+	}
+	var what []string
+	for _, fl := range r.Failures {
+		what = append(what, fl.What+" got "+fl.Got+" want "+fl.Want)
+	}
+	// le 405 fails (406), ne 150 passes (150 low byte ... is equal: fails)
+	want := []string{
+		"mem rendered_frames ($c000) (2 bytes) got 406 ($0196) want le 405 ($0195)",
+		"mem rendered_frames ($c000) got 150 ($96) want ne 150 ($96)",
+		"mem rendered_frames ($c000) (2 bytes) got 406 ($0196) want ne 406 ($0196)",
+	}
+	if strings.Join(what, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("failures:\n%s\nwant:\n%s", strings.Join(what, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCompareErrors(t *testing.T) {
+	for name, c := range map[string]struct{ src, want string }{
+		"two comparisons": {"[[assert]]\nframe = 1\nmem = \"$10\"\nge = 1\nle = 5\n", "line 5, le): only one comparison"},
+		"eq and ge":       {"[[assert]]\nframe = 1\nmem = \"$10\"\neq = \"1\"\nge = 1\n", "(line 5, ge)"},
+		"none":            {"[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 2\n", "needs one comparison"},
+		"bad size":        {"[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 3\nge = 1\n", "(line 4, size): 3 is not 1, 2 or 4"},
+		"too big":         {"[[assert]]\nframe = 1\nmem = \"$10\"\nge = 256\n", "(line 4, ge): value 256 is out of range 0..255"},
+		"negative":        {"[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 2\nle = -1\n", "(line 5, le)"},
+		"between len":     {"[[assert]]\nframe = 1\nmem = \"$10\"\nbetween = [1]\n", "(line 4, between): needs two"},
+		"between order":   {"[[assert]]\nframe = 1\nmem = \"$10\"\nbetween = [9, 1]\n", "above high"},
+		"size on reg":     {"[[assert]]\nframe = 1\nreg = \"A\"\nsize = 2\neq = \"1\"\n", "(line 4, size): is only for mem"},
+		"ge on screen":    {"[[assert]]\nframe = 1\nscreen = \"x\"\nge = 1\n", "(line 4, ge): a comparison is only"},
+		"word eq list":    {"[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 2\neq = \"1 2\"\n", "(line 5, eq)"},
+		"past end":        {"[[assert]]\nframe = 1\nmem = \"$ffff\"\nsize = 2\nge = 1\n", "(line 3, mem)"},
+		"bad mem":         {"[[assert]]\nframe = 1\nmem = \"$zz\"\nge = 1\n", "(line 3, mem)"},
+		"poke empty":      {"[[poke]]\nframe = 1\nmem = \"$10\"\nbytes = []\n", "poke 1 (line 4, bytes)"},
+		"poke range":      {"[[poke]]\nframe = 1\nmem = \"$10\"\nbytes = [1, 256]\n", "out of range 0..255"},
+		"poke past end":   {"[[poke]]\nframe = 1\nmem = \"$ffff\"\nbytes = [1, 2]\n", "past $FFFF"},
+		"poke no mem":     {"[[poke]]\nframe = 1\nbytes = [1]\n", "poke 1"},
+		"poke order":      {"[[poke]]\nframe = 3\nmem = \"$10\"\nbytes = [1]\n[[poke]]\nframe = 2\nmem = \"$10\"\nbytes = [1]\n", "poke 2 (line 6, frame)"},
+	} {
+		_, err := Parse([]byte(c.src))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v (want %q)", name, err, c.want)
+		}
+	}
+	for _, ok := range []string{
+		"[[assert]]\nframe = 1\nmem = \"$10\"\nge = 255\n",
+		"[[assert]]\nframe = 1\nmem = \"label\"\nsize = 4\nge = 4294967295\n",
+		"[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 2\neq = \"$1234\"\n",
+		"[[assert]]\nframe = 1\nreg = \"PC\"\nbetween = [2048, 4096]\n",
+		"[[poke]]\nframe = 0\nmem = \"$d020\"\nbytes = [1]\n",
+	} {
+		if _, err := Parse([]byte(ok)); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+}
+
+func TestResolveErrors(t *testing.T) {
+	src := "[[assert]]\nframe = 1\nmem = \"rendered_frame\"\nge = 1\n"
+	tst, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = tst.Resolve(labelSet{"rendered_frames": 0xC000, "score": 0xC010})
+	if err == nil || !strings.Contains(err.Error(), `assert 1 (line 3, mem): unknown label "rendered_frame" (closest: "rendered_frames")`) {
+		t.Errorf("unknown: %v", err)
+	}
+	if err := tst.Resolve(nil); err == nil || !strings.Contains(err.Error(), "no labels") {
+		t.Errorf("nil: %v", err)
+	}
+	if err := tst.Resolve(labelSet{"zzz": 1}); err == nil || strings.Contains(err.Error(), "closest") {
+		t.Errorf("no hint wanted: %v", err)
+	}
+	tst, _ = Parse([]byte("[[poke]]\nframe = 0\nmem = \"edge\"\nbytes = [1, 2]\n"))
+	if err := tst.Resolve(labelSet{"edge": 0xFFFF}); err == nil || !strings.Contains(err.Error(), "poke 1 (line 3, mem)") {
+		t.Errorf("past end: %v", err)
+	}
+}
+
+func TestPokeOrderAndRoundTrip(t *testing.T) {
+	tst, err := Parse([]byte("[[poke]]\nframe = 2\nmem = \"$0400\"\nbytes = [1, 2]\n\n[[assert]]\nframe = 2\nmem = \"$0400\"\neq = \"1 2\"\n[[assert]]\nframe = 2\nmem = \"$0400\"\nsize = 2\nbetween = [0, 600]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := Play(context.Background(), &fake{}, tst, 0); !r.OK() || r.Asserts != 2 {
+		t.Fatalf("%+v", r)
+	}
+	b, err := tst.Write()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(b)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	c, _ := again.Write()
+	if string(b) != string(c) || len(again.Pokes) != 1 || again.Asserts[1].Between[1] != 600 {
+		t.Fatalf("round trip:\n%s\n%s", b, c)
+	}
+}
+
+// The screen assertion follows the screen: VIC bank 1 (CIA 2 bits 0-1 = %10)
+// and screen offset 4 of $D018 is $4000 + $1000 = $5000.
+func TestScreenAssertFollowsVIC(t *testing.T) {
+	f := &fake{mem: map[uint16]byte{0xdd00: 2, 0xd018: 0x40}}
+	for i, c := range "moved" {
+		f.mem[0x5000+uint16(i)] = byte(c-'a') + 1
+	}
+	tst := &Test{Asserts: []Assert{{Screen: "moved"}, {Screen: "nothing"}}}
+	r := Play(context.Background(), f, tst, 0)
+	if r.Err != nil || len(r.Failures) != 1 || r.Failures[0].Want != `"nothing"` {
+		t.Fatalf("%+v", r)
 	}
 }

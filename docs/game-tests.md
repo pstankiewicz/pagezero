@@ -61,8 +61,19 @@ mem = "$0002"          # address
 eq = "15 5"            # expected bytes ($hex, 0xhex or decimal)
 
 [[assert]]
+frame = 500
+mem = "rendered_frames"  # a label of the build instead of an address
+size = 2                 # little-endian number of 1, 2 or 4 bytes
+between = [125, 170]     # one of eq, ne, ge, le, between
+
+[[poke]]                 # written at the frame, before its assertions
+frame = 10
+mem = "lives"            # address or label
+bytes = [3]
+
+[[assert]]
 frame = 25
-screen = "game over"   # text on the screen (case does not matter)
+screen = "game over"   # text on the screen (case does not matter); read where $DD00/$D018 put the screen
 
 [[assert]]
 frame = 25

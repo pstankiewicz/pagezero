@@ -143,6 +143,50 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	}
 }
 
+// A test file's own target is built and used, labels name memory, comparisons
+// and pokes work.
+func TestRealGameTestTargetLabelsPoke(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 goto 10\n",
+		"src/game.asm":  realGame + "counter !byte 5,0\n",
+		"tests/walk.gametest.toml": "target = \"game\"\n" +
+			"[[assert]]\nframe = 3\nmem = \"counter\"\nsize = 2\neq = \"5\"\n" +
+			"[[poke]]\nframe = 4\nmem = \"counter\"\nbytes = [9, 1]\n" +
+			"[[assert]]\nframe = 4\nmem = \"counter\"\nsize = 2\nbetween = [260, 270]\n" +
+			"[[assert]]\nframe = 4\nmem = \"counter\"\nge = 9\n" +
+			"[[assert]]\nframe = 5\nmem = \"counter\"\nsize = 2\nle = 100\n",
+	})
+	gt := r.ok("game_test", nil)
+	rows := gt["tests"].([]any)
+	if len(rows) != 1 || gt["passed"].(float64) != 0 {
+		t.Fatalf("game_test %v", gt)
+	}
+	row := rows[0].(map[string]any)
+	f, _ := row["failures"].([]any)
+	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 5 || !strings.Contains(f[0].(map[string]any)["what"].(string), "counter") ||
+		!strings.Contains(f[0].(map[string]any)["got"].(string), "265") || row["asserts"].(float64) != 4 {
+		t.Fatalf("row %v", row)
+	}
+}
+
+// The screen assertion reads the screen where $DD00 and $D018 put it.
+func TestRealGameTestMovedScreen(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 goto 10\n",
+		"src/game.asm": realGame[:strings.Index(realGame, "        lda #1")] +
+			"        lda $dd00\n        and #$fc\n        ora #2\n        sta $dd00\n" +
+			"        lda #$40\n        sta $d018\n        lda #8\n        sta $5000\n        lda #9\n        sta $5001\n" +
+			"loop    jmp loop\n",
+		"tests/moved.gametest.toml": "target = \"game\"\n[[assert]]\nframe = 5\nscreen = \"hi\"\n",
+	})
+	gt := r.ok("game_test", nil)
+	if gt["passed"].(float64) != 1 || gt["failed"].(float64) != 0 {
+		t.Fatalf("game_test %v", gt)
+	}
+}
+
 // A pure BASIC program (no SYS line) is a game test target: it is loaded as
 // LOAD does and started with RUN, as in the IDE.
 func TestRealGameTestPureBasic(t *testing.T) {

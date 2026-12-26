@@ -100,3 +100,39 @@ func TestGameTestTimeLimit(t *testing.T) {
 		t.Fatalf("limit %v", got)
 	}
 }
+
+func TestGameTestTargetAndLabels(t *testing.T) {
+	two := tomlOne + "[[targets]]\nname = \"alt\"\nsources = [\"src/main.asm\"]\n"
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": two, "src/main.asm": goodSrc,
+		"tests/a-label.gametest.toml":  "[[assert]]\nframe = 1\nmem = \"strat\"\nge = 1\n",
+		"tests/b-alt.gametest.toml":    "target = \"alt\"\n[[assert]]\nframe = 1\nmem = \"strat\"\nge = 1\n",
+		"tests/c-nosuch.gametest.toml": "target = \"nosuch\"\n[[assert]]\nframe = 1\nscreen = \"x\"\n",
+		"tests/d-badcmp.gametest.toml": "[[assert]]\nframe = 1\nmem = \"$10\"\nge = 1\nle = 2\n",
+	}})
+	r.init()
+	errOf := func(got map[string]any, i int) string {
+		return got["tests"].([]any)[i].(map[string]any)["error"].(string)
+	}
+	got := r.ok("game_test", nil)
+	if got["failed"].(float64) != 4 {
+		t.Fatalf("%v", got)
+	}
+	if e := errOf(got, 0); !strings.Contains(e, `unknown label "strat" (closest: "start")`) || !strings.Contains(e, "line 3, mem") {
+		t.Errorf("label: %s", e)
+	}
+	if e := errOf(got, 1); !strings.Contains(e, `unknown label "strat"`) {
+		t.Errorf("alt target built and used: %s", e)
+	}
+	if e := errOf(got, 2); !strings.Contains(e, "Cannot use target nosuch") {
+		t.Errorf("nosuch: %s", e)
+	}
+	if e := errOf(got, 3); !strings.Contains(e, "a-badcmp") && !strings.Contains(e, "tests/d-badcmp.gametest.toml: bad game test: assert 1 (line 5, le)") {
+		t.Errorf("badcmp: %s", e)
+	}
+	// A call that names a target refuses the files of another one.
+	got = r.ok("game_test", map[string]any{"target": "main", "pattern": "b-alt"})
+	if e := errOf(got, 0); !strings.Contains(e, `target "alt" differs from the target of the call, "main"`) {
+		t.Errorf("explicit target: %s", e)
+	}
+}

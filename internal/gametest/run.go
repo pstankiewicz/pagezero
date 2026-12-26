@@ -127,6 +127,9 @@ func startOf(prg []byte, written string) (basic bool, entry uint16, err error) {
 // An error means the replay could not be run at all; one in Result.Err, that
 // it did not finish.
 func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, error) {
+	if l := t.unresolved(); l != "" {
+		return Result{}, fmt.Errorf("label %q is not resolved: call Resolve with the labels of the build first", l)
+	}
 	if t.Snapshot == "" {
 		if _, _, err := startOf(prg, t.Entry); err != nil {
 			return Result{}, err

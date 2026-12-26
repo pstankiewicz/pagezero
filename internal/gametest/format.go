@@ -104,15 +104,43 @@ type Input struct {
 // Assert is one check at a frame. Exactly one of Mem, Screen, Reg and PC.
 type Assert struct {
 	Frame int `toml:"frame"`
-	// Mem is an address; Eq the expected bytes ("$02" or "01 02 $ff").
+	// Mem is an address or a label of the build ("rendered_frames"); Eq the
+	// expected bytes ("$02" or "01 02 $ff"). With Size or one of Ne, Ge, Le
+	// and Between the memory is read as a little-endian number of Size bytes
+	// (default 1) and compared with Eq (one number) or by that comparison.
 	Mem string `toml:"mem,omitempty"`
 	Eq  string `toml:"eq,omitempty"`
+	// Ne, Ge, Le and Between compare a number (Mem with Size, or Reg).
+	// Exactly one of Eq, Ne, Ge, Le and Between for a Mem or a Reg.
+	Ne      *int  `toml:"ne,omitempty"`
+	Ge      *int  `toml:"ge,omitempty"`
+	Le      *int  `toml:"le,omitempty"`
+	Between []int `toml:"between,omitempty"`
+	// Size is the width of the number read at Mem: 1, 2 or 4 bytes.
+	Size int `toml:"size,omitempty"`
 	// Screen is text the screen must contain (case does not matter).
 	Screen string `toml:"screen,omitempty"`
 	// Reg is A, X, Y, SP or PC; Eq the expected value.
 	Reg string `toml:"reg,omitempty"`
 	// PC is a range "$0900-$09ff" the program counter must be in.
 	PC string `toml:"pc,omitempty"`
+
+	// addr is Mem resolved from a label by [Test.Resolve].
+	addr     int
+	resolved bool
+}
+
+// Poke writes bytes into memory at a frame, before the assertions of that
+// frame look at it (a way to prepare a scene).
+type Poke struct {
+	Frame int `toml:"frame"`
+	// Mem is an address or a label of the build.
+	Mem string `toml:"mem"`
+	// Bytes are the values written (0 to 255 each).
+	Bytes []int `toml:"bytes"`
+
+	addr     int
+	resolved bool
 }
 
 // Test is a parsed game test.
@@ -136,7 +164,12 @@ type Test struct {
 	// MaxFrames is a hard limit for the test (zero: the default).
 	MaxFrames int      `toml:"max_frames,omitempty"`
 	Inputs    []Input  `toml:"input,omitempty"`
+	Pokes     []Poke   `toml:"poke,omitempty"`
 	Asserts   []Assert `toml:"assert,omitempty"`
+
+	// pos has the line of each table and key of the parsed file ("assert.2",
+	// "assert.2.ge"), for the error messages.
+	pos map[string]int
 }
 
 // Errors of the format.
@@ -163,6 +196,7 @@ func ParseMax(data []byte, max int) (*Test, error) {
 	if u := md.Undecoded(); len(u) > 0 {
 		return nil, fmt.Errorf("%w: unknown key %s", ErrFormat, u[0])
 	}
+	t.pos = scanLines(data)
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
@@ -172,7 +206,7 @@ func ParseMax(data []byte, max int) (*Test, error) {
 // Validate checks the values of a test.
 func (t *Test) Validate() error {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%w: %s", ErrFormat, fmt.Sprintf(f, a...)) }
-	if len(t.Inputs) > MaxEvents || len(t.Asserts) > MaxEvents {
+	if len(t.Inputs) > MaxEvents || len(t.Asserts) > MaxEvents || len(t.Pokes) > MaxEvents {
 		return bad("more than %d events", MaxEvents)
 	}
 	if t.MaxFrames < 0 || t.MaxFrames > HardMaxFrames || t.Frames < 0 {
@@ -214,13 +248,23 @@ func (t *Test) Validate() error {
 		}
 	}
 	last = 0
+	for i, p := range t.Pokes {
+		if p.Frame < 0 || p.Frame < last {
+			return bad("poke %d%s: frame %d is out of order", i+1, t.where("poke", i, "frame"), p.Frame)
+		}
+		last = p.Frame
+		if err := p.check(); err != nil {
+			return bad("poke %d%s: %v", i+1, t.where("poke", i, keyOf(err)), err)
+		}
+	}
+	last = 0
 	for i, a := range t.Asserts {
 		if a.Frame < 0 || a.Frame < last {
-			return bad("assert %d: frame %d is out of order", i+1, a.Frame)
+			return bad("assert %d%s: frame %d is out of order", i+1, t.where("assert", i, "frame"), a.Frame)
 		}
 		last = a.Frame
 		if err := a.check(); err != nil {
-			return bad("assert %d: %v", i+1, err)
+			return bad("assert %d%s: %v", i+1, t.where("assert", i, keyOf(err)), err)
 		}
 	}
 	if t.LastFrame() > t.frameLimit() {
@@ -229,50 +273,301 @@ func (t *Test) Validate() error {
 	return nil
 }
 
+// keyErr is an error about one key of an event.
+type keyErr struct {
+	key string
+	err error
+}
+
+func (e *keyErr) Error() string { return e.err.Error() }
+func (e *keyErr) Unwrap() error { return e.err }
+
+func keyed(key, f string, a ...any) error { return &keyErr{key, fmt.Errorf(f, a...)} }
+
+func keyOf(err error) string {
+	var k *keyErr
+	if errors.As(err, &k) {
+		return k.key
+	}
+	return ""
+}
+
+// where words the place of an event for an error: " (line 41, ge)", " (ge)"
+// without line numbers, "" when nothing is known.
+func (t *Test) where(table string, i int, key string) string {
+	line := 0
+	if t.pos != nil {
+		if key != "" {
+			line = t.pos[fmt.Sprintf("%s.%d.%s", table, i+1, key)]
+		}
+		if line == 0 {
+			line = t.pos[fmt.Sprintf("%s.%d", table, i+1)]
+		}
+	}
+	switch {
+	case line > 0 && key != "":
+		return fmt.Sprintf(" (line %d, %s)", line, key)
+	case line > 0:
+		return fmt.Sprintf(" (line %d)", line)
+	case key != "":
+		return " (" + key + ")"
+	}
+	return ""
+}
+
+// scanLines finds the line of each [[table]] and key of a test file, linear
+// in the size: "assert.2" is the second [[assert]], "assert.2.ge" its key.
+func scanLines(data []byte) map[string]int {
+	pos := map[string]int{}
+	count := map[string]int{}
+	cur := ""
+	for n, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "" || line[0] == '#':
+		case strings.HasPrefix(line, "[["):
+			name, _, _ := strings.Cut(strings.TrimPrefix(line, "[["), "]]")
+			name = strings.TrimSpace(name)
+			count[name]++
+			cur = fmt.Sprintf("%s.%d", name, count[name])
+			pos[cur] = n + 1
+		case line[0] == '[':
+			cur = ""
+		case cur != "":
+			if k, _, ok := strings.Cut(line, "="); ok {
+				pos[cur+"."+strings.TrimSpace(k)] = n + 1
+			}
+		}
+	}
+	return pos
+}
+
+// isLabel says whether s is written as a label name (and not as a number).
+func isLabel(s string) bool {
+	if s == "" || len(s) > 100 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_', c == '.':
+		case c >= '0' && c <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	if _, err := ParseNumber(s, 0xFFFF); err == nil {
+		return false
+	}
+	return true
+}
+
+// memAddr reads the Mem of an assertion or a poke: a number, or a label
+// (which [Test.Resolve] must have resolved into addr).
+func memAddr(mem string, addr int, resolved bool) (int, error) {
+	if resolved {
+		return addr, nil
+	}
+	if isLabel(mem) {
+		return 0, fmt.Errorf("label %q is not resolved (the test needs the labels of a build)", mem)
+	}
+	return ParseNumber(mem, 0xFFFF)
+}
+
+func checkMem(mem string) error {
+	if mem == "" {
+		return keyed("mem", "needs an address or a label")
+	}
+	if isLabel(mem) {
+		return nil
+	}
+	if _, err := ParseNumber(mem, 0xFFFF); err != nil {
+		return &keyErr{"mem", err}
+	}
+	return nil
+}
+
+func (p Poke) check() error {
+	if err := checkMem(p.Mem); err != nil {
+		return err
+	}
+	if len(p.Bytes) == 0 {
+		return keyed("bytes", "needs at least one byte")
+	}
+	if len(p.Bytes) > MaxBytes {
+		return keyed("bytes", "more than %d bytes", MaxBytes)
+	}
+	for _, b := range p.Bytes {
+		if b < 0 || b > 255 {
+			return keyed("bytes", "value %d is out of range 0..255", b)
+		}
+	}
+	if !isLabel(p.Mem) {
+		addr, _ := ParseNumber(p.Mem, 0xFFFF)
+		if addr+len(p.Bytes) > 0x10000 {
+			return keyed("bytes", "%d bytes at $%04X go past $FFFF", len(p.Bytes), addr)
+		}
+	}
+	return nil
+}
+
+// compares counts the comparisons written (eq, ne, ge, le, between).
+func (a Assert) compares() []string {
+	var c []string
+	if a.Eq != "" {
+		c = append(c, "eq")
+	}
+	if a.Ne != nil {
+		c = append(c, "ne")
+	}
+	if a.Ge != nil {
+		c = append(c, "ge")
+	}
+	if a.Le != nil {
+		c = append(c, "le")
+	}
+	if a.Between != nil {
+		c = append(c, "between")
+	}
+	return c
+}
+
+// valueMode says that a memory assertion compares a number, not bytes.
+func (a Assert) valueMode() bool {
+	return a.Size != 0 || a.Ne != nil || a.Ge != nil || a.Le != nil || a.Between != nil
+}
+
+// width is the bytes of the number a memory assertion reads.
+func (a Assert) width() int {
+	if a.Size == 0 {
+		return 1
+	}
+	return a.Size
+}
+
 func (a Assert) check() error {
 	n := 0
+	cmp := a.compares()
 	if a.Mem != "" {
 		n++
-		addr, err := ParseNumber(a.Mem, 0xFFFF)
-		if err != nil {
+		if err := checkMem(a.Mem); err != nil {
 			return err
 		}
-		b, err := ParseBytes(a.Eq)
-		if err != nil {
-			return err
+		if a.Size != 0 && a.Size != 1 && a.Size != 2 && a.Size != 4 {
+			return keyed("size", "%d is not 1, 2 or 4", a.Size)
 		}
-		if len(b) == 0 {
-			return errors.New("mem needs eq")
+		if len(cmp) == 0 {
+			return keyed("eq", "mem needs one comparison: eq, ne, ge, le or between")
 		}
-		if int(addr)+len(b) > 0x10000 {
-			return fmt.Errorf("mem $%04X with %d bytes goes past $FFFF", addr, len(b))
+		if len(cmp) > 1 {
+			return keyed(cmp[1], "only one comparison is allowed, found %s", strings.Join(cmp, " and "))
 		}
+		width := a.width()
+		if a.valueMode() {
+			if err := a.checkNumbers(1<<(8*width) - 1); err != nil {
+				return err
+			}
+		} else {
+			b, err := ParseBytes(a.Eq)
+			if err != nil {
+				return &keyErr{"eq", err}
+			}
+			width = len(b)
+			if width == 0 {
+				return keyed("eq", "mem needs eq")
+			}
+		}
+		if !isLabel(a.Mem) {
+			addr, _ := ParseNumber(a.Mem, 0xFFFF)
+			if addr+width > 0x10000 {
+				return keyed("mem", "$%04X with %d bytes goes past $FFFF", addr, width)
+			}
+		}
+	} else if a.Size != 0 {
+		return keyed("size", "is only for mem")
 	}
 	if a.Screen != "" {
 		n++
 		if len(a.Screen) > MaxText {
-			return errors.New("screen text too long")
+			return keyed("screen", "text too long")
 		}
 	}
 	if a.Reg != "" {
 		n++
+		max := 0xFF
 		switch strings.ToUpper(a.Reg) {
-		case "A", "X", "Y", "SP", "PC":
+		case "A", "X", "Y", "SP":
+		case "PC":
+			max = 0xFFFF
 		default:
-			return fmt.Errorf("register %q", a.Reg)
+			return keyed("reg", "register %q", a.Reg)
 		}
-		if _, err := ParseNumber(a.Eq, 0xFFFF); err != nil {
+		if len(cmp) == 0 {
+			return keyed("eq", "reg needs one comparison: eq, ne, ge, le or between")
+		}
+		if len(cmp) > 1 {
+			return keyed(cmp[1], "only one comparison is allowed, found %s", strings.Join(cmp, " and "))
+		}
+		if a.Eq != "" {
+			if _, err := ParseNumber(a.Eq, 0xFFFF); err != nil {
+				return &keyErr{"eq", err}
+			}
+		}
+		if err := a.checkNumbers(max); err != nil {
 			return err
 		}
 	}
 	if a.PC != "" {
 		n++
 		if _, _, err := ParseRange(a.PC); err != nil {
-			return err
+			return &keyErr{"pc", err}
 		}
 	}
 	if n != 1 {
 		return errors.New("set exactly one of mem, screen, reg, pc")
+	}
+	if a.Mem == "" && a.Reg == "" && len(cmp) > 0 {
+		return keyed(cmp[0], "a comparison is only for mem and reg")
+	}
+	return nil
+}
+
+// checkNumbers checks the values of the comparison against 0..max (for a
+// register, or for a memory assertion in value mode).
+func (a Assert) checkNumbers(max int) error {
+	inRange := func(key string, v int) error {
+		if v < 0 || v > max {
+			return keyed(key, "value %d is out of range 0..%d", v, max)
+		}
+		return nil
+	}
+	if a.Mem != "" && a.Eq != "" {
+		if _, err := ParseNumber(a.Eq, max); err != nil {
+			return &keyErr{"eq", err}
+		}
+	}
+	for _, c := range []struct {
+		key string
+		v   *int
+	}{{"ne", a.Ne}, {"ge", a.Ge}, {"le", a.Le}} {
+		if c.v != nil {
+			if err := inRange(c.key, *c.v); err != nil {
+				return err
+			}
+		}
+	}
+	if a.Between != nil {
+		if len(a.Between) != 2 {
+			return keyed("between", "needs two numbers, [low, high]")
+		}
+		for _, v := range a.Between {
+			if err := inRange("between", v); err != nil {
+				return err
+			}
+		}
+		if a.Between[0] > a.Between[1] {
+			return keyed("between", "low %d is above high %d", a.Between[0], a.Between[1])
+		}
 	}
 	return nil
 }
@@ -287,7 +582,7 @@ func ParseNumber(s string, max int) (int, error) {
 	case strings.HasPrefix(s, "0x"), strings.HasPrefix(s, "0X"):
 		s, base = s[2:], 16
 	}
-	v, err := strconv.ParseInt(s, base, 32)
+	v, err := strconv.ParseInt(s, base, 64)
 	if err != nil || v < 0 || int(v) > max {
 		return 0, fmt.Errorf("number %q out of range 0..%d", s, max)
 	}
@@ -334,6 +629,9 @@ func (t *Test) LastFrame() int {
 	if k := len(t.Inputs); k > 0 && t.Inputs[k-1].Frame > n {
 		n = t.Inputs[k-1].Frame
 	}
+	if k := len(t.Pokes); k > 0 && t.Pokes[k-1].Frame > n {
+		n = t.Pokes[k-1].Frame
+	}
 	if k := len(t.Asserts); k > 0 && t.Asserts[k-1].Frame > n {
 		n = t.Asserts[k-1].Frame
 	}
@@ -353,6 +651,8 @@ func (t *Test) Write() ([]byte, error) {
 	c := *t
 	c.Inputs = append([]Input(nil), t.Inputs...)
 	c.Asserts = append([]Assert(nil), t.Asserts...)
+	c.Pokes = append([]Poke(nil), t.Pokes...)
+	sort.SliceStable(c.Pokes, func(i, j int) bool { return c.Pokes[i].Frame < c.Pokes[j].Frame })
 	sort.SliceStable(c.Inputs, func(i, j int) bool { return c.Inputs[i].Frame < c.Inputs[j].Frame })
 	sort.SliceStable(c.Asserts, func(i, j int) bool { return c.Asserts[i].Frame < c.Asserts[j].Frame })
 	if err := c.Validate(); err != nil {
