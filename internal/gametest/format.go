@@ -130,6 +130,42 @@ type Assert struct {
 	resolved bool
 }
 
+// Read returns bytes of memory at a frame in the result, whatever they are
+// (nothing is compared).
+type Read struct {
+	Frame int `toml:"frame"`
+	// Mem is an address or a label of the build.
+	Mem string `toml:"mem"`
+	// Length is the number of bytes read (default 1).
+	Length int `toml:"length,omitempty"`
+
+	addr     int
+	resolved bool
+}
+
+func (r Read) n() int {
+	if r.Length == 0 {
+		return 1
+	}
+	return r.Length
+}
+
+func (r Read) check() error {
+	if err := checkMem(r.Mem); err != nil {
+		return err
+	}
+	if r.Length < 0 || r.Length > MaxBytes {
+		return keyed("length", "%d is out of range 1..%d", r.Length, MaxBytes)
+	}
+	if !isLabel(r.Mem) {
+		addr, _ := ParseNumber(r.Mem, 0xFFFF)
+		if addr+r.n() > 0x10000 {
+			return keyed("length", "%d bytes at $%04X go past $FFFF", r.n(), addr)
+		}
+	}
+	return nil
+}
+
 // Poke writes bytes into memory at a frame, before the assertions of that
 // frame look at it (a way to prepare a scene).
 type Poke struct {
@@ -165,6 +201,7 @@ type Test struct {
 	MaxFrames int      `toml:"max_frames,omitempty"`
 	Inputs    []Input  `toml:"input,omitempty"`
 	Pokes     []Poke   `toml:"poke,omitempty"`
+	Reads     []Read   `toml:"read,omitempty"`
 	Asserts   []Assert `toml:"assert,omitempty"`
 
 	// pos has the line of each table and key of the parsed file ("assert.2",
@@ -206,7 +243,7 @@ func ParseMax(data []byte, max int) (*Test, error) {
 // Validate checks the values of a test.
 func (t *Test) Validate() error {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%w: %s", ErrFormat, fmt.Sprintf(f, a...)) }
-	if len(t.Inputs) > MaxEvents || len(t.Asserts) > MaxEvents || len(t.Pokes) > MaxEvents {
+	if len(t.Inputs) > MaxEvents || len(t.Asserts) > MaxEvents || len(t.Pokes) > MaxEvents || len(t.Reads) > MaxEvents {
 		return bad("more than %d events", MaxEvents)
 	}
 	if t.MaxFrames < 0 || t.MaxFrames > HardMaxFrames || t.Frames < 0 {
@@ -255,6 +292,16 @@ func (t *Test) Validate() error {
 		last = p.Frame
 		if err := p.check(); err != nil {
 			return bad("poke %d%s: %v", i+1, t.where("poke", i, keyOf(err)), err)
+		}
+	}
+	last = 0
+	for i, r := range t.Reads {
+		if r.Frame < 0 || r.Frame < last {
+			return bad("read %d%s: frame %d is out of order", i+1, t.where("read", i, "frame"), r.Frame)
+		}
+		last = r.Frame
+		if err := r.check(); err != nil {
+			return bad("read %d%s: %v", i+1, t.where("read", i, keyOf(err)), err)
 		}
 	}
 	last = 0
@@ -632,6 +679,9 @@ func (t *Test) LastFrame() int {
 	if k := len(t.Pokes); k > 0 && t.Pokes[k-1].Frame > n {
 		n = t.Pokes[k-1].Frame
 	}
+	if k := len(t.Reads); k > 0 && t.Reads[k-1].Frame > n {
+		n = t.Reads[k-1].Frame
+	}
 	if k := len(t.Asserts); k > 0 && t.Asserts[k-1].Frame > n {
 		n = t.Asserts[k-1].Frame
 	}
@@ -652,6 +702,8 @@ func (t *Test) Write() ([]byte, error) {
 	c.Inputs = append([]Input(nil), t.Inputs...)
 	c.Asserts = append([]Assert(nil), t.Asserts...)
 	c.Pokes = append([]Poke(nil), t.Pokes...)
+	c.Reads = append([]Read(nil), t.Reads...)
+	sort.SliceStable(c.Reads, func(i, j int) bool { return c.Reads[i].Frame < c.Reads[j].Frame })
 	sort.SliceStable(c.Pokes, func(i, j int) bool { return c.Pokes[i].Frame < c.Pokes[j].Frame })
 	sort.SliceStable(c.Inputs, func(i, j int) bool { return c.Inputs[i].Frame < c.Inputs[j].Frame })
 	sort.SliceStable(c.Asserts, func(i, j int) bool { return c.Asserts[i].Frame < c.Asserts[j].Frame })

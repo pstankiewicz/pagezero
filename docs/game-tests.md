@@ -71,6 +71,11 @@ frame = 10
 mem = "lives"            # address or label
 bytes = [3]
 
+[[read]]                 # returned in the MCP result, not compared
+frame = 330
+mem = "$0345"            # address or label
+length = 2               # bytes (default 1); 2 bytes also give the word value
+
 [[assert]]
 frame = 25
 screen = "game over"   # text on the screen (case does not matter); read where $DD00/$D018 put the screen
