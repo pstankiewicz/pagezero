@@ -202,7 +202,7 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 			return r
 		}
 	}
-	pr, r := s.costRunBuiltin(ctx, p, doc.Output, seconds, frames, untilReady, typed, span)
+	pr, r := s.costRunBuiltin(ctx, p, ws.Target(), doc.Output, seconds, frames, untilReady, typed, span)
 	if r != nil {
 		return r
 	}

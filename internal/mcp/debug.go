@@ -200,6 +200,7 @@ var toolRun = &tool{
 			"(oscillator 3 at $D41B) and SID reads work. false: VICE starts with -sounddev dummy, so it opens no audio device " +
 			"(a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"), but the dummy device does not clock " +
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
+		"preload": preloadProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -211,6 +212,7 @@ var toolRun = &tool{
 			Warp        bool            `json:"warp"`
 			Sound       *bool           `json:"sound"`
 			TI          json.RawMessage `json:"ti"`
+			Preload     []preloadItem   `json:"preload"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -259,6 +261,13 @@ var toolRun = &tool{
 		}
 		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
+		if len(a.Preload) > 0 {
+			specs, err := preloadSpecs(a.Preload)
+			if err != nil {
+				return errResult(err.Error())
+			}
+			job.Preload = specs
+		}
 		if a.Sound != nil && !*a.Sound {
 			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
 		}

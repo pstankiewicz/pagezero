@@ -1146,6 +1146,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A plain run with a preload starts through the monitor too, so the
+	// memory is written between the launch and the program's start.
+	viaMonitor := len(blocks) > 0 && !job.Debug && !watched && !watchedMC && loader == "" && res.Guest == nil && !isCartRun(res) &&
+		job.Program == "" && c.deps.StartProgram != nil
 	// A disk written by an IRQ loader runs code on the drive: true drive
 	// emulation on, and a fresh emulator (the drive keeps its state).
 	cfg.TrueDrive = res.Loader != ""
@@ -1212,7 +1216,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if entry > 0 {
 				err = c.deps.StartEntry(ctx, sess, res.Output, entry)
 			} else {
-				err = c.deps.StartProgram(ctx, sess, res.Output)
+				err = c.startProg(ctx, sess, res.Output, blocks)
 			}
 		}
 		c.mon.Unlock()
@@ -1238,6 +1242,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{} // the watch sets its checkpoints first
 		case entry > 0:
 			prog = vice.Program{} // the chosen file starts through the monitor
+		case viaMonitor:
+			prog = vice.Program{} // the preload goes in first
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
@@ -1318,12 +1324,24 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if watched && loader == "" {
 		c.mon.Lock()
 		watch = c.startWatch(ctx, sess, res, set)
-		err := c.deps.StartProgram(ctx, sess, res.Output)
+		err := c.startProg(ctx, sess, res.Output, blocks)
 		c.mon.Unlock()
 		if err != nil {
 			if watch != nil {
 				watch.Close()
 			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if viaMonitor && reused == nil {
+		c.mon.Lock()
+		err := c.startProg(ctx, sess, res.Output, blocks)
+		c.mon.Unlock()
+		if err != nil {
 			_ = sess.Stop()
 			if ctx.Err() != nil {
 				return cancelled
@@ -1338,7 +1356,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if sysT.Need && c.deps.SysIO != nil {
 			// The wait for the load runs without c.mon, each monitor call
 			// taking it on its own.
-			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.startProg(ctx, sess, res.Output, blocks) })
 			if errors.Is(err, errSysGone) {
 				if mwatch != nil {
 					mwatch.Close()
@@ -1346,7 +1364,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return c.goneStatus(sess)
 			}
 		} else {
-			err = c.deps.StartProgram(ctx, sess, res.Output)
+			err = c.startProg(ctx, sess, res.Output, blocks)
 			c.mon.Unlock()
 		}
 		if err != nil {
@@ -1414,6 +1432,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	stamp := stampOfResult(res)
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.preload = blocks
 	l.stamp = stamp
 	l.inject = loader != ""
 	c.mu.Unlock()
@@ -1478,6 +1497,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// Now the program starts: the points are in place.
 		so := startOptions(res, mach)
 		so.Inject = loader != ""
+		so.Preload = blocks
 		var err error
 		if res.Language == project.LangCart {
 			actx, acancel := context.WithTimeout(ctx, callTimeout)
@@ -1514,6 +1534,21 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// startProg writes the preload blocks into RAM and starts the program through
+// the monitor.
+func (c *Controller) startProg(ctx context.Context, sess Session, path string, blocks []preload.Block) error {
+	if len(blocks) > 0 {
+		w := c.deps.Preload
+		if w == nil {
+			w = writePreload
+		}
+		if err := w(ctx, sess, blocks); err != nil {
+			return err
+		}
+	}
+	return c.deps.StartProgram(ctx, sess, path)
 }
 
 // startWithSys starts a machine code program that has no BASIC SYS line:
