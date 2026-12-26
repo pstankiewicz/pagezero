@@ -219,3 +219,41 @@ func TestRealDriveStoppedScreenAndType(t *testing.T) {
 		t.Fatalf("type %v", got)
 	}
 }
+
+// Feedback 56: a game loop with two GETs; RETURN at the first ends a day
+// that is computed for about half a second before it prints. After every call
+// all answers were read (days plus ignored keys), the screen shows the last
+// day, nothing is left in the buffer, and the program runs: it is not left
+// stopped at a hook.
+func TestRealDriveAnswerKeysNoLeftover(t *testing.T) {
+	r := driveRig(t, "5 poke 49152,0:poke 49153,0\n10 get a$:if a$=\"\" then 40\n20 if a$=chr$(13) then gosub 100\n"+
+		"40 get b$:if b$=\"\" then 10\n50 poke 49153,peek(49153)+1:goto 10\n"+
+		"100 d=d+1:poke 49152,d:for i=1 to 400:next:print \"day\";d:return\n")
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	total := 0
+	for i := 0; i < 6; i++ {
+		out := r.ok("answer_keys", map[string]any{"keys": []string{"{return}"}, "max_answers": 3 + i%2, "timeout_seconds": 30})
+		if out["reason"] != "max_answers" || out["message"] != nil || out["buffer_left"] != "" || out["unfed_keys"] != nil {
+			t.Fatalf("call %d: %v", i, out)
+		}
+		total += int(out["answers"].(float64))
+		if p := r.ok("pause", nil); p["reason"] != "pause" {
+			t.Fatalf("call %d: the program was left stopped: %v", i, p)
+		}
+		m := r.ok("read_memory", map[string]any{"address": "$C000", "length": 2})
+		kb := r.ok("read_memory", map[string]any{"address": "$00C6", "length": 1})
+		r.ok("resume", nil)
+		var days, other int
+		fmt.Sscanf(m["hex"].(string), "%02x%02x", &days, &other)
+		if days+other != total || kb["hex"] != "00" {
+			t.Fatalf("call %d: %d days + %d other keys, %d answers; $C6 %v", i, days, other, total, kb["hex"])
+		}
+		sc := toStrings(out["screen"])
+		if last := sc[len(sc)-1]; last != fmt.Sprintf("DAY %d", days) {
+			t.Fatalf("call %d: screen ends with %q, %d days", i, last, days)
+		}
+	}
+	r.ok("stop", nil)
+}

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
+	"pagezero/internal/lang/basic"
 )
 
 // The answer_keys tool: every time the BASIC program (or any KERNAL user)
@@ -41,13 +43,11 @@ const (
 )
 
 // After the last answer the program needs time to handle the key. The tool
-// waits until the program waits for input again (a hook stops it), or the
-// screen has not changed for answerQuiet, but not longer than answerSettle.
-// Variables so that tests can shorten them.
-var (
-	answerSettle = 3 * time.Second
-	answerQuiet  = 400 * time.Millisecond
-)
+// waits until the program waits for input again (a hook stops it), stops
+// elsewhere or ends, but not longer than answerSettle. A quiet screen is no
+// sign that the key was handled: a BASIC program can compute for seconds
+// without printing (feedback 56). A variable so that tests can shorten it.
+var answerSettle = 3 * time.Second
 
 // Limits of the tool.
 const (
@@ -65,8 +65,10 @@ var toolAnswerKeys = &tool{
 		"each wait (combine with run warp). A key reading loop that polls GET answers on every poll. A program that reads the " +
 		"keyboard matrix itself (most games) never waits here. Items use the type tool's notation ({return}, {up}, ...); an INPUT " +
 		"needs {return} at the end. Returns why it ended (until_text, max_answers, timeout, stopped for another stop, interrupted), " +
-		"the answers given, and the screen (rows with text, at most 25 lines). After the last answer it waits (up to 3 s) until the " +
-		"program waits for input again or the screen is quiet; if not, message says the screen may be from before the last key ran.",
+		"the answers given (only answers the program read in full), and the screen (rows with text, at most 25 lines). After the last " +
+		"answer it waits (up to 3 s) until the program waits for input again; if not, message says the screen may be from before the " +
+		"last key ran. No fed key is left unread at return: keys of the last answer the program has not read are taken out of the " +
+		"keyboard buffer again (unfed_keys counts them with the keys never fed), and buffer_left is what is still in the buffer, in type notation.",
 	schema: obj(map[string]any{
 		"keys": map[string]any{
 			"type": "array", "minItems": 1, "maxItems": maxAnswerItems,
@@ -134,9 +136,16 @@ var toolAnswerKeys = &tool{
 		if d == nil {
 			return errResult("answer_keys needs the debugger: run with debug true.")
 		}
-		cleanup, r := armInputHooks(ctl, ws)
+		hooksOut, r := armInputHooks(ctl, ws)
 		if r != nil {
 			return r
+		}
+		cleaned := false
+		cleanup := func() {
+			if !cleaned {
+				cleaned = true
+				hooksOut()
+			}
 		}
 		defer cleanup()
 
@@ -144,6 +153,7 @@ var toolAnswerKeys = &tool{
 			answers, getin, input int
 			item                  int
 			pending               []byte
+			lastFed               []byte // the keys of the last feed (the buffer was empty before it)
 			reason                string
 			lastSeq               uint64
 			feedErr               error
@@ -200,6 +210,9 @@ var toolAnswerKeys = &tool{
 				}
 				feedErr = ctl.WithHalted(func(h debugger.Halted) error {
 					k, err := feedKeys(h, pending)
+					if k > 0 {
+						lastFed = pending[:k]
+					}
 					pending = pending[k:]
 					return err
 				})
@@ -232,10 +245,29 @@ var toolAnswerKeys = &tool{
 			}
 			return false
 		})
+		// No key the tool fed stays unread when it returns: what the program
+		// has not taken of the last feed goes out of the buffer again.
+		takeBack := func() (int, []byte, bool) {
+			if st := d.Status(); !st.Active || st.State == debugger.Exited {
+				return 0, nil, false
+			}
+			var (
+				back int
+				left []byte
+			)
+			err := ctl.WithHalted(func(h debugger.Halted) error {
+				var err error
+				back, left, err = takeBackKeys(h, lastFed)
+				return err
+			})
+			return back, left, err == nil
+		}
 		if feedErr != nil {
+			takeBack()
 			return screenError(feedErr)
 		}
 		if ctx.Err() != nil {
+			takeBack()
 			return errResult("Cancelled.")
 		}
 		if !done || reason == "" {
@@ -243,20 +275,34 @@ var toolAnswerKeys = &tool{
 		}
 		settleNote := ""
 		if reason == "max_answers" && answers > 0 && len(pending) == 0 {
-			switch s.settleAfterAnswer(ctx, d, mach, unicode, lastSeq, seen) {
+			switch s.settleAfterAnswer(ctx, d, lastSeq, seen) {
 			case settleStopped:
 				reason = "stopped"
 			case settleInterrupted:
 				reason = "interrupted"
 			case settleTimeout:
 				settleNote = "The screen may be from before the last key ran: the program did not wait for input again " +
-					"and the screen kept changing for " + answerSettle.String() + ". Use wait_for_screen to see the result."
+					"within " + answerSettle.String() + " (it may still be handling the key). Use wait_for_screen to see the result."
 			}
 			if ctx.Err() != nil {
+				takeBack()
 				return errResult("Cancelled.")
 			}
 		}
-		// leave the program running unless something else stopped it
+		back, left, readBuf := takeBack()
+		// an answer counts when the program read all of its keys
+		unfed := len(pending) + back
+		if unfed > 0 && answers > 0 {
+			answers--
+		}
+		// Leave the program running unless something else stopped it. The
+		// hooks go out first and must have reached the emulator: else the
+		// program could stop at one again after the tool let it go, and stay
+		// stopped at a breakpoint that is gone.
+		cleanup()
+		syncCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		d.WaitBreakpointsSynced(syncCtx)
+		cancel()
 		if st := d.Status(); reason != "stopped" && st.Stopped() && st.Stop != nil && (st.Stop.PC == hookGetin || st.Stop.PC == hookInput) {
 			d.Continue()
 		}
@@ -268,11 +314,14 @@ var toolAnswerKeys = &tool{
 			"seconds": time.Since(start).Round(10 * time.Millisecond).Seconds(),
 			"screen":  compactLines(lines),
 		}
+		if readBuf {
+			out["buffer_left"] = keysText(left)
+		}
 		if reason == "stopped" {
 			out["state"] = s.stateJSON(ctx, d)
 		}
-		if len(pending) > 0 {
-			out["unfed_keys"] = len(pending)
+		if unfed > 0 {
+			out["unfed_keys"] = unfed
 		}
 		if settleNote != "" {
 			out["message"] = settleNote
@@ -281,17 +330,84 @@ var toolAnswerKeys = &tool{
 	},
 }
 
+// takeBackKeys takes out of the KERNAL keyboard buffer the keys of the last
+// feed that the program has not read, and returns how many it took and the
+// keys that are left. Every feed starts with an empty buffer (the hooks need
+// $C6 = 0) and the KERNAL reads from the front, so the unread keys of the
+// feed are its tail at the front of the buffer; keys behind them are not the
+// tool's and stay.
+func takeBackKeys(h debugger.Halted, fed []byte) (int, []byte, error) {
+	cnt, err := h.Read(debugger.BankRAM, keyCount, 1)
+	if err != nil {
+		return 0, nil, err
+	}
+	n := int(cnt[0])
+	if n == 0 {
+		return 0, nil, nil
+	}
+	if n > kernalBufMax {
+		return 0, nil, fmt.Errorf("the keyboard buffer count $C6 is %d", n)
+	}
+	buf, err := h.Read(debugger.BankRAM, keyBuf, n)
+	if err != nil {
+		return 0, nil, err
+	}
+	j := unreadFed(buf, fed)
+	if j == 0 {
+		return 0, buf, nil
+	}
+	rest := append([]byte(nil), buf[j:]...)
+	if len(rest) > 0 {
+		if err := h.Write(debugger.BankRAM, keyBuf, rest); err != nil {
+			return 0, buf, err
+		}
+	}
+	if err := h.Write(debugger.BankRAM, keyCount, []byte{byte(len(rest))}); err != nil {
+		return 0, buf, err
+	}
+	return j, rest, nil
+}
+
+// unreadFed returns how many keys at the front of buf are the unread tail of
+// fed: the longest tail that matches.
+func unreadFed(buf, fed []byte) int {
+	for j := min(len(buf), len(fed)); j > 0; j-- {
+		if bytes.Equal(buf[:j], fed[len(fed)-j:]) {
+			return j
+		}
+	}
+	return 0
+}
+
+// keysText writes PETSCII keys in the notation of the type tool: the plain
+// characters as they are, other codes as {name} or {$xx}.
+func keysText(keys []byte) string {
+	var b strings.Builder
+	for _, k := range keys {
+		switch {
+		case k == 0x0d:
+			b.WriteString("{return}")
+		case k >= ' ' && k <= ']' && k != '\\':
+			b.WriteByte(k)
+		default:
+			if name, ok := basic.ControlName(k); ok {
+				if got, err := petsciiKeys("{" + name + "}"); err == nil && len(got) == 1 && got[0] == k {
+					b.WriteString("{" + name + "}")
+					continue
+				}
+			}
+			fmt.Fprintf(&b, "{$%02x}", k)
+		}
+	}
+	return b.String()
+}
+
 // settleAfterAnswer waits, after the last key was given and the program let
 // go, until the program waits for a key again (a stop at one of the hooks
-// newer than lastSeq) or the screen is quiet for answerQuiet. It says why it
-// ended: only settleTimeout means the screen kept changing.
-func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach string, unicode bool, lastSeq, seen uint64) settleResult {
-	var (
-		prev    string
-		changed = time.Now()
-		next    time.Time
-		res     = settleTimeout
-	)
+// newer than lastSeq): only then has it surely handled the key. It says why
+// it ended: settleTimeout means it did not wait again within answerSettle.
+func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, lastSeq, seen uint64) settleResult {
+	res := settleTimeout
 	s.wait(ctx, answerSettle, func() bool {
 		if s.intr.Load() != seen {
 			res = settleInterrupted
@@ -310,24 +426,6 @@ func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach strin
 			}
 			return true
 		}
-		if time.Now().Before(next) {
-			return false
-		}
-		next = time.Now().Add(50 * time.Millisecond)
-		sh, err := s.readScreen(mach, false, unicode)
-		if err != nil {
-			res = settleDone // the caller reads the screen again
-			return true
-		}
-		cur := strings.Join(sh.lines(), "\n")
-		if cur != prev {
-			prev, changed = cur, time.Now()
-			return false
-		}
-		if time.Since(changed) >= answerQuiet {
-			res = settleDone
-			return true
-		}
 		return false
 	})
 	return res
@@ -337,8 +435,8 @@ func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach strin
 type settleResult int
 
 const (
-	settleDone        settleResult = iota // waits for input again, quiet, program ended or read failed
-	settleTimeout                         // the screen kept changing for answerSettle
+	settleDone        settleResult = iota // waits for input again, or the program ended
+	settleTimeout                         // no wait for input within answerSettle
 	settleStopped                         // the program stopped elsewhere (breakpoint, READY, error)
 	settleInterrupted                     // stop or pause came from the agent
 )
