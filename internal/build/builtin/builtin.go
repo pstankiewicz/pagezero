@@ -217,13 +217,13 @@ func basicMemory(req build.CompileRequest, dialect *basic.Dialect, text, prg []b
 	var ds []toolchain.Diagnostic
 	free, limit := strconv.Itoa(e.Free), strconv.Itoa(e.Limit)
 	switch {
-	case e.Free < 0:
+	case e.Certain():
 		over := strconv.Itoa(-e.Free)
 		ds = append(ds, diag(toolchain.Error, "bas_mem_over",
 			"the program needs about "+over+" bytes more than BASIC has ("+limit+"): program, variables and arrays do not fit (strings not counted)", over, limit))
 	case e.Free < basic.LowMemory:
 		ds = append(ds, diag(toolchain.Warning, "bas_mem_low",
-			"about "+free+" bytes of BASIC memory left after program, variables and arrays (of "+limit+"; strings not counted): the program may stop with ?OUT OF MEMORY", free, limit))
+			"estimate: about "+free+" bytes of BASIC memory left after program, variables and arrays (of "+limit+"; strings not counted): the program may stop with ?OUT OF MEMORY", free, limit))
 	}
 	if !e.TopKnown {
 		ds = append(ds, diag(toolchain.Info, "bas_mem_top",

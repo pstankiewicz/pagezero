@@ -128,3 +128,27 @@ func TestMemoryEstimateOnlyForC64BasicV2(t *testing.T) {
 		t.Fatalf("a Simons' BASIC build has an estimate: %+v", res.BasicMemory)
 	}
 }
+
+func TestBASICMemoryUncertainOverflowIsAWarning(t *testing.T) {
+	for _, c := range []struct{ name, src string }{
+		// 9000 floats do not fit, but the top is not readable.
+		{"top assumed", "10 poke 56,peek(56)-1\n20 dim a(9000)\n"},
+		// The same array DIMmed in two branches: only one is counted, so the
+		// estimate is uncertain.
+		{"redim", "10 if x then dim a(9000):goto 30\n20 dim a(9000)\n30 end\n"},
+		// Implicit arrays alone (11 elements per dimension) push it over.
+		{"implicit", "10 a(1,1,1,1,1)=1:b(1,1,1,1,1)=1:c(1,1,1,1,1)=1:d(1,1,1,1,1)=1:e(1,1,1,1,1)=1\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProject(t, "[[targets]]\nsources = [\"g.bas\"]\n", map[string]string{"g.bas": c.src})
+			res := buildTarget(t, p)
+			d := memDiag(nil, res.Diagnostics, "bas_mem_low")
+			if !res.OK || d == nil || d.Severity != toolchain.Warning || res.BasicMemory.Free >= 0 || !strings.Contains(d.Message, "estimate") {
+				t.Fatalf("ok=%v mem=%+v %v", res.OK, res.BasicMemory, res.Diagnostics)
+			}
+			if memDiag(nil, res.Diagnostics, "bas_mem_over") != nil {
+				t.Fatalf("error for an uncertain estimate: %v", res.Diagnostics)
+			}
+		})
+	}
+}

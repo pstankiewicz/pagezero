@@ -46,6 +46,11 @@ type MemoryEstimate struct {
 	// Unknown names the arrays whose DIM sizes are not constants, as written:
 	// their elements are not counted (their headers are).
 	Unknown []string
+	// Implicit is the part of Arrays that comes from arrays used without a DIM.
+	Implicit int
+	// Redim says an array is DIMmed more than once (maybe in different
+	// branches): only the first is counted, so the estimate is uncertain.
+	Redim bool
 	// Vars and ArrayCount count the distinct simple variables and arrays.
 	Vars, ArrayCount int
 }
@@ -69,6 +74,7 @@ func EstimateMemory(src []byte, d *Dialect, prgSize, load, top int) MemoryEstima
 	for k, a := range s.implicit {
 		if _, ok := s.declared[k]; !ok {
 			est.Arrays += a.size
+			est.Implicit += a.size
 		} else {
 			est.ArrayCount--
 		}
@@ -85,6 +91,7 @@ func EstimateMemory(src []byte, d *Dialect, prgSize, load, top int) MemoryEstima
 			est.Top, est.TopMoved = nt, true
 		}
 	}
+	est.Redim = s.redim
 	est.Limit = est.Top - load
 	est.Free = est.Limit - est.Program - est.Variables - est.Arrays
 	return est
@@ -106,6 +113,7 @@ type memScanner struct {
 	hasLo    bool
 	hasHi    bool
 	topBad   bool
+	redim    bool
 }
 
 func memScan(src []byte, d *Dialect) *memScanner {
@@ -278,7 +286,9 @@ func (s *memScanner) dimList(i int) int {
 		a, unknown := arrayOf(name, suf, s.dims(i+1, e), true)
 		s.scan(i+2, min(e, len(s.toks))) // the names in the sizes are variables too
 		key := VarKey(name, suf, true, false)
-		if _, ok := s.declared[key]; !ok {
+		if _, ok := s.declared[key]; ok {
+			s.redim = true
+		} else {
 			s.declared[key] = a
 			if unknown {
 				s.unknown = append(s.unknown, a.name)
@@ -319,4 +329,14 @@ func (s *memScanner) poke(i int) {
 	} else {
 		s.hi, s.hasHi = int(v), true
 	}
+}
+
+// Certain says the program does not fit for sure: its text alone is over the
+// limit, or the total is over it with the top known, no array DIMmed twice and
+// the implicit arrays left out. Otherwise a negative Free is only a warning.
+func (e MemoryEstimate) Certain() bool {
+	if e.Free >= 0 {
+		return false
+	}
+	return e.Program > e.Limit || (e.TopKnown && !e.Redim && e.Free+e.Implicit < 0)
 }

@@ -130,3 +130,28 @@ func TestEstimateMemoryNamesInDim(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+func TestMemoryCertain(t *testing.T) {
+	cases := []struct {
+		name, src string
+		certain   bool
+	}{
+		{"fits", "10 dim a(10)\n", false},
+		{"dim too big", "10 dim a(9000)\n", true},
+		{"unreadable top", "10 poke 56,peek(56)-1\n20 dim a(9000)\n", false},
+		{"redim", "10 dim a(9000)\n20 dim a(9000)\n", false},
+		{"implicit only", "10 a(1,1,1,1,1,1,1)=1\n", false},
+		{"dim plus implicit over", "10 dim a(7000)\n20 b(1,1,1,1,1)=1\n30 c(1,1,1,1)=1\n", false},
+	}
+	for _, c := range cases {
+		e := estimate(t, c.src)
+		if e.Certain() != c.certain {
+			t.Errorf("%s: Certain = %v, want %v (%+v)", c.name, e.Certain(), c.certain, e)
+		}
+	}
+	// The text alone over the limit is certain, whatever else is uncertain.
+	e := MemoryEstimate{Program: 40000, Limit: 38911, Free: -1089, Redim: true}
+	if !e.Certain() {
+		t.Error("program over the limit is not certain")
+	}
+}

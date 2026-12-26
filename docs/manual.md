@@ -2030,8 +2030,12 @@ array used with no `DIM` is counted as 10 (11 elements) per dimension. A `DIM`
 whose size is not a plain number (`DIM A(N)`, `DIM A(2*3)`) counts its header
 only and its name goes in the `unknown` list. String data is not counted:
 its size is only known when the program runs. The status line says about how
-much is free, a warning appears under 2048 bytes free, and an error (the build
-fails, no program is written) when the sum is negative. A program that sets
+much is free and a warning appears under 2048 bytes free. It is an error (the
+build fails, no program is written) only when it is sure: the program text
+alone is over the limit, or the sum is negative with the top known, no array
+`DIM`med twice and the implicit arrays left out. Any other negative sum (an
+unreadable top, an array `DIM`med in two branches, or only the implicit arrays)
+is the warning, worded as an estimate. A program that sets
 the top of BASIC with constants (`POKE 56,128` and `POKE 55,0`) is measured
 against that top; a `POKE 55` or `56` with a value the build cannot read
 gives an info that the estimate assumes the default top. Another start address
