@@ -30,8 +30,9 @@ import (
 
 // Limits on what is read from the text monitor.
 const (
-	maxTextLines = 20000 // lines of one answer
-	maxTextLine  = 400   // bytes of one line
+	maxTextLines = 20000    // lines of one answer
+	maxTextLine  = 400      // bytes of a table row; longer lines are not rows and are skipped
+	maxHardLine  = 64 << 10 // bytes of any line; a longer one is an error
 	maxTextBytes = 4 << 20
 	maxDigits    = 19 // digits of a number: fits an int64
 )
@@ -127,8 +128,8 @@ func number(line []byte, a, b int) (v uint64, ok bool) {
 	return v, n > 0
 }
 
-// splitLines cuts the text into lines, dropping carriage returns, and checks
-// the limits.
+// splitLines cuts the text into lines, dropping carriage returns and lines
+// longer than a table row, and checks the limits.
 func splitLines(text []byte) ([][]byte, error) {
 	if len(text) > maxTextBytes {
 		return nil, badText("%d bytes of text", len(text))
@@ -141,8 +142,11 @@ func splitLines(text []byte) ([][]byte, error) {
 		} else {
 			l, text = text, nil
 		}
-		if len(l) > maxTextLine {
+		if len(l) > maxHardLine {
 			return nil, badText("a line of %d bytes", len(l))
+		}
+		if len(l) > maxTextLine {
+			continue // not a row of a table: VICE prints other text (logs, warnings) too
 		}
 		out = append(out, bytes.TrimRight(l, "\r"))
 		if len(out) > maxTextLines {

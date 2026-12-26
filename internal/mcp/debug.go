@@ -151,6 +151,7 @@ func stateJSON(d *ide.Debug) map[string]any {
 			m["file"], m["line"] = sp.File, sp.Line
 		}
 		m["registers"] = regsJSON(sp.Registers)
+		heapROMStop(d, m, sp.PC)
 	}
 	return m
 }

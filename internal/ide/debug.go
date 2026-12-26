@@ -287,6 +287,9 @@ func (d *Debug) Builtin() bool { return d.builtin }
 // Basic reports whether the program is a BASIC program.
 func (d *Debug) Basic() bool { return d.basic }
 
+// MachineID is the id of the project's machine ("c64").
+func (d *Debug) MachineID() string { return d.mach.ID }
+
 func (d *Debug) events() {
 	defer d.wg.Done()
 	defer func() { _ = recover() }() // a bug in event handling must not take the IDE down

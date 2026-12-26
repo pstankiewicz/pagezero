@@ -37,6 +37,15 @@ const (
 	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff)"
 )
 
+// After the last answer the program needs time to handle the key. The tool
+// waits until the program waits for input again (a hook stops it), or the
+// screen has not changed for answerQuiet, but not longer than answerSettle.
+// Variables so that tests can shorten them.
+var (
+	answerSettle = 3 * time.Second
+	answerQuiet  = 400 * time.Millisecond
+)
+
 // Limits of the tool.
 const (
 	maxAnswerItems = 32
@@ -53,7 +62,8 @@ var toolAnswerKeys = &tool{
 		"each wait (combine with run warp). A key reading loop that polls GET answers on every poll. A program that reads the " +
 		"keyboard matrix itself (most games) never waits here. Items use the type tool's notation ({return}, {up}, ...); an INPUT " +
 		"needs {return} at the end. Returns why it ended (until_text, max_answers, timeout, stopped for another stop, interrupted), " +
-		"the answers given, and the screen (rows with text, at most 25 lines).",
+		"the answers given, and the screen (rows with text, at most 25 lines). After the last answer it waits (up to 3 s) until the " +
+		"program waits for input again or the screen is quiet; if not, message says the screen may be from before the last key ran.",
 	schema: obj(map[string]any{
 		"keys": map[string]any{
 			"type": "array", "minItems": 1, "maxItems": maxAnswerItems,
@@ -214,6 +224,16 @@ var toolAnswerKeys = &tool{
 		if !done || reason == "" {
 			reason = "timeout"
 		}
+		settleNote := ""
+		if reason == "max_answers" && answers > 0 && len(pending) == 0 {
+			if !s.settleAfterAnswer(ctx, d, mach, unicode, lastSeq, seen) {
+				settleNote = "The screen may be from before the last key ran: the program did not wait for input again " +
+					"and the screen kept changing for " + answerSettle.String() + ". Use wait_for_screen to see the result."
+			}
+			if ctx.Err() != nil {
+				return errResult("Cancelled.")
+			}
+		}
 		// leave the program running unless something else stopped it
 		if st := d.Status(); reason != "stopped" && st.Stopped() && st.Stop != nil && (st.Stop.PC == hookGetin || st.Stop.PC == hookInput) {
 			d.Continue()
@@ -232,8 +252,57 @@ var toolAnswerKeys = &tool{
 		if len(pending) > 0 {
 			out["unfed_keys"] = len(pending)
 		}
+		if settleNote != "" {
+			out["message"] = settleNote
+		}
 		return okResult(out)
 	},
+}
+
+// settleAfterAnswer waits, after the last key was given and the program let
+// go, until the program waits for a key again (a stop at one of the hooks
+// newer than lastSeq) or the screen is quiet for answerQuiet. It returns false
+// when answerSettle passed first, or another stop or an interrupt came.
+func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach string, unicode bool, lastSeq, seen uint64) bool {
+	var (
+		prev    string
+		changed = time.Now()
+		next    time.Time
+		settled bool
+	)
+	s.wait(ctx, answerSettle, func() bool {
+		if s.intr.Load() != seen {
+			return true
+		}
+		st := d.Status()
+		if !st.Active || st.State == debugger.Exited {
+			settled = true // the program ended: its screen is final
+			return true
+		}
+		if st.Stopped() && st.Stop != nil && st.Stop.Seq != lastSeq {
+			settled = st.Stop.PC == hookGetin || st.Stop.PC == hookInput
+			return true
+		}
+		if time.Now().Before(next) {
+			return false
+		}
+		next = time.Now().Add(50 * time.Millisecond)
+		sh, err := s.readScreen(mach, false, unicode)
+		if err != nil {
+			return true
+		}
+		cur := strings.Join(sh.lines(), "\n")
+		if cur != prev {
+			prev, changed = cur, time.Now()
+			return false
+		}
+		if time.Since(changed) >= answerQuiet {
+			settled = true
+			return true
+		}
+		return false
+	})
+	return settled
 }
 
 // compactLines drops the trailing blanks of every row and the empty rows at

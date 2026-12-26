@@ -88,7 +88,8 @@ func CollectAll(ctx context.Context, r Runner) (*Profile, error) {
 }
 
 func collect(ctx context.Context, r Runner, maxFuncs int, cover float64) (*Profile, error) {
-	text, err := r.Run(ctx, fmt.Sprintf("prof flat %d", flatRows))
+	flatCmd := fmt.Sprintf("prof flat %d", flatRows)
+	text, err := r.Run(ctx, flatCmd)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func collect(ctx context.Context, r Runner, maxFuncs int, cover float64) (*Profi
 		if strings.Contains(string(text), "ERROR") || strings.Contains(strings.ToLower(string(text)), "unknown") {
 			return nil, fmt.Errorf("%w: %s", ErrUnsupported, firstLine(text))
 		}
-		return nil, err
+		return nil, fmt.Errorf("answer to %q: %w", flatCmd, err)
 	}
 	p := &Profile{}
 	var self uint64
@@ -131,7 +132,8 @@ func collect(ctx context.Context, r Runner, maxFuncs int, cover float64) (*Profi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		text, err := r.Run(ctx, fmt.Sprintf("prof disass %04x", f.Addr))
+		cmd := fmt.Sprintf("prof disass %04x", f.Addr)
+		text, err := r.Run(ctx, cmd)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +142,7 @@ func collect(ctx context.Context, r Runner, maxFuncs int, cover float64) (*Profi
 			continue // not a function after all: the monitor answered with its prompt only
 		}
 		if err != nil {
-			return nil, fmt.Errorf("function %04x: %w", f.Addr, err)
+			return nil, fmt.Errorf("answer to %q: %w", cmd, err)
 		}
 		p.Stolen += d.Stolen
 		for _, row := range d.Rows {

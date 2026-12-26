@@ -118,7 +118,7 @@ func TestParseRejects(t *testing.T) {
 	if es, err := ParseFlat([]byte(huge)); err != nil || len(es) != 1 {
 		t.Fatalf("13 digits: %v %v", es, err)
 	}
-	long := "------------- ------ ------------- ------\n" + strings.Repeat("9", 500) + "\n"
+	long := "------------- ------ ------------- ------\n" + strings.Repeat("9", maxHardLine+1) + "\n"
 	if _, err := ParseFlat([]byte(long)); !errors.Is(err, ErrBadText) {
 		t.Fatalf("long line: %v", err)
 	}
