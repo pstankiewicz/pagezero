@@ -1013,7 +1013,7 @@ func (s *state) settingsDesc(r setRow) string {
 // starts (audit 49, C49-P3).
 func settingsEmulatorRow(kind int) bool {
 	switch kind {
-	case setVideo, setWarp, setFastGuest, setSound, setReuse, setRememberWin, setConfirmExit:
+	case setVideo, setWarp, setFastGuest, setSound, setSoundDev, setReuse, setRememberWin, setConfirmExit:
 		return true
 	}
 	return false

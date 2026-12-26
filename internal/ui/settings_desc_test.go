@@ -55,6 +55,9 @@ func TestSettingsEmulatorNotesAndSilentReturns(t *testing.T) {
 	if got := s.settingsSavedNote(setWarp); !strings.Contains(got, "VICE starts next") {
 		t.Errorf("warp note %q", got)
 	}
+	if got := s.settingsSavedNote(setSoundDev); !strings.Contains(got, "VICE starts next") {
+		t.Errorf("sound device note %q", got)
+	}
 	if got := s.settingsSavedNote(setWrap); got != s.tr.T("settings_saved") {
 		t.Errorf("editor note %q", got)
 	}

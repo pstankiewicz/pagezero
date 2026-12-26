@@ -190,7 +190,9 @@ var toolRun = &tool{
 		},
 		"sound": boolProp("Keep VICE's normal sound device. Default false: VICE starts with -sounddev dummy, so it opens no audio " +
 			"device (nobody listens, and a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"). The dummy " +
-			"device does not clock the SID, so a test that reads SID registers back (oscillator 3 at $D41B, the envelope at $D41C) needs true. " +
+			"device does not clock the SID: without sound the SID does not run, so SID based random numbers (oscillator 3 at $D41B) and " +
+			"other SID reads (the envelope at $D41C) return constants. A game that reads the SID for random numbers, or a test that reads " +
+			"SID registers back, needs sound true. " +
 			"A reused emulator started with the other choice is replaced."),
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
