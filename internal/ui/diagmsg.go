@@ -211,6 +211,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_inc_read", data), true
 	case "sb_too_many_vars":
 		return s.tr.TF("sb_too_many_vars", data), true
+	case "sb_emit_long":
+		return s.tr.TF("sb_emit_long", data), true
+	case "sb_emit_reserved":
+		return s.tr.TF("sb_emit_reserved", data), true
+	case "sb_emit_keyword":
+		return s.tr.TF("sb_emit_keyword", data), true
 	case "sb_unassigned_n":
 		return s.tr.TF("sb_unassigned_n", data), true
 	case "sb_unassigned_s":
