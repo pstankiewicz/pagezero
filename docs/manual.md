@@ -2297,7 +2297,10 @@ Assembler: a branch out of range (the fix inverts the branch and adds a
 `jmp`), pointers at `$FF` and `jmp ($xxFF)`, an absolute operand for a zero
 page address, a 16-bit immediate (`lda #$1234`), a missing `#`, writes to
 read-only registers, unused I/O addresses and ROM, a `jsr`ed subroutine with
-no `rts`, stack imbalance, duplicate and undefined labels, unreachable code (not reported after a branch
+no `rts` (a comment with `@fallthrough`, `falls through`, `fall through` or
+`fallthrough` on its last code line, or on the comment lines just below it,
+says the run-on into the next routine is meant and silences the warning:
+`lda #1 ; @fallthrough`), stack imbalance, duplicate and undefined labels, unreachable code (not reported after a branch
 or `jmp` to `*+n` or `*-n` that reaches the line, nor between consecutive `jmp`
 lines of a jump table),
 interrupt handlers that do not save the registers, do not acknowledge the
@@ -3811,7 +3814,11 @@ address = 0xFB                # optional: a fixed address
   kept and an Info says so. `ram` variables go into `ram_start`-`ram_end`.
 - **Groups.** Variables of groups named in `exclusive` may share addresses
   with variables of another group of the list (two game modes that never run
-  at once, like overlays); all others never overlap.
+  at once, like overlays); all others never overlap. Names are global: a name
+  can be used once over all groups, also in groups that are exclusive, because
+  the include file holds one equate per name and no scope separates two groups.
+  A module that replaces another one needs new names (`kernel_nv`, `render_nv`)
+  or a shared variable that both use.
 - **Include files.** Before every build PageZero writes the files again, but
   only when their text changed, so the incremental build is not disturbed.
   One assembler dialect gives `build/gen/vars.inc`; several give
@@ -5777,6 +5784,12 @@ the start values, `expect` and the checks:
 - Keywords may be in any case; blanks around `=`, `,`, `<=` are allowed; a `;`
   after the items starts a comment.
 - A test without `expect` only checks that the routine returns.
+- A routine at `$A000` or above lies under a ROM that is switched on at the
+  start (`$01` is `$37`): BASIC `$A000-$BFFF`, I/O or the character ROM
+  `$D000-$DFFF`, KERNAL `$E000-$FFFF`. The test fails at once and names the ROM;
+  switch it off with a start value for `$01`:
+  `; @test "draws" call draw mem[$01]=$35 expect a=$07`
+  (`$35`: RAM under BASIC and KERNAL, I/O visible; `$34`: all RAM).
 
 **How a test runs.** The program is assembled with the built-in assembler,
 with your unsaved changes, and loaded into a fresh 64 KB memory for every test.

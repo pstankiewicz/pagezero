@@ -87,6 +87,31 @@ func (u *unit) walk(start int, calls map[int]bool) region {
 	return r
 }
 
+// markedFallThrough tells whether the author said the run-on after line last
+// is meant: a comment with @fallthrough, "falls through", "fall through" or
+// "fallthrough" on that line, or on the comment lines right below it.
+func (u *unit) markedFallThrough(last int) bool {
+	for i := last; i < len(u.lines); i++ {
+		if i > last && u.lines[i].kind != kNone {
+			break
+		}
+		if i > last && u.lines[i].label != "" {
+			break
+		}
+		code := u.lines[i].code
+		row := u.rows[i]
+		if len(code) > len(row) {
+			continue
+		}
+		c := strings.ToLower(row[len(code):])
+		if strings.Contains(c, "@fallthrough") || strings.Contains(c, "falls through") ||
+			strings.Contains(c, "fall through") || strings.Contains(c, "fallthrough") {
+			return true
+		}
+	}
+	return false
+}
+
 // checkSubroutines looks at what a JSR calls: that it ends with RTS, and
 // that the stack is level when it does.
 func (u *unit) checkSubroutines() {
@@ -111,6 +136,9 @@ func (u *unit) checkSubroutines() {
 		if r.end < 0 {
 			last := r.instrs[len(r.instrs)-1]
 			ls := &u.lines[last]
+			if u.markedFallThrough(last) {
+				continue
+			}
 			into := r.into
 			switch r.what {
 			case "data":

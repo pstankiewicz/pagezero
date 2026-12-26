@@ -25,6 +25,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- `vars.toml`: the error for a name used twice says that names are global over all groups, also exclusive ones (one symbol per name in the include file), and the manual says so. Manual 8.13.
+- Assembler check "called with JSR but runs on into ...": a comment with `@fallthrough`, `falls through`, `fall through` or `fallthrough` on the routine's last code line (or the comment lines below it) marks the run-on as intended and silences it. Manual 7.
+- Unit tests: a routine in RAM under a ROM that is switched on (`$A000` and above, `$01` = `$37`) fails at once and names the ROM and the fix (`mem[$01]=$35` as start value), instead of "an endless loop?". Manual 10.1.
 - Game tests: `target` in a test file works in MCP `game_test` (each file is built and run on its own target; a call that names another target gives an error row), and the IDE refuses a test whose target is not the one last built. The `screen` assertion reads the text screen where `$DD00` and `$D018` put it, not always `$0400`. Manual 10.1a, 3.5.
 - MCP `set_breakpoint` on a `.sbas` `sub` line (or any line without code) never stopped yet said `set: true`. After a build it moves to the next line with code in the same SUB (`line`, `requested_line`, `warning`) or refuses; `run` lists breakpoints without code as `unresolved_breakpoints`. Manual 3.5.
 - MCP: the first call that finds the emulator gone says why: exit status or signal, who closed it (idle timeout, `stop`), VICE's last output and the last known pc. `type` with `wait: "read"` waits for its hooks to leave VICE before it lets the program go. Manual 3.5.
