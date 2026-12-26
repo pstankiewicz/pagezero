@@ -280,13 +280,11 @@ func (u *unit) starTargets() map[int]bool {
 			reach = map[int]bool{}
 		}
 		t := u.pre[i] + n
-		for j := 0; j < len(u.lines); j++ {
-			if u.pre[j] >= t {
-				reach[j] = true
-				if u.pre[j] > t && j > 0 {
-					reach[j-1] = true
-				}
-				break
+		// u.pre never decreases: the first line starting at or past t.
+		if j := sort.Search(len(u.lines), func(j int) bool { return u.pre[j] >= t }); j < len(u.lines) {
+			reach[j] = true
+			if u.pre[j] > t && j > 0 {
+				reach[j-1] = true
 			}
 		}
 	}

@@ -684,17 +684,15 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		}
 		_, exists = ctl.Breakpoints.Get(file, a.Line)
 		if !exists && inProject {
-			use, n, rf := mapLineBP(ctl, ws.Project(), file, a.Line)
+			use, n := mapLineBP(ctl, ws.Project(), file, a.Line)
 			switch {
-			case want && rf != nil:
-				return rf
 			case want && use != a.Line:
 				requested, a.Line = a.Line, use
 				note = strings.TrimSpace(note + " " + n)
 				_, exists = ctl.Breakpoints.Get(file, a.Line)
 			case want && n != "":
 				note = strings.TrimSpace(note + " " + n)
-			case !want && rf == nil && use != a.Line:
+			case !want && use != a.Line:
 				if _, there := ctl.Breakpoints.Get(file, use); there {
 					requested, a.Line, exists = a.Line, use, true
 					note = strings.TrimSpace(note + " " + n)
@@ -724,7 +722,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 
 var toolSetBreakpoint = &tool{
 	name: "set_breakpoint", title: "Set a breakpoint",
-	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing. A line without code (a sub line, a comment) moves to the next line with code in the same SUB after a build (line and requested_line say so), or is refused.",
+	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing. After a build, a .sbas line without code (a sub line, a comment) moves to the next line with code in the same SUB (line and requested_line say so); other lines are set as given, with a warning when the build shows no code there. Files the build did not contain, or that changed since, are not checked. It never refuses a line.",
 	schema:      bpSchema,
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		return s.setBreakpoint(args, true)

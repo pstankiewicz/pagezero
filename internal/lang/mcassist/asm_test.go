@@ -490,3 +490,39 @@ func TestAsmNoOrigin(t *testing.T) {
 		}
 	}
 }
+
+func starBranches(n int) []byte {
+	return []byte(strings.Repeat("  bne *+2\n", n))
+}
+
+// R73-P4: the *+n scan must stay linear; 40000 lines took 463 ms when it
+// started from the first line for every branch.
+func BenchmarkAsmStarBranches(b *testing.B) {
+	src := starBranches(40000)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Asm(src, AsmOptions{Dialect: ACME})
+	}
+}
+
+// Four times the lines may take about four times as long; a quadratic scan
+// takes sixteen. The bound is loose (best of three, 10x) so a busy machine
+// does not fail it.
+func TestAsmStarBranchesScaleLinearly(t *testing.T) {
+	best := func(n int) time.Duration {
+		src := starBranches(n)
+		d := time.Hour
+		for i := 0; i < 3; i++ {
+			t0 := time.Now()
+			Asm(src, AsmOptions{Dialect: ACME})
+			if e := time.Since(t0); e < d {
+				d = e
+			}
+		}
+		return d
+	}
+	small, large := best(10000), best(40000)
+	if small > 0 && large > 10*small && large > 100*time.Millisecond {
+		t.Errorf("40000 lines took %v, 10000 took %v: not linear", large, small)
+	}
+}

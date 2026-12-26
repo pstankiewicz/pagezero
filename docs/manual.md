@@ -763,12 +763,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   the idle time or with `stop`), the first call that needs it says so: the
   exit status or signal, who ended it, VICE's last output lines and the last
   pc a tool reported. `vice_log` has the whole tail.
-- `set_breakpoint` on a source line with no code in the last build (a `sub`
+- `set_breakpoint` on a `.sbas` line with no code in the last build (a `sub`
   line, a comment, a blank line) puts the breakpoint on the next line with
-  code in the same SUB (`line` and `requested_line` say so, with a `warning`),
-  or refuses when there is none. Before the first build nothing is known: the
-  breakpoint is kept, and `run` lists the ones without code as
-  `unresolved_breakpoints`.
+  code in the same SUB (`line` and `requested_line` say so, with a `warning`).
+  It never refuses a line: any other line without code is set as given with a
+  `warning`, and a file the last build did not contain (another target, a new
+  file) or that changed since is not checked at all. Before the first build
+  nothing is known: the breakpoint is kept, and `run` lists the ones without
+  code as `unresolved_breakpoints`.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,
