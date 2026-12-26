@@ -15,6 +15,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - MCP: `run` starts VICE with `-sounddev dummy` (`sound: true` keeps the normal device; SID readback tests need it). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
 - MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
 
+### Fixed
+
+- Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
+
 ### Changed
 
 - The BASIC check "LIST shows N characters" (a line over the 80 the C64 screen editor takes) is a warning, not an info, in the problems and over MCP (`warning_counts.warning`). Manual 3.5.

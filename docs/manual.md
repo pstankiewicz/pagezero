@@ -2091,6 +2091,12 @@ loop needs a test before it when the value can be too small
 `for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
 be a variable name". Long names that only contain a keyword (`score`, `tofu`)
 are fine, because every long name becomes a short BASIC name of its own.
+A variable may share its name with a SUB, PROC or label (`title$` and
+`sub title`); both are still shortened. As a last check on the listing, every
+variable name the compiler writes must be at most two characters, must not be
+a reserved variable (`TI`, `TI$`, `ST`) and must not contain a keyword; a
+violation is an error that names the source variable, its file and line, and
+the name written. Structured BASIC has no long-name output option.
 
 **DIM and subroutines.** The "DIM after its use" warning follows the order
 the program runs: a use inside a `sub`, `proc` or `function` body does not
