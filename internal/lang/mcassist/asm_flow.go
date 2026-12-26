@@ -689,6 +689,11 @@ func (u *unit) checkHandlers() {
 			}
 		}
 	}
+	for _, st := range u.opt.ExternalStores { // the other files of the target
+		if a, ok := operandBase(st, u.prog.Symbols); ok && a == 0xDC0D {
+			writesCIA = true
+		}
+	}
 	handle := func(h int, isKernal bool) {
 		s := &u.lines[h]
 		if s.macro {
@@ -714,7 +719,7 @@ func (u *unit) checkHandlers() {
 				Text: u.styled(r.end, "asl") + " $d019" + exit.eol + u.indentOf(r.end)}})}
 			u.add(f)
 		}
-		if !isKernal && !fs.access[0xDC0D] && !writesCIA && !fs.unknown && len(r.instrs) > 1 { // a lone RTI has nothing to acknowledge
+		if !isKernal && !fs.access[0xDC0D] && !fs.wrote[0xD019] && !writesCIA && !fs.unknown && len(r.instrs) > 1 { // a lone RTI has nothing to acknowledge
 			f := mk(h, lc0, lc1, Warning, CodeIRQAckCIA, "mc_irq_ack_cia", "mc_why_irq_ack", "", name)
 			f.Addr = 0xDC0D
 			u.add(f)

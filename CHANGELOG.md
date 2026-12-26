@@ -27,7 +27,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start.
 - Assembler check "nothing can run it": a `bne *+5` / `jmp *-n` that reaches the line, and consecutive `jmp` lines (a jump table), no longer give the info. Manual 7.
 - MCP `asm_info` gives the line and column of an error, and a hint for a local label starting with a digit (`@1`; use `@a1`, `@_1`, or `_name` in 64tass). Manual 3.5.
-- Assembler: a handler that is a lone `rti` gets no "CIA interrupt not acknowledged" warning, and NMI handlers (vectors $0318 and $FFFA) are not checked as IRQ handlers.
+- Assembler: a handler that is a lone `rti` gets no "CIA interrupt not acknowledged" warning, and NMI handlers (vectors $0318 and $FFFA) are not checked as IRQ handlers. The check also knows constants (`CIA1_ICR = $dc0d`) and stores to the CIA interrupt register made in other files of the target, and a handler that acknowledges the VIC ($D019) is never asked for $DC0D.
 - MCP `build` with `warnings: "summary"`: hex addresses in a kind stay whole (`$DC0D`, not `$DCND`).
 - The error for an invalid segment name now lists the allowed characters. Manual 8.2.
 

@@ -66,3 +66,33 @@ func TestAsmTargetWideChecks(t *testing.T) {
 		}
 	}
 }
+
+// TestAsmIRQAckAcrossFiles: the chip registers are named in a hardware
+// include and the interrupt sources are switched off in the init code.
+func TestAsmIRQAckAcrossFiles(t *testing.T) {
+	hw := "CIA1_ICR = $dc0d\nCIA2_ICR = $dd0d\nVIC_IRQ = $d019\n"
+	sc := ScanAsm([]byte(hw), ACME)
+	if sc.Consts["CIA1_ICR"] != 0xDC0D || sc.Consts["VIC_IRQ"] != 0xD019 {
+		t.Fatalf("consts %v", sc.Consts)
+	}
+	irq := "irq_init\n lda #$7f\n sta CIA1_ICR\n sta CIA2_ICR\n lda CIA1_ICR\n" +
+		" lda #<nmi_entry\n sta $fffa\n lda #>nmi_entry\n sta $fffb\n lda #<irq_entry\n sta $fffe\n lda #>irq_entry\n sta $ffff\n rts\n" +
+		"irq_entry\n pha\n txa\n pha\n tya\n pha\n lda #1\n sta VIC_IRQ\n jmp (irq_vec)\n" +
+		"nmi_entry\n rti\n"
+	opt := AsmOptions{Dialect: ACME, ExternalConsts: sc.Consts}
+	for _, f := range Asm([]byte(irq), opt) {
+		if f.Code == CodeIRQAckCIA {
+			t.Errorf("unexpected %v", f)
+		}
+	}
+	// the stores are in another file
+	init2 := ScanAsm([]byte("init\n lda #$7f\n sta CIA1_ICR\n"), ACME)
+	handler := "  lda #<irq_entry\n  sta $fffe\n  rts\nirq_entry\n pha\n inc $d020\n pla\n rti\n"
+	opt = AsmOptions{Dialect: ACME, ExternalConsts: sc.Consts, ExternalStores: init2.Stores}
+	if len(codesOf(Asm([]byte(handler), opt), CodeIRQAckCIA)) != 0 {
+		t.Errorf("store in another file not seen")
+	}
+	if len(codesOf(Asm([]byte(handler), AsmOptions{Dialect: ACME}), CodeIRQAckCIA)) != 1 {
+		t.Errorf("control: warning expected")
+	}
+}
