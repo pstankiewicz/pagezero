@@ -97,13 +97,9 @@ func (s *Server) pressStop(ctx context.Context, ctl *ide.Controller, d *ide.Debu
 		ctl.Breakpoints.ToggleAddr(hookStop)
 		ctl.BreakpointsChanged()
 	}
-	syncCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	d.WaitBreakpointsSynced(syncCtx)
-	cancel()
-	if st := d.Status(); st.Stopped() && st.Stop != nil && st.Stop.PC == hookStop {
-		d.Continue()
-		s.wait(ctx, 2*time.Second, func() bool { return !d.Status().Stopped() }) // the next call must find it running
-	}
+	// The next call must find the program running, also when the stop at
+	// the hook came late.
+	s.afterHooks(ctx, d, hookStop)
 	switch {
 	case perr != nil:
 		return false, "Cannot press RUN/STOP: " + cli.OneLine(perr.Error(), 200) + "."

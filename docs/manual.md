@@ -755,7 +755,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `$7F` (what the keyboard scan sets while the key is down) and lets the
   program go on: BASIC breaks into direct mode with `BREAK IN`, where you can
   set variables by name. It works on the C64 under the debugger, on a running
-  program, and combines with other keys (`{stop}{return}`). `stop_pressed`
+  program, and combines with other keys (`{stop}{return}`). Without the
+  debugger, or on the VIC-20, `{stop}` is refused (run with `debug: true`);
+  up to 1.10.2 it put a PETSCII 3 into the buffer, which `{$03}` still does. `stop_pressed`
   counts the presses; when the program does not call STOP within 3 s (it reads
   the matrix itself, or has its own STOP vector) the key is not pressed and
   `message` says so.
@@ -797,11 +799,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   ran. No key the tool fed is left unread when it returns: keys of the last
   answer that the program has not read (the time ran out, `until_text`
   showed, the program stopped or never asked again) are taken out of the
-  keyboard buffer. `answers` counts only answers the program read in full,
-  `unfed_keys` the keys of the last answer it did not get, and `buffer_left`
-  is what is still in the keyboard buffer, in the notation of `type` (empty
-  when nothing is). The hooks are out before the program is let go, so it is
-  never left stopped at one of them.
+  keyboard buffer, except while the KERNAL is in the middle of taking a key
+  from it (changing the buffer then could overwrite memory): then they stay
+  and `buffer_left` shows them. `answers` counts only answers the program
+  read in full, `unfed_keys` the keys of the last answer it did not get, and
+  `buffer_left` is what is still in the keyboard buffer, in the notation of
+  `type` (empty when nothing is). The hooks are out before the program is let go, and the
+  tool returns only once the program runs again, so it is never left stopped
+  at one of them (the same holds for `type` with `wait: "read"` or `{stop}`).
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in

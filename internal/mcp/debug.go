@@ -45,10 +45,12 @@ type runState struct {
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
 	// endedBy says who ended the emulator when this server did (gone.go);
-	// lastPC is the pc of the last stop a tool reported.
+	// lastPC is the pc of the last stop a tool reported; goneTold says that
+	// a call has reported the end already.
 	endedBy   string
 	lastPC    uint16
 	hasLastPC bool
+	goneTold  bool
 	// warpOn says that run turned the speed limit off.
 	warpOn bool
 	// gateHead is the first bytes of the program file after its load

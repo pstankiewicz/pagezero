@@ -174,9 +174,15 @@ var toolType = &tool{
 		}
 		ctl := s.controller()
 		if _, stops := splitStop(a.Text); stops > 0 {
-			if mach != "c64" || ctl.Debug() == nil {
-				return errResult("{stop} presses RUN/STOP on the C64 under the debugger only (run with debug true); " +
-					"VICE gives no key matrix input, so on other machines it cannot be pressed.")
+			// Up to 1.10.2 {stop} put a PETSCII 3 into the buffer, which a
+			// program does not read as RUN/STOP; {$03} still does that.
+			if mach != "c64" {
+				return errResult("{stop} presses RUN/STOP on the C64 only: VICE gives no key matrix input, so on other machines " +
+					"it cannot be pressed. To put a PETSCII 3 into the keyboard buffer (what {stop} typed before 1.10.3), type {$03}.")
+			}
+			if ctl.Debug() == nil {
+				return errResult("{stop} presses RUN/STOP through the debugger: call run with debug true, then type {stop} again. " +
+					"To put a PETSCII 3 into the keyboard buffer (what {stop} typed before 1.10.3), type {$03}.")
 			}
 			if r := s.stoppedRefusal(); r != nil {
 				return r
