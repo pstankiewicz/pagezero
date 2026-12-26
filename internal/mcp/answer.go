@@ -25,8 +25,11 @@ import (
 //     poll without waiting.
 //   - $E5D4 in the wait loop of the keyboard input line ($E5CD: "LDA $C6 /
 //     STA $CC / STA $0292 / BEQ"), which INPUT and a direct-mode READY prompt
-//     wait in. The condition $3A != $FF keeps it to a running program: the
-//     READY prompt is never answered.
+//     wait in. The condition keeps it to a running program: the READY prompt
+//     is never answered. $3A != $FF alone is not enough (CURLIN is 0 after a
+//     cold start and after END), so $9D < $80 is also required: BASIC sets
+//     the direct-mode flag $9D = $80 for the READY prompt and a running
+//     program has $9D = 0.
 //
 // A program that reads the keyboard matrix itself ($DC00, most games) never
 // comes here; neither does one that changed the GETIN vector at $032A.
@@ -34,7 +37,7 @@ const (
 	hookGetin = 0xF142
 	hookInput = 0xE5D4
 	condGetin = "@cpu:$c6 == $00"
-	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff)"
+	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff) && (@cpu:$9d < $80)"
 )
 
 // After the last answer the program needs time to handle the key. The tool
