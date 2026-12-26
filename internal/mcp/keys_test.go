@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,29 @@ func TestGameTestTargetAndLabels(t *testing.T) {
 	got = r.ok("game_test", map[string]any{"target": "main", "pattern": "b-alt"})
 	if e := errOf(got, 0); !strings.Contains(e, `target "alt" differs from the target of the call, "main"`) {
 		t.Errorf("explicit target: %s", e)
+	}
+}
+
+// A later target that does not build keeps the rows already run and adds a
+// failed row; the result has the real wall time.
+func TestGameTestBuildFailureKeepsRows(t *testing.T) {
+	two := tomlOne + "[[targets]]\nname = \"broken\"\nsources = [\"src/bad.asm\"]\n"
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": two, "src/main.asm": goodSrc, "src/bad.asm": "  bogus_opcode $zz\n",
+		"tests/a.gametest.toml": "[[assert]]\nframe = 1\nmem = \"nosuch\"\nge = 1\n",
+		"tests/b.gametest.toml": "target = \"broken\"\n[[assert]]\nframe = 1\nscreen = \"x\"\n",
+	}})
+	r.init()
+	_, isErr, text := r.tool("game_test", nil)
+	var got map[string]any
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatal(err, text)
+	}
+	rows, _ := got["tests"].([]any)
+	if !isErr || got["built"] != false || len(rows) != 2 || got["failed"].(float64) != 2 || got["problems"] == nil {
+		t.Fatalf("%v", got)
+	}
+	if _, ok := got["duration_ms"]; !ok {
+		t.Errorf("no duration_ms: %v", got)
 	}
 }

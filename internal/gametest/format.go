@@ -511,7 +511,7 @@ func (a Assert) check() error {
 		}
 		width := a.width()
 		if a.valueMode() {
-			if err := a.checkNumbers(1<<(8*width) - 1); err != nil {
+			if err := a.checkNumbers(int64(1)<<(8*uint(width)) - 1); err != nil {
 				return err
 			}
 		} else {
@@ -560,7 +560,7 @@ func (a Assert) check() error {
 				return &keyErr{"eq", err}
 			}
 		}
-		if err := a.checkNumbers(max); err != nil {
+		if err := a.checkNumbers(int64(max)); err != nil {
 			return err
 		}
 	}
@@ -581,9 +581,9 @@ func (a Assert) check() error {
 
 // checkNumbers checks the values of the comparison against 0..max (for a
 // register, or for a memory assertion in value mode).
-func (a Assert) checkNumbers(max int) error {
+func (a Assert) checkNumbers(max int64) error {
 	inRange := func(key string, v int) error {
-		if v < 0 || v > max {
+		if v < 0 || int64(v) > max {
 			return keyed(key, "value %d is out of range 0..%d", v, max)
 		}
 		return nil
@@ -620,7 +620,7 @@ func (a Assert) checkNumbers(max int) error {
 }
 
 // ParseNumber reads "$1f", "0x1f" or decimal, at most max.
-func ParseNumber(s string, max int) (int, error) {
+func ParseNumber(s string, max int64) (int, error) {
 	s = strings.TrimSpace(s)
 	base := 10
 	switch {
@@ -630,7 +630,7 @@ func ParseNumber(s string, max int) (int, error) {
 		s, base = s[2:], 16
 	}
 	v, err := strconv.ParseInt(s, base, 64)
-	if err != nil || v < 0 || int(v) > max {
+	if err != nil || v < 0 || v > max {
 		return 0, fmt.Errorf("number %q out of range 0..%d", s, max)
 	}
 	return int(v), nil

@@ -1200,7 +1200,13 @@ PageZero. The full list is in `CHANGELOG.md`.
 - 1.10.3 (2026-12-26): structured BASIC no longer writes a long variable name
   next to a SUB of the same name, the BASIC memory estimate at build, a LIST
   line over 80 characters is a warning, and MCP `vice_log`, the sound device
-  setting with `sound`, and an idle timeout.
+  setting with `sound`, and an idle timeout. Also `basic_heap` with a `stack`
+  report and `mark`, `type` with `{stop}`, `run` with `video`, `profile` for
+  build, test, run and game_test, `png` screens that say their `source`, game
+  tests with labels, `ne`/`ge`/`le`/`between`, `size`, `[[poke]]` and `[[read]]`
+  steps and `target` per file (and `type` reads letters of either case as the
+  plain letter keys), the first-call reason when VICE is gone, and
+  `answer_keys` that stops before an answer it should not give.
 
 
 ## 4. A first session
@@ -5854,7 +5860,11 @@ the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
 `mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). Use `ge`
 and `le` for minimum and maximum (there are no `min` and `max`). `target`
 names the target the test is for: MCP `game_test` builds and uses it; the IDE
-refuses a test whose target is not the one last built. Errors name the file,
+refuses a test whose target is not the one last built. A `type` input reads text as the MCP `type` tool does: a letter of either
+case is the plain letter key (`type = "s"` and `"S"` both put PETSCII `$53` in
+the keyboard buffer), a new line is Return. The `screen` assertion reads
+`$DD00` and `$D018` from the I/O side and the screen from RAM, so it also
+works when the program has I/O switched off. Errors name the file,
 line and key. The `screen` assertion reads the text screen where the program
 put it ($DD00 bank bits, $D018 screen bits), not always at $0400.
 

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -165,14 +166,8 @@ func TestBasicHeapToolStack(t *testing.T) {
 	if st == nil || st["sp"] == nil || st["mark"] == nil {
 		t.Fatalf("stack %v", out)
 	}
-	if r.dbg.Mem[stackBase+0x20] != stackMarkByte || r.dbg.Mem[stackBase+top] != 0x8D {
-		t.Errorf("mark wrote wrong: %x %x", r.dbg.Mem[stackBase+0x20], r.dbg.Mem[stackBase+top])
-	}
-	r.dbg.Mem[stackBase+0x60] = 0x11 // the program went down to $0160
-	out = r.ok("basic_heap", nil)
-	st, _ = out["stack"].(map[string]any)
-	lw, _ := st["low_water"].(map[string]any)
-	if lw == nil || lw["lowest_sp"] != "$5F" {
-		t.Fatalf("low water %v", st)
+	// the rig's program is machine code: the mark is refused and the stack page untouched
+	if ms, _ := st["mark"].(string); !strings.HasPrefix(ms, "not set: the program is not BASIC") || r.dbg.Mem[stackBase+0x20] == stackMarkByte || r.dbg.Mem[stackBase+top] != 0x8D {
+		t.Errorf("mark %v: %x %x", st["mark"], r.dbg.Mem[stackBase+0x20], r.dbg.Mem[stackBase+top])
 	}
 }

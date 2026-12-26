@@ -26,6 +26,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Fixed
 
 - The assembler check of `*+n` / `*-n` branches took time quadratic in the file (40000 lines 463 ms); it is linear now.
+- Game tests: `type` turns lower-case letters into the plain letter keys like MCP `type` (`type = "s"` gave `$73` in the keyboard buffer and the key was ignored; now `$53`, as for `"S"`). The `screen` assertion (and the recorder) reads `$DD00`/`$D018` from the I/O bank and the screen from RAM, so a program with I/O off (`$01` = `$34`) no longer looks in the wrong place. `size = 4` no longer overflows on a 32-bit int. Manual 10.1a.
+- MCP `game_test`: `duration_ms` is the real time per file (it was always 0) and in total; when a later target does not build, the rows of the files already run are kept and the failed build is a row. Manual 3.5.
+- MCP `basic_heap` with `mark: true` is refused for a machine code program (it would overwrite the low stack page, where loaders and tables may live); BASIC programs are marked as before. Manual 3.5.
 - `vars.toml`: the error for a name used twice says that names are global over all groups, also exclusive ones (one symbol per name in the include file), and the manual says so. Manual 8.13.
 - Assembler check "called with JSR but runs on into ...": a comment with `@fallthrough`, `falls through`, `fall through` or `fallthrough` on the routine's last code line (or the comment lines below it) marks the run-on as intended and silences it. Manual 7.
 - Unit tests: a routine in RAM under a ROM that is switched on (`$A000` and above, `$01` = `$37`) fails at once and names the ROM and the fix (`mem[$01]=$35` as start value), instead of "an endless loop?". Manual 10.1.

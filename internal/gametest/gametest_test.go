@@ -164,7 +164,7 @@ func TestPlayOrder(t *testing.T) {
 	got := strings.Join(f.log, "|")
 	want := "joy1=|joy2=|frame 1|joy1=|joy2=|frame 2|" + // frames 0 and 1
 		"joy1=|joy2=left+fire|frame 3|joy1=|joy2=left+fire|frame 4|joy1=|joy2=left+fire|frame 5|" +
-		"type \"go\\r\"|joy1=|joy2=left+fire|frame 6"
+		"type \"GO\\r\"|joy1=|joy2=left+fire|frame 6"
 	if got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
 	}
@@ -601,5 +601,58 @@ func TestReadStep(t *testing.T) {
 	}
 	if again, err := Parse(b); err != nil || len(again.Reads) != 2 {
 		t.Fatalf("%v\n%s", err, b)
+	}
+}
+
+// bankFake has an I/O bank apart from the CPU view: with I/O off ($01 =
+// $34) the CPU reads RAM at $DD00 and $D018, the VIC registers stay in io.
+type bankFake struct {
+	fake
+	io, ram map[uint16]byte
+}
+
+func (b *bankFake) ReadBank(_ context.Context, bank string, a uint16, n int) ([]byte, error) {
+	src := b.ram
+	if bank == "io" {
+		src = b.io
+	}
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = src[a+uint16(i)]
+	}
+	return out, nil
+}
+
+func TestScreenAssertWithIOOff(t *testing.T) {
+	b := &bankFake{
+		fake: fake{mem: map[uint16]byte{0xdd00: 3, 0xd018: 0x10}}, // the CPU view: RAM, wrong
+		io:   map[uint16]byte{0xdd00: 2, 0xd018: 0x40},
+		ram:  map[uint16]byte{},
+	}
+	for i, c := range "moved" {
+		b.ram[0x5000+uint16(i)] = byte(c-'a') + 1
+	}
+	tst := &Test{Asserts: []Assert{{Screen: "moved"}}}
+	r := Play(context.Background(), b, tst, 0)
+	if r.Err != nil || len(r.Failures) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestTypeText(t *testing.T) {
+	for in, want := range map[string]string{"s": "S", "S": "S", "a b\n1": "A B\r1", "+": "+"} {
+		if got := TypeText(in); got != want {
+			t.Errorf("TypeText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSize4CheckNumbers(t *testing.T) {
+	tst, err := Parse([]byte("frames = 2\n[[assert]]\nframe = 1\nmem = \"$10\"\nsize = 4\nge = 4000000000\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tst.Asserts) != 1 {
+		t.Fatal(tst.Asserts)
 	}
 }

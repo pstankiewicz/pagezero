@@ -15,7 +15,7 @@ func TestRealTypeAndPins(t *testing.T) {
 	d, done := realSession(t)
 	defer done()
 	ctx := context.Background()
-	tst, err := Parse([]byte("[[input]]\nframe = 3\ntype = \"ab\"\n\n[[assert]]\nframe = 6\nmem = \"$c6\"\neq = \"2\"\n\n[[assert]]\nframe = 6\nmem = \"$0277\"\neq = \"$61 $62\"\n"))
+	tst, err := Parse([]byte("[[input]]\nframe = 3\ntype = \"ab\"\n\n[[assert]]\nframe = 6\nmem = \"$c6\"\neq = \"2\"\n\n[[assert]]\nframe = 6\nmem = \"$0277\"\neq = \"$41 $42\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
