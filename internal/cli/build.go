@@ -35,6 +35,8 @@ type BuildDoc struct {
 	// untrusted folder).
 	Error    string    `json:"error,omitempty"`
 	Problems []Problem `json:"problems"`
+	// BasicMemory is the memory estimate of a BASIC V2 build for the C64.
+	BasicMemory *build.BasicMemory `json:"basic_memory,omitempty"`
 	// Debug is the address-to-source information of the build (not in the
 	// JSON); nil when the build had none or was up to date.
 	Debug *debuginfo.Info `json:"-"`
@@ -118,6 +120,7 @@ func (c *cmd) buildReport(l *loaded, rebuild bool) (BuildDoc, buildOutcome) {
 		doc.OK = r.OK
 		doc.Profile, doc.Language, doc.Tool = r.Profile, string(r.Language), r.Tool
 		doc.DurationMS = r.Duration.Milliseconds()
+		doc.BasicMemory = r.BasicMemory // also when it does not fit: the numbers say by how much
 		if r.OK {
 			doc.Output, doc.Size, doc.UpToDate = rel(l.p, r.Output), r.Size, r.Skipped
 			doc.Debug = r.Debug

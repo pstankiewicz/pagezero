@@ -75,6 +75,33 @@ type CompileResult struct {
 	Dialect string
 	// Listing is the numbered BASIC listing of a structured BASIC build.
 	Listing string
+	// BasicMemory is the memory estimate of a BASIC V2 build for the C64; nil
+	// for every other build.
+	BasicMemory *BasicMemory
+}
+
+// BasicMemory is the build-time estimate of the memory of a BASIC program, in
+// bytes (see basic.EstimateMemory). Strings are not counted.
+type BasicMemory struct {
+	Program   int `json:"program"`
+	Variables int `json:"variables"`
+	Arrays    int `json:"arrays"`
+	// Free is the room left; negative when the program does not fit.
+	Free int `json:"free"`
+	// Limit is the room: the top of BASIC minus the load address (38911 by
+	// default).
+	Limit int `json:"limit"`
+	// Unknown names the arrays whose DIM sizes are not constants; their
+	// elements are not counted.
+	Unknown []string `json:"unknown"`
+	// TopAssumed is true when the program changes the top of BASIC in a way
+	// the build cannot read, so Limit assumes the default.
+	TopAssumed bool `json:"top_assumed,omitempty"`
+	// TopMoved is true when the program moves the top of BASIC (POKE 55,56
+	// with constants); Limit uses the new top.
+	TopMoved bool `json:"top_moved,omitempty"`
+	// StringsCounted is always false: string data is not in the estimate.
+	StringsCounted bool `json:"strings_counted"`
 }
 
 // Options controls a build.
@@ -158,9 +185,12 @@ type Result struct {
 	// Listing is the numbered BASIC listing a structured BASIC build made
 	// ("" for other builds, or when it is over 1 MiB): run time errors name
 	// its lines.
-	Listing    string
-	ToolOutput string // raw output of the tools, bounded
-	Duration   time.Duration
+	Listing string
+	// BasicMemory is the memory estimate of a BASIC V2 build for the C64 (nil
+	// otherwise).
+	BasicMemory *BasicMemory
+	ToolOutput  string // raw output of the tools, bounded
+	Duration    time.Duration
 }
 
 // HasErrors reports whether any diagnostic is an error.
@@ -375,6 +405,7 @@ func buildTarget(ctx context.Context, p *project.Project, targetName string, opt
 		res.Debug = cr.Debug
 		res.Dialect = cr.Dialect
 		res.Listing = cr.Listing
+		res.BasicMemory = cr.BasicMemory
 	case project.LangC:
 		if err := buildC(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err

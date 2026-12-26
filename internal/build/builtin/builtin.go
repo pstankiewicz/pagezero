@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"pagezero/internal/build"
 	"pagezero/internal/debuginfo"
@@ -168,6 +169,12 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
+	mem, mdiags := basicMemory(req, dialect, data, prg, load, rel, tool)
+	res.BasicMemory = mem
+	res.Diagnostics = append(res.Diagnostics, mdiags...)
+	if hasError(mdiags) {
+		return res, nil
+	}
 	if err := writeFile(req.Output, prg); err != nil {
 		return res, err
 	}
@@ -186,4 +193,50 @@ func basicSeverity(s basic.Severity) toolchain.Severity {
 		return toolchain.Warning
 	}
 	return toolchain.Info
+}
+
+// basicMemory estimates the memory of a tokenized BASIC V2 program for the C64
+// (nil for any other target) and the diagnostics about it: a warning under
+// basic.LowMemory bytes free, an error when the program does not fit, and an
+// info when the program moves the top of BASIC in a way the build cannot read.
+// text is the program text, prg the PRG and load its load address; rel is the
+// file the diagnostics name.
+func basicMemory(req build.CompileRequest, dialect *basic.Dialect, text, prg []byte, load uint16, rel, tool string) (*build.BasicMemory, []toolchain.Diagnostic) {
+	if !req.Machine.IsC64() || !dialect.IsV2() {
+		return nil, nil
+	}
+	top := int(req.Machine.BasicEnd)
+	e := basic.EstimateMemory(text, dialect, len(prg), int(load), top)
+	m := &build.BasicMemory{
+		Program: e.Program, Variables: e.Variables, Arrays: e.Arrays, Free: e.Free, Limit: e.Limit,
+		Unknown: append([]string{}, e.Unknown...), TopAssumed: !e.TopKnown, TopMoved: e.TopMoved,
+	}
+	diag := func(sev toolchain.Severity, key, msg string, args ...string) toolchain.Diagnostic {
+		return toolchain.Diagnostic{File: rel, Severity: sev, Tool: tool, Key: key, Message: msg, Arg: toolchain.PackArgs(args)}
+	}
+	var ds []toolchain.Diagnostic
+	free, limit := strconv.Itoa(e.Free), strconv.Itoa(e.Limit)
+	switch {
+	case e.Certain():
+		over := strconv.Itoa(-e.Free)
+		ds = append(ds, diag(toolchain.Error, "bas_mem_over",
+			"the program needs about "+over+" bytes more than BASIC has ("+limit+"): program, variables and arrays do not fit (strings not counted)", over, limit))
+	case e.Free < basic.LowMemory:
+		ds = append(ds, diag(toolchain.Warning, "bas_mem_low",
+			"estimate: about "+free+" bytes of BASIC memory left after program, variables and arrays (of "+limit+"; strings not counted): the program may stop with ?OUT OF MEMORY", free, limit))
+	}
+	if !e.TopKnown {
+		ds = append(ds, diag(toolchain.Info, "bas_mem_top",
+			"the program changes the top of BASIC (POKE 55 or 56) with a value the build cannot read: the memory estimate assumes the default top", limit))
+	}
+	return m, ds
+}
+
+func hasError(ds []toolchain.Diagnostic) bool {
+	for _, d := range ds {
+		if d.Severity == toolchain.Error {
+			return true
+		}
+	}
+	return false
 }

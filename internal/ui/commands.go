@@ -449,6 +449,13 @@ func (s *state) describe(st ide.Status) string {
 			}
 			return s.tr.TF("status_build_packed", data)
 		}
+		if m := r.BasicMemory; m != nil && !r.Skipped {
+			data["Free"] = m.Free
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_basic_warnings", data)
+			}
+			return s.tr.TF("status_build_basic", data)
+		}
 		switch {
 		case r.Skipped:
 			return s.tr.TF("status_build_uptodate", data)

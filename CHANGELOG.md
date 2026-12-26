@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- BASIC builds (C64, V2 and structured) estimate the memory left: program, 7 bytes per variable, arrays from `DIM` (non-constant sizes named unknown) against 38911 or the top of constant `POKE 55/56`. In the status line and as `basic_memory` in `build -json` and MCP `build`/`run`. Warns under 2048 free, errors when surely over. Strings not counted. Manual 7, 3.5.
 - MCP: `run` starts VICE with `-sounddev dummy` (`sound: true` keeps the normal device; SID readback tests need it). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
 - MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
 

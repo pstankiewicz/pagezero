@@ -131,6 +131,13 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
+	srcRel, _ := p.Rel(src)
+	mem, mdiags := basicMemory(req, out.Dialect, []byte(out.Text), prg, req.Machine.BasicStart, srcRel, tool)
+	res.BasicMemory = mem
+	res.Diagnostics = append(res.Diagnostics, mdiags...)
+	if hasError(mdiags) {
+		return res, nil
+	}
 	if err := writeFile(req.Output, prg); err != nil {
 		return res, err
 	}
