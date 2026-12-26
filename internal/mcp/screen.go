@@ -498,10 +498,15 @@ var toolScreen = &tool{
 			out["codes"] = hexRows(sh.codes, sh.layout.cols, "%02x")
 		}
 		if a.PNG != "" {
-			if err := s.writeScreenshot(pngAbs); err != nil {
+			src, err := s.writeScreenshot(pngAbs)
+			if err != nil {
 				return errResult("The text was read, but the screenshot failed: " + cli.OneLine(err.Error(), 200))
 			}
-			out["png"] = pngRel
+			out["png"], out["source"] = pngRel, src
+			if src == "memory" {
+				out["note"] = "The picture is drawn from memory with the VIC registers at the stop; raster splits (register changes during the frame) " +
+					"are not shown, and it is the 384x272 display with border. Take the picture while the program runs for those."
+			}
 		}
 		b, _ := marshal(out)
 		return textResult(text+"\n\n"+string(b), out)
@@ -598,23 +603,27 @@ func (s *Server) memoryPicture() (pix []byte, w, h int, err error) {
 // writeScreenshot writes the display as a PNG with the VIC colours. A running
 // program is the last frame VICE drew (the visible area); a stopped one is
 // drawn from memory, so the picture matches the text the screen tool reads.
-func (s *Server) writeScreenshot(abs string) error {
+//
+// source says where the picture came from: "vice" (the last frame of the
+// running emulator) or "memory" (drawn from the registers at the stop).
+func (s *Server) writeScreenshot(abs string) (source string, err error) {
 	var pix []byte
 	var w, h int
-	var err error
 	if d := s.controller().Debug(); d != nil && d.Status().Stopped() {
 		pix, w, h, err = s.memoryPicture()
 	}
+	source = "memory"
 	if pix == nil {
+		source = "vice"
 		var d binmon.Display
 		d, err = s.controller().ScreenPicture()
 		if err != nil {
-			return err
+			return source, err
 		}
 		pix, w, h, err = animcap.Picture(d, true, nil)
 	}
 	if err != nil {
-		return err
+		return source, err
 	}
 	pal := make(color.Palette, 16)
 	for i := range pal {
@@ -622,9 +631,9 @@ func (s *Server) writeScreenshot(abs string) error {
 	}
 	img := &image.Paletted{Pix: pix, Stride: w, Rect: image.Rect(0, 0, w, h), Palette: pal}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return err
+		return source, err
 	}
-	return fsutil.WriteAtomic(abs, 0o644, func(wr io.Writer) error {
+	return source, fsutil.WriteAtomic(abs, 0o644, func(wr io.Writer) error {
 		return png.Encode(wr, img)
 	})
 }

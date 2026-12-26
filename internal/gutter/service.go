@@ -40,6 +40,9 @@ type Job struct {
 	// TooBig says the caller saw more than MaxSourceBytes of unsaved text
 	// and did not copy it; the job publishes an empty snapshot.
 	TooBig bool
+	// Profile is the build profile whose defines count; empty is the
+	// project's default.
+	Profile string
 }
 
 // Service assembles in the background and keeps the newest Snapshot. Touch,
@@ -234,7 +237,11 @@ func assembleJob(sh *asmshare.Shared, job *Job, owner string) (r *zpasm.Result, 
 		src.buf[key(name)] = text
 	}
 	var defines map[string]int64
-	if prof, ok := job.Project.Profiles[job.Project.DefaultProfile]; ok {
+	pname := job.Project.DefaultProfile
+	if job.Profile != "" {
+		pname = job.Profile
+	}
+	if prof, ok := job.Project.Profiles[pname]; ok {
 		defines = prof.Defines
 	}
 	cpu, _ := m6502.ParseCPU(build.MachineCPU(job.Project)) // the 65C02 of an X16 project

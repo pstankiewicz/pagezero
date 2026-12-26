@@ -200,6 +200,8 @@ var toolRun = &tool{
 			"(oscillator 3 at $D41B) and SID reads work. false: VICE starts with -sounddev dummy, so it opens no audio device " +
 			"(a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"), but the dummy device does not clock " +
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
+		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
+		"profile": profileProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -210,6 +212,8 @@ var toolRun = &tool{
 			StopAtReady bool            `json:"stop_at_ready"`
 			Warp        bool            `json:"warp"`
 			Sound       *bool           `json:"sound"`
+			Video       string          `json:"video"`
+			Profile     string          `json:"profile"`
 			TI          json.RawMessage `json:"ti"`
 			warnOpts
 		}{}
@@ -227,9 +231,22 @@ var toolRun = &tool{
 		if a.StopAtReady && !debug {
 			return errResult("stop_at_ready needs the debugger: leave debug true.")
 		}
+		video := strings.ToLower(a.Video)
+		if video != "" && video != "pal" && video != "ntsc" {
+			return errResult("video is \"pal\" or \"ntsc\".")
+		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
 			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
+			return r
+		}
+		if video == "" {
+			video = "pal"
+			if ws.Settings().Emulator.NTSC() {
+				video = "ntsc"
+			}
 		}
 		ctl := s.controller()
 		if st := ctl.Status(); st.Busy || st.Running {
@@ -258,7 +275,7 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
 		if a.Sound != nil && !*a.Sound {
 			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
 		}
@@ -280,7 +297,7 @@ var toolRun = &tool{
 		if t, ok := ws.Project().Target(ws.Target()); ok {
 			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
 		}
-		out := map[string]any{"target": ws.Target(), "debug": debug}
+		out := map[string]any{"target": ws.Target(), "debug": debug, "video": video}
 		if a.Target == "" && len(ws.Project().Targets) > 1 {
 			// The project has no default-target setting: say which target
 			// the missing name chose, and the others.
@@ -301,6 +318,9 @@ var toolRun = &tool{
 			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
 			if st.Result.BasicMemory != nil {
 				out["basic_memory"] = st.Result.BasicMemory
+			}
+			if st.Result.Profile != "" {
+				out["profile"] = st.Result.Profile
 			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {

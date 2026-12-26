@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
+	"sort"
+	"strings"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
@@ -42,6 +45,31 @@ func (w *Workspace) Settings() settings.Settings { return w.l.set }
 
 // Trusted says whether the user trusts the project folder.
 func (w *Workspace) Trusted() bool { return w.l.trusted }
+
+// SetProfile picks the build profile that Build and Test use: one of the
+// project's profiles ("debug" or "release"). Empty keeps the project's
+// default. An unknown name is an error that lists the profiles.
+func (w *Workspace) SetProfile(name string) error {
+	if name == "" {
+		w.l.profile = ""
+		return nil
+	}
+	if _, ok := w.l.p.Profiles[name]; !ok {
+		return fmt.Errorf("unknown profile %q: the project has %s", name, strings.Join(w.ProfileNames(), ", "))
+	}
+	w.l.profile = name
+	return nil
+}
+
+// ProfileNames lists the project's build profiles, sorted.
+func (w *Workspace) ProfileNames() []string {
+	names := make([]string, 0, len(w.l.p.Profiles))
+	for n := range w.l.p.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
 
 // Build builds the target the way pagezero build does.
 func (w *Workspace) Build(rebuild bool) BuildDoc {
