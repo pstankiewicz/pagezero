@@ -254,6 +254,14 @@ func (s *Server) profileVICE(ctx context.Context, target, action string, seconds
 	}
 	// The BASIC lines are sampled for a BASIC target (or when asked).
 	var st *basiccost.Static
+	if target == "" && s.ranTarget != "" {
+		// the profile measures the program run started
+		if ws, r := s.openWith(ctx, ""); r == nil {
+			if _, ok := ws.Project().Target(s.ranTarget); ok {
+				target = s.ranTarget
+			}
+		}
+	}
 	if ws, r := s.openBasicIf(ctx, target, false, basicLines != nil && *basicLines); r == nil {
 		p := ws.Project()
 		if t, ok := p.Target(ws.Target()); ok && len(t.Sources) == 1 {

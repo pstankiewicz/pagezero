@@ -78,6 +78,13 @@ func (s *Server) openBasic(ctx context.Context, target string) (*cli.Workspace, 
 		return ws, nil
 	}
 	names := basicTargetNames(p)
+	{
+		for i := range p.Targets {
+			if t := &p.Targets[i]; t.Compiler == project.CompilerMoSpeed && (target == "" && len(names) == 0 || t.Name == target) {
+				return nil, errResult("Target " + cli.OneLine(t.Name, 40) + " compiles BASIC to machine code with MOSpeed; this call needs interpreted BASIC or structured BASIC.")
+			}
+		}
+	}
 	switch {
 	case len(names) == 0:
 		return nil, errResult("This call needs a BASIC or structured BASIC target; the project has none. Targets: " + targetList(p) + ".")

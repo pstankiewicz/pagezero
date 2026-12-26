@@ -163,7 +163,7 @@ func TestAnalyzeBasicHeapProblemsCapped(t *testing.T) {
 }
 
 // The tool on a stopped fake session; a pause in a ROM routine names it and
-// the BASIC line from $39/$3A.
+// (the BASIC line needs a BASIC program, which the fake cannot build).
 func TestBasicHeapToolAndROMStop(t *testing.T) {
 	r := liveRig(t)
 	m := newHeapImage()
@@ -176,7 +176,7 @@ func TestBasicHeapToolAndROMStop(t *testing.T) {
 		t.Skip("no ROM name at $B526")
 	}
 	st := r.ok("pause", nil)
-	if got := st["rom_routine"]; got != n+" $"+strings.ToUpper(strings.TrimLeft(hex4(start), " ")) || st["basic_line"] != 1000.0 {
+	if got := st["rom_routine"]; got != n+" $"+strings.ToUpper(strings.TrimLeft(hex4(start), " ")) || st["basic_line"] != nil {
 		t.Fatalf("pause %v (want %s)", st, n)
 	}
 	out := r.ok("basic_heap", nil)
@@ -188,10 +188,17 @@ func TestBasicHeapToolAndROMStop(t *testing.T) {
 	if st := r.ok("pause", nil); st["rom_routine"] != nil {
 		t.Errorf("RAM banked in: %v", st)
 	}
-	// direct mode: no BASIC line
-	r.dbg.Mem[0x01], r.dbg.Mem[0x3A] = 0x37, 0xFF
-	if st := r.ok("pause", nil); st["basic_line"] != nil {
-		t.Errorf("direct mode: %v", st)
+}
+
+// R71-P2: a machine-code program gets no basic_line, even in a ROM routine.
+func TestROMStopNoBasicLineForAssembler(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[0x01] = 0x37
+	r.dbg.Mem[0x39], r.dbg.Mem[0x3A] = 10, 0
+	r.dbg.StopAt(0xB526, debugger.ReasonPause, "", 0)
+	st := r.ok("pause", nil)
+	if st["basic_line"] != nil || st["rom_routine"] == nil {
+		t.Errorf("%v", st)
 	}
 }
 

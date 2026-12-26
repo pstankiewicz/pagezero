@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
+
+	"pagezero/internal/profiler"
 )
 
 // asmFirst is a project whose first target is assembler and whose second is
@@ -87,5 +90,57 @@ func TestRunNamesTheTargetItStarted(t *testing.T) {
 	got = r.ok("run", map[string]any{"target": "mapdraw"})
 	if _, has := got["other_targets"]; has {
 		t.Errorf("a named target lists others: %v", got)
+	}
+}
+
+// R71-P1: profile on VICE without a target uses the target run started: an
+// assembler target gets no BASIC lines even when a BASIC target exists.
+func TestProfileVICEUsesRunTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	r := newRig(t, opts{files: asmFirst()})
+	r.init()
+	r.dbg.Prof = &profiler.Profile{Total: 100, Instrs: []profiler.InstrStat{{Addr: 0x0810, Cycles: 100, Count: 1, Func: 0x0810}}}
+	if run := r.ok("run", nil); run["target"] != "mapdraw" {
+		t.Fatalf("run %v", run)
+	}
+	st := r.ok("profile", map[string]any{"emulator": "vice", "action": "start", "basic_lines": true})
+	if st["counting"] != true || st["basic_lines"] != false {
+		t.Errorf("assembler run: %v", st)
+	}
+}
+
+// R71-R5: a MOSpeed-only project gets the MOSpeed message, and other_targets
+// is capped with a count.
+func TestMOSpeedAndOtherTargetsCap(t *testing.T) {
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/main.bas\"]\ncompiler = \"mospeed\"\n",
+		"src/main.bas":  "10 print 1\n",
+	}})
+	r.init()
+	_, isErr, text := r.tool("listing", nil)
+	if !isErr || !strings.Contains(text, "MOSpeed") || strings.Contains(text, "the project has none") {
+		t.Errorf("listing: %v %q", isErr, text)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script emulator")
+	}
+	toml := "name = \"demo\"\n"
+	for i := 0; i < 30; i++ {
+		toml += fmt.Sprintf("[[targets]]\nname = \"t%02d\"\nsources = [\"src/main.asm\"]\n", i)
+	}
+	r = newRig(t, opts{files: map[string]string{"pagezero.toml": toml, "src/main.asm": goodSrc}})
+	r.init()
+	got := r.ok("run", nil)
+	others, _ := got["other_targets"].([]any)
+	if len(others) != maxOtherTargets || got["other_targets_count"] != float64(29) {
+		t.Errorf("other targets %d %v", len(others), got["other_targets_count"])
+	}
+}
+
+func TestWriteMemoryIsDestructive(t *testing.T) {
+	if !toolWriteMemory.destructive {
+		t.Error("write_memory must carry destructiveHint")
 	}
 }

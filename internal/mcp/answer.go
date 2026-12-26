@@ -226,7 +226,12 @@ var toolAnswerKeys = &tool{
 		}
 		settleNote := ""
 		if reason == "max_answers" && answers > 0 && len(pending) == 0 {
-			if !s.settleAfterAnswer(ctx, d, mach, unicode, lastSeq, seen) {
+			switch s.settleAfterAnswer(ctx, d, mach, unicode, lastSeq, seen) {
+			case settleStopped:
+				reason = "stopped"
+			case settleInterrupted:
+				reason = "interrupted"
+			case settleTimeout:
 				settleNote = "The screen may be from before the last key ran: the program did not wait for input again " +
 					"and the screen kept changing for " + answerSettle.String() + ". Use wait_for_screen to see the result."
 			}
@@ -247,7 +252,7 @@ var toolAnswerKeys = &tool{
 			"screen":  compactLines(lines),
 		}
 		if reason == "stopped" {
-			out["state"] = stateJSON(d)
+			out["state"] = s.stateJSON(ctx, d)
 		}
 		if len(pending) > 0 {
 			out["unfed_keys"] = len(pending)
@@ -261,26 +266,31 @@ var toolAnswerKeys = &tool{
 
 // settleAfterAnswer waits, after the last key was given and the program let
 // go, until the program waits for a key again (a stop at one of the hooks
-// newer than lastSeq) or the screen is quiet for answerQuiet. It returns false
-// when answerSettle passed first, or another stop or an interrupt came.
-func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach string, unicode bool, lastSeq, seen uint64) bool {
+// newer than lastSeq) or the screen is quiet for answerQuiet. It says why it
+// ended: only settleTimeout means the screen kept changing.
+func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach string, unicode bool, lastSeq, seen uint64) settleResult {
 	var (
 		prev    string
 		changed = time.Now()
 		next    time.Time
-		settled bool
+		res     = settleTimeout
 	)
 	s.wait(ctx, answerSettle, func() bool {
 		if s.intr.Load() != seen {
+			res = settleInterrupted
 			return true
 		}
 		st := d.Status()
 		if !st.Active || st.State == debugger.Exited {
-			settled = true // the program ended: its screen is final
+			res = settleDone // the program ended: its screen is final
 			return true
 		}
 		if st.Stopped() && st.Stop != nil && st.Stop.Seq != lastSeq {
-			settled = st.Stop.PC == hookGetin || st.Stop.PC == hookInput
+			if st.Stop.PC == hookGetin || st.Stop.PC == hookInput {
+				res = settleDone
+			} else {
+				res = settleStopped
+			}
 			return true
 		}
 		if time.Now().Before(next) {
@@ -289,6 +299,7 @@ func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach strin
 		next = time.Now().Add(50 * time.Millisecond)
 		sh, err := s.readScreen(mach, false, unicode)
 		if err != nil {
+			res = settleDone // the caller reads the screen again
 			return true
 		}
 		cur := strings.Join(sh.lines(), "\n")
@@ -297,13 +308,23 @@ func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach strin
 			return false
 		}
 		if time.Since(changed) >= answerQuiet {
-			settled = true
+			res = settleDone
 			return true
 		}
 		return false
 	})
-	return settled
+	return res
 }
+
+// settleResult is why settleAfterAnswer ended.
+type settleResult int
+
+const (
+	settleDone        settleResult = iota // waits for input again, quiet, program ended or read failed
+	settleTimeout                         // the screen kept changing for answerSettle
+	settleStopped                         // the program stopped elsewhere (breakpoint, READY, error)
+	settleInterrupted                     // stop or pause came from the agent
+)
 
 // compactLines drops the trailing blanks of every row and the empty rows at
 // the end, so the screen of the answer is short.
