@@ -876,7 +876,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   carries the 5-byte line header, the others start with their `:`, and the
   parts add up to the line. `file` keeps only the lines with code from one
   project file (an include), `max_lines` caps the list (default 300, at most
-  2000). `profile` adds a measured run:
+  2000). A line with a jump back (GOTO, GOSUB or THEN to a line at or below
+  it, which BASIC V2 finds by searching from the first line of the program)
+  has `back_jump` (`to_line`, `lines_scanned`, `cycles`, about 60 per line
+  looked at), and `back_jumps` lists the dearest `top` of them with their
+  source lines. `profile` adds a measured run:
   - `"builtin"` builds and runs the program headless on the built-in
     emulator (C64 only, the ROMs as for the emulator panel) for `seconds`
     of C64 time (default 10) or `frames`, and by default stops when the
@@ -2265,6 +2269,18 @@ once, whatever the end value. When the end value is not a constant (`for k =
 1 to died`) the compiler reports an information message at it, because the
 loop needs a test before it when the value can be too small
 (`if died > 0 then`). FOR itself is compiled as written.
+
+**Loops that jump back search the program.** `DO ... LOOP`, `WHILE ... WEND`
+and `REPEAT ... UNTIL` end in a GOTO to the loop's first line. BASIC V2 finds a
+line below the running one by following the line links from the first line of
+the program (the ROM's FNDLIN), about 60 cycles for each line looked at, on
+every turn. `FOR ... NEXT` has no such search. When the loop starts 200 or more
+BASIC lines into the program (12000 cycles, over half a PAL frame) the compiler
+reports an information message at the `LOOP`, `WEND` or `UNTIL` with the number
+of lines and the cycles. Use `FOR ... NEXT` when the count is known, or move the
+loop earlier in the program. The 60 cycles are counted from the ROM loop, not
+measured. `basic_cost` (and the cost gutter's tooltip) gives the same figure
+for every GOTO, GOSUB or THEN that jumps back.
 
 **Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
 `for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot

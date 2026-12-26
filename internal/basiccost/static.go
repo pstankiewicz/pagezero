@@ -40,6 +40,19 @@ type Line struct {
 	Tokens  int    `json:"tokens"`
 	Over    bool   `json:"over_screen_line,omitempty"`
 	Parts   []Part `json:"source,omitempty"` // structured BASIC: the source lines in it
+	// Back is the worst jump back (GOTO, GOSUB or THEN to a line at or
+	// below this one) in the line, nil when it has none. BASIC V2 finds its
+	// target by searching from the first line of the program, every time.
+	Back *BackJump `json:"back_jump,omitempty"`
+}
+
+// BackJump is the search a jump back costs in BASIC V2: it looks at every
+// line from the start of the program to the target (see
+// basic.ScanLineCycles for the cycles of one step).
+type BackJump struct {
+	To     int `json:"to_line"`       // the BASIC line number jumped to
+	Lines  int `json:"lines_scanned"` // lines looked at, the target included
+	Cycles int `json:"cycles"`        // about, per jump
 }
 
 // Total is the cost of the whole program.
@@ -72,6 +85,8 @@ type Cell struct {
 	First bool
 	// Shared is the number of other source lines in its BASIC lines.
 	Shared int
+	// Back is the jump back of the first BASIC line, when it has one.
+	Back *BackJump
 	// The whole first BASIC line.
 	LineBytes, LineListLen, LineTokens int
 	// Over says a BASIC line it goes into is longer than the screen line.
@@ -124,14 +139,16 @@ func FromBAS(src []byte, file string, d *basic.Dialect, load uint16) *Static {
 	if load == 0 {
 		load = d.LoadAddress()
 	}
-	_, infos, _ := basic.Tokenize(src, basic.Options{LoadAddress: load, Dialect: d})
+	prg, infos, _ := basic.Tokenize(src, basic.Options{LoadAddress: load, Dialect: d})
 	st := &Static{Screen: d.ScreenLine(), cells: map[string][]Cell{}, keys: map[string]string{}}
 	st.Lines = make([]Line, 0, len(infos))
+	var bodies [][]byte
 	for _, in := range infos {
+		bodies = append(bodies, lineBody(d, prg, load, in))
 		st.Lines = append(st.Lines, Line{Number: in.Number, Addr: int(in.Address), Bytes: in.Size, ListLen: in.ListLen, Tokens: in.Tokens,
 			Parts: []Part{{File: file, Line: in.SourceLine + 1, Bytes: in.Size, ListLen: in.ListLen, Tokens: in.Tokens}}})
 	}
-	st.finish(int(load))
+	st.finish(int(load), bodies)
 	return st
 }
 
@@ -144,7 +161,8 @@ func FromSBAS(res *sbasic.Result, load uint16, rel func(file string) (string, bo
 	if load == 0 {
 		load = d.LoadAddress()
 	}
-	_, infos, _ := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: load, Dialect: d})
+	prg, infos, _ := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: load, Dialect: d})
+	var bodies [][]byte
 	st := &Static{Screen: d.ScreenLine(), cells: map[string][]Cell{}, keys: map[string]string{}, SourceName: res.SourceName}
 	byNum := make(map[int]int, len(infos))
 	for i, in := range infos {
@@ -201,6 +219,7 @@ func FromSBAS(res *sbasic.Result, load uint16, rel func(file string) (string, bo
 			ln.Parts = append(ln.Parts, Part{File: f, Line: p.Line, Bytes: b, ListLen: c, Tokens: t})
 		}
 		st.Lines = append(st.Lines, ln)
+		bodies = append(bodies, lineBody(d, prg, load, in))
 	}
 	for _, sb := range res.Subs {
 		f, ok := name(sb.File)
@@ -220,8 +239,47 @@ func FromSBAS(res *sbasic.Result, load uint16, rel func(file string) (string, bo
 		}
 		return a.Line < b.Line
 	})
-	st.finish(int(load))
+	st.finish(int(load), bodies)
 	return st
+}
+
+// lineBody is the tokenized text of a stored line (after its link and
+// number, before its zero), or nil for a dialect other than BASIC V2, whose
+// two-byte tokens a byte scan would misread, or when the program is not
+// there.
+func lineBody(d *basic.Dialect, prg []byte, load uint16, in basic.LineInfo) []byte {
+	if !d.IsV2() || in.Size < basic.LineHeader {
+		return nil
+	}
+	off := 2 + int(in.Address) - int(load)
+	if off < 2 || off+in.Size > len(prg) {
+		return nil
+	}
+	return prg[off+4 : off+in.Size-1]
+}
+
+// backJumps finds, for every line, its worst jump back. bodies is parallel
+// to Lines. BASIC V2 looks up the target of a GOTO, GOSUB or THEN below (or
+// at) the running line by following the line links from the first line of
+// the program, so the search costs basic.ScanLineCycles for each line up to
+// and including the target. A jump forward starts at the running line and is
+// not counted. The work is linear in the size of the program.
+func (st *Static) backJumps(bodies [][]byte) {
+	for i := range st.Lines {
+		if i >= len(bodies) || bodies[i] == nil {
+			continue
+		}
+		for _, to := range basic.JumpTargets(bodies[i]) {
+			j, ok := st.byNum[to]
+			if !ok || to > st.Lines[i].Number {
+				continue
+			}
+			n := basic.BackJumpLines(j)
+			if b := st.Lines[i].Back; b == nil || n > b.Lines {
+				st.Lines[i].Back = &BackJump{To: to, Lines: n, Cycles: basic.ScanCycles(n)}
+			}
+		}
+	}
 }
 
 // trimLead drops the blanks Tokenize skips after the line number.
@@ -234,7 +292,7 @@ func trimLead(s string) (string, int) {
 }
 
 // finish adds the totals and builds the cells.
-func (st *Static) finish(load int) {
+func (st *Static) finish(load int, bodies [][]byte) {
 	st.Total = Total{Lines: len(st.Lines), Start: load, Bytes: 2}
 	for i := range st.Lines {
 		l := &st.Lines[i]
@@ -252,6 +310,7 @@ func (st *Static) finish(load int) {
 			st.byNum[l.Number] = i
 		}
 	}
+	st.backJumps(bodies)
 	for i := range st.Lines {
 		l := &st.Lines[i]
 		for k, p := range l.Parts {
@@ -269,7 +328,7 @@ func (st *Static) finish(load int) {
 			}
 			c := &cs[p.Line-1]
 			if !c.OK {
-				*c = Cell{OK: true, Basic: l.Number, Addr: l.Addr, First: k == 0, LineBytes: l.Bytes, LineListLen: l.ListLen,
+				*c = Cell{OK: true, Basic: l.Number, Addr: l.Addr, First: k == 0, Back: l.Back, LineBytes: l.Bytes, LineListLen: l.ListLen,
 					LineTokens: l.Tokens, from: int32(i), to: int32(i)}
 			}
 			if c.to != int32(i) || c.Lines == 0 {

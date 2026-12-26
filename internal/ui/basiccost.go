@@ -387,6 +387,11 @@ func (s *state) basicTip(od *openDoc, line int) string {
 		b.WriteString(" ")
 		b.WriteString(s.tr.TF("bc_tip_over", map[string]any{"Max": st.Screen}))
 	}
+	if c.Back != nil {
+		b.WriteString(" ")
+		b.WriteString(s.tr.TF("bc_tip_back", map[string]any{"To": c.Back.To, "Lines": s.plural("bc_lines", c.Back.Lines),
+			"Cycles": s.plural("cycles", c.Back.Cycles)}))
+	}
 	if p := s.bc.prof; p != nil {
 		if m, _, ok := st.Measured(p, key, line); ok {
 			b.WriteString(" ")

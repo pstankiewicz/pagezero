@@ -285,6 +285,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_keyword_name", data), true
 	case "sb_for_once":
 		return s.tr.TF("sb_for_once", data), true
+	case "sb_loop_jump":
+		return s.tr.TF("sb_loop_jump", data), true
 	case "sb_varconst_type":
 		return s.tr.TF("sb_varconst_type", data), true
 	case "sb_const_expr":
