@@ -9,7 +9,7 @@ import (
 )
 
 func vstat(c0, c1 byte, lookups, cycles uint64, pos int) c64emu.VarStat {
-	return c64emu.VarStat{Name0: c0, Name1: c1, Lookups: lookups, Cycles: cycles, Scanned: lookups * uint64(pos+1), Pos: pos}
+	return c64emu.VarStat{Name0: c0, Name1: c1, Lookups: lookups, Cycles: cycles, Scanned: lookups * uint64(pos+1), Pos: pos, Created: true}
 }
 
 // A hot variable at the end of the table moves to the front; the saving is
@@ -57,6 +57,27 @@ func TestVarsReportBestOrderAndEmpty(t *testing.T) {
 	}
 	if r, o := varsReport(nil, 0, 1000, 10, nil); r != nil || o != nil {
 		t.Errorf("%v %v", r, o)
+	}
+}
+
+// TI and ST are only read: they get rows, but no place in the order and no
+// init statement (creating them is ?SYNTAX ERROR).
+func TestVarsReportReadOnlyNames(t *testing.T) {
+	ti := c64emu.VarStat{Name0: 'T', Name1: 'I', Lookups: 500, Cycles: 90000, Scanned: 500 * 3}
+	tis := c64emu.VarStat{Name0: 'T', Name1: 'I' | 0x80, Lookups: 5, Cycles: 900}
+	stats := []c64emu.VarStat{vstat('A', 0, 1, 100, 0), vstat('B', 0, 9, 500, 1), ti, tis}
+	rows, order := varsReport(stats, 0, 1000000, 10, nil)
+	if got := strings.Join(order["order"].([]string), ","); got != "B,A" {
+		t.Errorf("order %s", got)
+	}
+	if got := strings.Join(order["init_statements"].([]string), ";"); got != "B = 0;A = 0" {
+		t.Errorf("init %s", got)
+	}
+	if len(rows) != 4 || rows[0].Name != "TI" || rows[0].Note == "" || rows[0].Position != -1 || rows[0].Suggested != -1 || rows[3].Name != "A" || rows[3].Note != "" {
+		t.Errorf("rows %+v", rows)
+	}
+	if order["variables_total"] != 2 {
+		t.Errorf("total %v", order["variables_total"])
 	}
 }
 

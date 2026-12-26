@@ -261,6 +261,10 @@ func varsOut(sb *strings.Builder, out map[string]any, pr emu.ProfileResult, st *
 		if r.Source != "" {
 			name += " (" + r.Source + ")"
 		}
+		if r.Note != "" {
+			fmt.Fprintf(sb, "%-24s %6.2f%% %10d cycles %8d lookups, not in the table (read only)\n", cli.OneLine(name, 40), r.Percent, r.Cycles, r.Lookups)
+			continue
+		}
 		fmt.Fprintf(sb, "%-24s %6.2f%% %10d cycles %8d lookups, table position %d, suggested %d\n", cli.OneLine(name, 40), r.Percent, r.Cycles, r.Lookups, r.Position, r.Suggested)
 	}
 	fmt.Fprintf(sb, "Creating them in the suggested order saves about %v cycles (estimate).\n", order["saved_cycles"])

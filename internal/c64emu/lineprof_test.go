@@ -26,3 +26,37 @@ func TestLineProfileUnknownROM(t *testing.T) {
 		t.Error("a stopped profile still counts")
 	}
 }
+
+// The cycles of a lookup are the search loop's: an interrupt handler that
+// runs inside the search (pc outside the loop) adds nothing, and a search
+// that ends at ptrgetNew for a read (return address $AF2A) makes no entry.
+func TestVarTickIgnoresInterruptsAndReads(t *testing.T) {
+	m := newSynth(t, Config{})
+	p := &LineProfile{Vars: map[uint16]*VarStat{}}
+	m.ram[0x45], m.ram[0x46] = 'A', 0
+	m.varTick(p, ptrgetSearch, 10)
+	m.varTick(p, ptrgetCompare, 10)
+	m.varTick(p, 0xEA31, 500) // KERNAL IRQ
+	m.varTick(p, 0x0900, 500) // a raster IRQ in RAM
+	m.varTick(p, ptrgetFound, 5)
+	v := p.Vars[uint16('A')<<8]
+	if v == nil || v.Cycles != 20 || v.Lookups != 1 {
+		t.Fatalf("A %+v", v)
+	}
+	// a read that finds nothing: PLA has run, A = $2A, $AF above it
+	m.ram[0x46] = 'X'
+	m.cpu.A, m.cpu.SP = 0x2A, 0xF0
+	m.ram[0x1F1] = 0xAF
+	m.varTick(p, ptrgetSearch, 10)
+	m.varTick(p, ptrgetNew, 3)
+	if x := p.Vars[uint16('A')<<8|'X']; x == nil || x.Created || x.Lookups != 1 {
+		t.Errorf("read: %+v", x)
+	}
+	// the same search from a LET makes the entry
+	m.cpu.A = 0x10
+	m.varTick(p, ptrgetSearch, 10)
+	m.varTick(p, ptrgetNew, 3)
+	if x := p.Vars[uint16('A')<<8|'X']; !x.Created {
+		t.Errorf("assignment: %+v", x)
+	}
+}
