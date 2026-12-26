@@ -80,3 +80,45 @@ func (d *Debug) PeekBasicLine() (lo, hi byte, ok bool, err error) {
 	}
 	return mv.Data[0], mv.Data[1], true, nil
 }
+
+// PokeMemory writes data at addr in the CPU's view of memory (RAM under a
+// ROM, the chips in the I/O area) and returns the bytes read back, in one
+// halt of the CPU: a running program is paused for it and goes on, a stopped
+// one stays stopped. Unlike WriteMemory it waits for the result. It blocks
+// for one monitor call (callTimeout at most): call it from a worker.
+func (d *Debug) PokeMemory(addr uint16, data []byte) ([]byte, error) {
+	if len(data) < 1 || len(data) > MaxReadMemory || int(addr)+len(data) > 0x10000 {
+		return nil, errors.New("ide: bad memory range")
+	}
+	if !d.Status().Active {
+		return nil, ErrNoSession
+	}
+	if d.TargetUnit() != 0 {
+		return nil, ErrNoDriveDebug
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	var back []byte
+	err := d.sess.WithHalted(ctx, func(h debugger.Halted) error {
+		if err := h.Write(debugger.BankCPU, addr, data); err != nil {
+			return err
+		}
+		b, err := h.Read(debugger.BankCPU, addr, len(data))
+		if err != nil {
+			return err
+		}
+		if len(b) < len(data) {
+			return errors.New("ide: short memory read")
+		}
+		back = append([]byte(nil), b[:len(data)]...)
+		return nil
+	})
+	d.mu.Lock()
+	d.gen++ // the panels read again
+	d.mu.Unlock()
+	d.notify()
+	if err != nil {
+		return nil, err
+	}
+	return back, nil
+}
