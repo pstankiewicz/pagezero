@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"pagezero/internal/cli"
 	"pagezero/internal/ide"
@@ -335,30 +336,46 @@ var toolBasicHeap = &tool{
 	},
 }
 
+// stopReadTimeout bounds each optional memory read of a stop report: a slow
+// monitor leaves the fields out instead of holding up the answer.
+const stopReadTimeout = time.Second
+
 // heapROMStop adds to a stop report the ROM routine the CPU is in (named as
-// the profile tool names it) and, when BASIC is running, the current BASIC
-// line (CURLIN, $39/$3A).
-func heapROMStop(d *ide.Debug, m map[string]any, pc uint16) {
+// the profile tool names it) and, when BASIC runs, the current BASIC line
+// (CURLIN, $39/$3A). Reads that fail or are slow leave the fields out. For a
+// cartridge target the ROM banking is unknown, so no routine is named.
+func heapROMStop(ctx context.Context, d *ide.Debug, m map[string]any, pc uint16, cart bool) {
 	if d.MachineID() != "c64" {
 		return
 	}
+	read := func(addr uint16, n int) ([]byte, error) {
+		return d.ReadMemoryWithin(ctx, stopReadTimeout, addr, n)
+	}
 	inROM := pc >= 0xA000 && pc <= 0xBFFF || pc >= 0xE000
+	if inROM && cart {
+		inROM = false // ROMH/ROML of the cartridge may be banked in
+	}
 	if inROM {
-		if pio, err := d.ReadMemory(0x01, 1); err == nil {
-			if pc <= 0xBFFF && pio[0]&3 != 3 || pc >= 0xE000 && pio[0]&2 == 0 {
-				inROM = false // RAM is banked in
-			}
+		pio, err := read(0x01, 1)
+		if err != nil {
+			inROM = false
+		} else if pc <= 0xBFFF && pio[0]&3 != 3 || pc >= 0xE000 && pio[0]&2 == 0 {
+			inROM = false // RAM is banked in
 		}
 	}
 	if inROM {
 		if n := profiler.C64ROMNames(); n != nil {
 			if name, start, ok := n.ROMRoutine(pc); ok {
-				m["rom_routine"] = fmt.Sprintf("%s $%04X", name, start)
+				if name == fmt.Sprintf("$%04X", start) {
+					m["rom_routine"] = name
+				} else {
+					m["rom_routine"] = fmt.Sprintf("%s $%04X", name, start)
+				}
 			}
 		}
 	}
-	if inROM || d.Basic() {
-		if cur, err := d.ReadMemory(0x39, 2); err == nil && cur[1] != 0xFF {
+	if d.Basic() {
+		if cur, err := read(0x39, 2); err == nil && cur[1] != 0xFF {
 			if line := int(cur[1])<<8 | int(cur[0]); line <= 63999 {
 				m["basic_line"] = line
 			}

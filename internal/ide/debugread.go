@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"errors"
+	"time"
 
 	"pagezero/internal/debugger"
 )
@@ -29,6 +30,12 @@ func (d *Debug) Registers() (debugger.Registers, error) {
 // It blocks for one monitor call (callTimeout at most): call it from a
 // worker.
 func (d *Debug) ReadMemory(addr uint16, n int) ([]byte, error) {
+	return d.ReadMemoryWithin(context.Background(), callTimeout, addr, n)
+}
+
+// ReadMemoryWithin is ReadMemory for an optional read: it ends when ctx is
+// done or after timeout (callTimeout at most).
+func (d *Debug) ReadMemoryWithin(parent context.Context, timeout time.Duration, addr uint16, n int) ([]byte, error) {
 	if n < 1 || n > MaxReadMemory || int(addr)+n > 0x10000 {
 		return nil, errors.New("ide: bad memory range")
 	}
@@ -38,7 +45,7 @@ func (d *Debug) ReadMemory(addr uint16, n int) ([]byte, error) {
 	if d.TargetUnit() != 0 {
 		return nil, ErrNoDriveDebug
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(parent, min(timeout, callTimeout))
 	defer cancel()
 	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, addr, n)
 	if err != nil {

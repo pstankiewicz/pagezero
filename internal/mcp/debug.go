@@ -15,6 +15,9 @@ import (
 	"pagezero/internal/project"
 )
 
+// maxOtherTargets caps the other_targets list of run.
+const maxOtherTargets = 20
+
 // runState is the emulator session of the server: one controller, made when
 // a tool first needs it, and ended with the server.
 type runState struct {
@@ -34,6 +37,11 @@ type runState struct {
 	gate, gateOpen bool
 	// vprof is a VICE profile the profile tool started (profile.go).
 	vprof *viceProfile
+	// ranTarget is the target the last run started (empty: none yet).
+	ranTarget string
+	// cartRun says that the last run started a cartridge target, whose
+	// ROMH/ROML banking the stop reports cannot see.
+	cartRun bool
 	// warpOn says that run turned the speed limit off.
 	warpOn bool
 	// gateHead is the first bytes of the program file after its load
@@ -137,7 +145,7 @@ func regsJSON(r debugger.Registers) map[string]any {
 }
 
 // stateJSON describes the debug session: running or stopped, and where.
-func stateJSON(d *ide.Debug) map[string]any {
+func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 	st := d.Status()
 	m := map[string]any{"state": strings.ToLower(st.State.String())}
 	if st.Err != "" {
@@ -151,7 +159,7 @@ func stateJSON(d *ide.Debug) map[string]any {
 			m["file"], m["line"] = sp.File, sp.Line
 		}
 		m["registers"] = regsJSON(sp.Registers)
-		heapROMStop(d, m, sp.PC)
+		heapROMStop(ctx, d, m, sp.PC, s.cartRun)
 	}
 	return m
 }
@@ -250,6 +258,11 @@ var toolRun = &tool{
 			return errResult("Stopped by a stop or pause call while building and starting.")
 		}
 		st := ctl.Status()
+		s.ranTarget = ws.Target()
+		s.cartRun = false
+		if t, ok := ws.Project().Target(ws.Target()); ok {
+			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
+		}
 		out := map[string]any{"target": ws.Target(), "debug": debug}
 		if a.Target == "" && len(ws.Project().Targets) > 1 {
 			// The project has no default-target setting: say which target
@@ -259,6 +272,10 @@ var toolRun = &tool{
 				if t.Name != ws.Target() {
 					others = append(others, t.Name)
 				}
+			}
+			if len(others) > maxOtherTargets {
+				out["other_targets_count"] = len(others)
+				others = others[:maxOtherTargets]
 			}
 			out["other_targets"] = others
 			out["target_note"] = "No target was given, so the first target was started. Pass target to run another."
@@ -330,7 +347,7 @@ var toolRun = &tool{
 		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
-				out["session"] = stateJSON(d)
+				out["session"] = s.stateJSON(ctx, d)
 			}
 		}
 		return okResult(out)
@@ -379,7 +396,7 @@ var toolPause = &tool{
 			d.Pause()
 			s.wait(ctx, 5*time.Second, func() bool { return d.Status().Stopped() })
 		}
-		return okResult(stateJSON(d))
+		return okResult(s.stateJSON(ctx, d))
 	},
 }
 
@@ -401,7 +418,7 @@ var toolResume = &tool{
 			d.Continue()
 			s.wait(ctx, 3*time.Second, func() bool { st := d.Status(); return !st.Stopped() || stopSeq(d) != prev })
 		}
-		return okResult(stateJSON(d))
+		return okResult(s.stateJSON(ctx, d))
 	},
 }
 
@@ -470,13 +487,13 @@ var toolReadMemory = &tool{
 }
 
 var toolWriteMemory = &tool{
-	name: "write_memory", title: "Write memory",
+	name: "write_memory", title: "Write memory", destructive: true,
 	description: "Write up to 4096 bytes into the CPU's view of memory of the running or stopped program (RAM under a ROM, the chips in " +
 		"the I/O area), the counterpart of read_memory. A running program is halted for the write and goes on; a stopped one stays " +
 		"stopped. Returns the bytes read back. Needs a debug session (run first).",
 	schema: obj(map[string]any{
 		"address": addrProp("First address."),
-		"bytes":   strProp("The bytes as hex, spaces allowed: \"14 00 0a\" or \"14000a\". 1 to 4096 bytes.", 3*ide.MaxReadMemory),
+		"bytes":   strProp("The bytes as hex: \"14 00 0a\" or \"14000a\". Spaces separate groups of whole bytes (two digits each). 1 to 4096 bytes.", 3*ide.MaxReadMemory),
 	}, "address", "bytes"),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -510,25 +527,41 @@ var toolWriteMemory = &tool{
 	},
 }
 
-// parseHexBytes reads a hex string with optional spaces into 1 to
-// ide.MaxReadMemory bytes. msg is the refusal, empty when it is fine.
+// parseHexBytes reads a hex string into 1 to ide.MaxReadMemory bytes. Spaces
+// (and tabs) separate groups; every group is whole bytes (an even number of
+// hex digits), so "1 2" is refused, not read as $12. msg is the refusal,
+// empty when it is fine.
 func parseHexBytes(s string) (data []byte, msg string) {
 	if len(s) > 3*ide.MaxReadMemory {
 		return nil, "bytes is too long: at most 4096 bytes."
 	}
 	var digits []byte
+	start := 0 // start of the current group in digits
+	endGroup := func() string {
+		if n := len(digits) - start; n%2 != 0 {
+			return fmt.Sprintf("bytes: the group %q has an odd number of hex digits; write every byte as two digits, like \"14 00 0a\".", string(digits[start:]))
+		}
+		start = len(digits)
+		return ""
+	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
 		case c == ' ' || c == '\t':
+			if m := endGroup(); m != "" {
+				return nil, m
+			}
 		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
 			digits = append(digits, c)
 		default:
 			return nil, fmt.Sprintf("bytes must be hex digits and spaces, like \"14 00 0a\"; found %q.", string(c))
 		}
 	}
-	if len(digits) == 0 || len(digits)%2 != 0 {
-		return nil, "bytes needs an even number of hex digits, at least one byte."
+	if m := endGroup(); m != "" {
+		return nil, m
+	}
+	if len(digits) == 0 {
+		return nil, "bytes needs at least one byte."
 	}
 	if len(digits)/2 > ide.MaxReadMemory {
 		return nil, "bytes is too long: at most 4096 bytes."
@@ -667,7 +700,7 @@ var toolStep = &tool{
 			return errResult("mode is into, over or out.")
 		}
 		s.wait(ctx, 10*time.Second, func() bool { return d.Status().Stopped() && stopSeq(d) != prev })
-		return okResult(stateJSON(d))
+		return okResult(s.stateJSON(ctx, d))
 	},
 }
 
@@ -718,7 +751,7 @@ var toolWaitStop = &tool{
 			// already: answer at once, and leave nothing armed.
 			if !d.Status().Stopped() && s.atReadyNow() {
 				s.disarmReady()
-				m := stateJSON(d)
+				m := s.stateJSON(ctx, d)
 				m["reason"], m["ready"], m["already_ready"], m["timed_out"] = "BASIC ready", true, true, false
 				m["message"] = "BASIC was at READY already (the program had ended before the stop was armed), so there was nothing to wait for."
 				return okResult(m)
@@ -738,7 +771,7 @@ var toolWaitStop = &tool{
 		if got && !interrupted {
 			ready, _ = s.settleReady(ctx, d)
 		}
-		m := stateJSON(d)
+		m := s.stateJSON(ctx, d)
 		for k, v := range ready {
 			m[k] = v
 		}

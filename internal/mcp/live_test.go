@@ -772,6 +772,10 @@ func TestRunTILateLeavesRunning(t *testing.T) {
 func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
 	r := liveRig(t)
 	r.dbg.StopAt(0xFD75, debugger.ReasonOther, "", 0)
+	// StopAt only queues the event: wait until the debug session has it.
+	for d := r.srv.controller().Debug(); !d.Status().Stopped(); {
+		time.Sleep(time.Millisecond)
+	}
 	begin := time.Now()
 	_, isErr, text := r.tool("wait_for_screen", map[string]any{"text": "x", "timeout_seconds": 60})
 	if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
@@ -797,6 +801,53 @@ func TestStoppedEmulatorRefusesWaiting(t *testing.T) {
 	_, isErr, text = r.tool("type", map[string]any{"text": "y", "wait": "read"})
 	if !isErr || !strings.Contains(text, "emulator is stopped") {
 		t.Errorf("wait read: %v %q", isErr, text)
+	}
+}
+
+// R71-R1: a stop that comes while wait_for_screen waits ends the wait at once
+// with the stopped answer.
+func TestWaitForScreenEndsOnStop(t *testing.T) {
+	r := liveRig(t)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		r.dbg.StopAt(0xFD75, debugger.ReasonBreakpoint, "", 0)
+	}()
+	begin := time.Now()
+	_, isErr, text := r.tool("wait_for_screen", map[string]any{"text": "never", "timeout_seconds": 30})
+	if !isErr || !strings.Contains(text, "emulator is stopped") || !strings.Contains(text, "$FD75") || !strings.Contains(text, "resume") {
+		t.Errorf("%v %q", isErr, text)
+	}
+	if time.Since(begin) > 5*time.Second {
+		t.Error("the wait went on after the stop")
+	}
+}
+
+// R71-R3/P2/R4: stop-report fields. A cartridge run names no ROM routine;
+// an unnamed ROM address is shown once; basic_line only for BASIC programs.
+func TestStopReportROMFields(t *testing.T) {
+	r := liveRig(t)
+	d := r.srv.controller().Debug()
+	ctx := context.Background()
+	r.dbg.Mem[0x01] = 0x37
+	r.dbg.Mem[0x39], r.dbg.Mem[0x3A] = 10, 0
+	m := map[string]any{}
+	heapROMStop(ctx, d, m, 0xEA31, false)
+	if v, ok := m["rom_routine"].(string); ok && strings.Count(v, "$EA31") != 1 {
+		t.Errorf("rom_routine %q", v)
+	}
+	if d.Basic() != (m["basic_line"] != nil) {
+		t.Errorf("basic_line %v with Basic() %v", m["basic_line"], d.Basic())
+	}
+	m = map[string]any{}
+	heapROMStop(ctx, d, m, 0xEA31, true)
+	if m["rom_routine"] != nil {
+		t.Errorf("cartridge run named a ROM routine: %v", m)
+	}
+	r.dbg.Mem[0x01] = 0x35 // I/O, no ROM
+	m = map[string]any{}
+	heapROMStop(ctx, d, m, 0xEA31, false)
+	if m["rom_routine"] != nil {
+		t.Errorf("RAM banked in: %v", m)
 	}
 }
 

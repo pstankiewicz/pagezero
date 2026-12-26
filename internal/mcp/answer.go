@@ -252,7 +252,7 @@ var toolAnswerKeys = &tool{
 			"screen":  compactLines(lines),
 		}
 		if reason == "stopped" {
-			out["state"] = stateJSON(d)
+			out["state"] = s.stateJSON(ctx, d)
 		}
 		if len(pending) > 0 {
 			out["unfed_keys"] = len(pending)

@@ -716,6 +716,12 @@ var toolWaitForScreen = &tool{
 			if s.intr.Load() != seen || !s.controller().Status().Running {
 				return true
 			}
+			if stoppedRefusal == nil {
+				// the emulator stopped during the wait: read once more and end
+				if stoppedRefusal = s.stoppedRefusal(); stoppedRefusal != nil {
+					next = time.Time{}
+				}
+			}
 			if time.Now().Before(next) {
 				return false
 			}
