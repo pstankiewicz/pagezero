@@ -12,10 +12,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [1.10.3] - 2026-12-26
 
-### Fixed
-
-- MCP `answer_keys` checks `until_text` before it feeds each answer: when the text is already on the screen at the next GET or INPUT, it stops with the program waiting and that key not given (it used to answer one wait too many). Manual 3.5.
-
 ### Added
 
 - MCP `basic_heap` has a `stack` object for a paused C64: SP, bytes used and free, the BASIC FOR and GOSUB frames with their lines and loop variables, and a note when under 16 bytes are free (a `?OUT OF MEMORY` then comes from the CPU stack, not the heap). `mark: true` fills the unused stack with a pattern, and a later call reports the lowest stack pointer reached (an estimate). Manual 3.5.
@@ -25,6 +21,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- MCP `answer_keys` checks `until_text` before it feeds each answer: when the text is already on the screen at the next GET or INPUT, it stops with the program waiting and that key not given (it used to answer one wait too many). Manual 3.5.
 - Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
 - Structured BASIC: `DS` and `DS$` are reserved only on BASIC 3.5, 7.0 and 65, so a C64 program with `ds` or `dist` builds again. Reserved-name message no longer lists the wrong names. Manual 7.
 - BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start.
