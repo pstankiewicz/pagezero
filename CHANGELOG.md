@@ -10,6 +10,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Structured BASIC: an information message on a `DO ... LOOP`, `WHILE ... WEND` or `REPEAT ... UNTIL` that starts 200 or more BASIC lines into the program. Its jump back is a GOTO to a lower line, which BASIC V2 finds by searching from the first line (about 60 cycles per line, every turn); the message gives lines and cycles and suggests `FOR ... NEXT`. EN and PL. Manual 7.
+- MCP `basic_cost` and the cost gutter's tooltip: every BASIC line with a jump back (GOTO, GOSUB or THEN to a line at or below it) carries `back_jump` (`to_line`, `lines_scanned`, `cycles`), and `back_jumps` lists the dearest ones with their source lines. Manual 3.5.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

@@ -230,6 +230,7 @@ func (c *compiler) number() {
 	for l, gi := range labelGroup {
 		numbers[l] = start + gi*step
 	}
+	c.backJumpChecks(groups, labelGroup, numbers)
 	load := c.opts.LoadAddress
 	bodies := make([][]string, len(groups))
 	texts := make([]string, len(groups))
@@ -339,6 +340,34 @@ func (c *compiler) number() {
 		}
 		return a.line < b.line
 	})
+}
+
+// backJumpChecks reports the loop ends whose jump back makes BASIC V2 search
+// many lines from the start of the program (see basic.LoopScanWarn).
+func (c *compiler) backJumpChecks(groups []group, labelGroup, numbers map[string]int) {
+	if len(c.backs) == 0 {
+		return
+	}
+	groupOf := make([]int, len(c.items))
+	for gi, g := range groups {
+		for _, k := range g.items {
+			groupOf[k] = gi
+		}
+	}
+	for _, b := range c.backs {
+		tg, ok := labelGroup[b.label]
+		if !ok {
+			tg, ok = labelGroup[c.resolve(b.label)]
+		}
+		if !ok || b.item >= len(groupOf) || tg > groupOf[b.item] {
+			continue // a jump forward starts its search at the running line
+		}
+		lines := basic.BackJumpLines(tg)
+		if lines < basic.LoopScanWarn {
+			continue
+		}
+		c.problem(b.at, Info, CodeLoopJump, "sb_loop_jump", b.kw, itoa(c.opts.Start+tg*c.opts.Step), itoa(lines), itoa(basic.ScanCycles(lines)))
+	}
 }
 
 func (c *compiler) lengthChecks(l Line, first item) {

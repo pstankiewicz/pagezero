@@ -116,7 +116,25 @@ type compiler struct {
 	stackNum  bool      // a frame held a number
 	stackStr  bool      // a frame held a string
 
+	backs []backJump // loop ends that jump back to the loop's start
+
 	res Result
+}
+
+// backJump is the jump a loop end makes back to its start: BASIC V2 finds a
+// line below the running one by searching from the first line of the program.
+type backJump struct {
+	item  int    // the index in items of the jump
+	label string // the loop start
+	kw    string // DO, WHILE or REPEAT
+	at    tok    // the LOOP, WEND or UNTIL
+}
+
+// noteBack records that the item just emitted jumps back to label.
+func (c *compiler) noteBack(before int, label, kw string, at tok) {
+	if len(c.items) > before {
+		c.backs = append(c.backs, backJump{item: len(c.items) - 1, label: label, kw: kw, at: at})
+	}
 }
 
 func (c *compiler) diag(file, line, col, end int, sev Severity, code, key string, args ...string) {
@@ -914,11 +932,17 @@ func (c *compiler) loopEnd(toks []tok, word string) {
 	if (word == "wend") != b.wend {
 		c.fail(head, "sb_loop_mismatch")
 	}
+	before := len(c.items)
 	if len(toks) > 1 {
 		c.loopCond(toks[1:], b.top, head, false)
 	} else {
 		c.emit([]tok{mk(kKw, "goto", head), c.ref(b.top, head)}, head, true)
 	}
+	kw := "DO"
+	if b.wend {
+		kw = "WHILE"
+	}
+	c.noteBack(before, b.top, kw, head)
 	c.place(b.end)
 }
 

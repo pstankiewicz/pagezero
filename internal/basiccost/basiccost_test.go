@@ -279,3 +279,75 @@ func TestLocateFilesAndSubs(t *testing.T) {
 		t.Errorf("entry %+v %v exit %+v %v", entry, err1, exit, err2)
 	}
 }
+
+// A jump back makes BASIC V2 search from the first line of the program; a
+// jump forward and a FOR ... NEXT do not count.
+func TestBackJumpsBAS(t *testing.T) {
+	var sb strings.Builder
+	for n := 10; n <= 3000; n += 10 {
+		switch n {
+		case 2500:
+			sb.WriteString("2500 k=k+1:ifk<9then2000\r\n")
+		case 2900:
+			sb.WriteString("2900 goto 2990\r\n")
+		case 2990:
+			sb.WriteString("2990 print\"goto 10\":rem goto 10\r\n")
+		case 3000:
+			sb.WriteString("3000 onkgoto10,20,3000:data 5:gosub 40\r\n")
+		default:
+			sb.WriteString(itoa(n) + " x=x+1\r\n")
+		}
+	}
+	st := FromBAS([]byte(sb.String()), "a.bas", nil, 0)
+	at := func(n int) Line {
+		i, ok := st.LineIndex(n)
+		if !ok {
+			t.Fatalf("no line %d", n)
+		}
+		return st.Lines[i]
+	}
+	b := at(2500).Back
+	// Line 2000 is the 200th line: the search looks at 200 lines.
+	if b == nil || b.To != 2000 || b.Lines != 200 || b.Cycles != 200*60 {
+		t.Errorf("line 2500: %+v", b)
+	}
+	if at(2900).Back != nil || at(2990).Back != nil {
+		t.Errorf("forward goto or text counted: %+v %+v", at(2900).Back, at(2990).Back)
+	}
+	// ON ... GOTO 10,20,3000 and GOSUB 40: the worst is 3000 itself (a jump
+	// to the same line searches from the start), 300 lines.
+	if b := at(3000).Back; b == nil || b.To != 3000 || b.Lines != 300 {
+		t.Errorf("line 3000: %+v", b)
+	}
+	if c := st.Cell("a.bas", 249); c.Back == nil || c.Back.Lines != 200 {
+		t.Errorf("cell %+v", c)
+	}
+	if at(10).Back != nil {
+		t.Errorf("line 10 has a jump back: %+v", at(10).Back)
+	}
+}
+
+func TestBackJumpsSBAS(t *testing.T) {
+	src := "#pack off\n" + strings.Repeat("poke 53280, 1\n", 250) + "do\nk = k + 1\nloop until k > 9\nend\n"
+	res, _ := sbasic.Compile([]byte(src), sbasic.Options{Path: "main.sbas"})
+	st := FromSBAS(&res, 0, func(f string) (string, bool) { return f, true })
+	found := 0
+	for _, l := range st.Lines {
+		if l.Back != nil {
+			found++
+			if l.Back.Lines != 251 || l.Back.Cycles != 251*60 {
+				t.Errorf("line %d: %+v", l.Number, l.Back)
+			}
+		}
+	}
+	if found != 1 {
+		t.Errorf("%d lines with a jump back", found)
+	}
+}
+
+func TestBackJumpToSameLine(t *testing.T) {
+	st := FromBAS([]byte("10 goto 10\r\n"), "a.bas", nil, 0)
+	if b := st.Lines[0].Back; b == nil || b.Lines != 1 {
+		t.Errorf("%+v", b)
+	}
+}

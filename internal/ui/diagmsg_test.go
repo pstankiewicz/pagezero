@@ -56,7 +56,7 @@ func TestBuildDiagnosticsAreTranslated(t *testing.T) {
 // TestEveryStructuredMessageIsTranslated checks every message key of the
 // structured BASIC compiler, with placeholder arguments, in both languages.
 func TestEveryStructuredMessageIsTranslated(t *testing.T) {
-	args := []string{"A1", "A2", "A3"}
+	args := []string{"A1", "A2", "A3", "A4"}
 	for _, tag := range []string{"en", "pl"} {
 		tr, err := i18n.New(tag)
 		if err != nil {

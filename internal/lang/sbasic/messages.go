@@ -95,6 +95,7 @@ var english = map[string]string{
 	"sb_pack_arg":         "#pack takes on or off",
 	"sb_keyword_name":     "%s is a BASIC keyword and cannot be a variable name",
 	"sb_for_once":         "the end value is not a constant: in BASIC V2 the loop body runs once even when it is below the start value (for k = 1 to 0); test it before the loop if it can be too small",
+	"sb_loop_jump":        "this %s loop jumps back to BASIC line %s, and BASIC V2 finds it by searching %s lines from the start of the program, about %s cycles on every turn; FOR … NEXT has no such search: use it, or move the loop earlier in the program",
 	"sb_varconst_type":    "var const %s: a string name (ending in $) takes a string, a number name takes a number",
 	"sb_const_expr":       "const %s is not a constant expression: use numbers, strings and earlier consts with + - * /, parentheses, AND, OR, NOT and comparisons; every step must give a whole number",
 	"sb_const_expr_var":   "const %s uses a name that is not an earlier const: a const can use only numbers, strings and consts defined before it",

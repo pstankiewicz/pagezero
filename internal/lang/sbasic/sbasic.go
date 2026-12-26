@@ -97,7 +97,8 @@ const (
 	CodeBlock       = "block"           // unbalanced or misplaced block words
 	CodeName        = "name"            // name collisions and exhausted names
 	CodeConst       = "const"
-	CodeFor         = "for-once" // FOR with a bound that is not a constant
+	CodeFor         = "for-once"  // FOR with a bound that is not a constant
+	CodeLoopJump    = "loop-jump" // a loop whose jump back searches many lines
 	CodeSub         = "sub"
 	CodeInclude     = "include"
 	CodeDialect     = "dialect" // an unknown or misplaced #dialect line
