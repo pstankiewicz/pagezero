@@ -290,6 +290,9 @@ var toolRun = &tool{
 		}
 		if st.Result != nil {
 			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
+			if st.Result.BasicMemory != nil {
+				out["basic_memory"] = st.Result.BasicMemory
+			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel

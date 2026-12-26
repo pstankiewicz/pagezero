@@ -557,7 +557,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message. Errors are always listed. The
+  file, line, column, severity and message. Errors are always listed. A BASIC V2
+  or structured BASIC build for the C64 (and `run`, when it built) also gives
+  `basic_memory`: `{program, variables, arrays, free, limit, unknown,
+  strings_counted: false}`, the estimate of the BASIC memory left, in bytes
+  ([section 7](#7-languages-and-tools)); `unknown` names the arrays whose `DIM` sizes
+  are not numbers, `top_assumed` and `top_moved` appear when the program
+  pokes the top of BASIC. Under 2048 bytes free is a warning, below zero an
+  error. The
   warnings of `build` and `run` come as counts by kind by default
   (`warning_counts`, and `warning_summary`: each kind with its severity,
   count and first place, at most 30 kinds, a kind being the text before the
@@ -2009,6 +2016,29 @@ they add, as `+7` (their `:` included). The parts add up to the line, and the
 tooltip says how many source lines share it. The BASIC line profile
 ([section 12](#12-profiler-and-raster-timeline)) measures the time of each
 line. MCP agents read the same numbers with `basic_cost`
+([section 3.5](#35-ai-agents-mcp)).
+
+**BASIC memory estimate.** A build of a BASIC V2 or structured BASIC target
+for the C64 estimates how much BASIC memory the program leaves, so that
+`?OUT OF MEMORY` shows up at build time. Free memory is 38911 (the room from
+`$0801` to the top of BASIC at `$A000`) minus the program (the PRG without its
+2-byte load address), minus 7 bytes for every distinct simple variable (names
+are told apart by their first two letters and the `$` or `%` suffix; `TI`,
+`TI$` and `ST` take nothing), minus the arrays. An array from a `DIM` with
+number sizes takes 5 + 2 per dimension + elements * 5 (`%`: 2, `$`: 3); an
+array used with no `DIM` is counted as 10 (11 elements) per dimension. A `DIM`
+whose size is not a plain number (`DIM A(N)`, `DIM A(2*3)`) counts its header
+only and its name goes in the `unknown` list. String data is not counted:
+its size is only known when the program runs. The status line says about how
+much is free, a warning appears under 2048 bytes free, and an error (the build
+fails, no program is written) when the sum is negative. A program that sets
+the top of BASIC with constants (`POKE 56,128` and `POKE 55,0`) is measured
+against that top; a `POKE 55` or `56` with a value the build cannot read
+gives an info that the estimate assumes the default top. Another start address
+in the target (`basic_start`) moves the limit with it. Other machines and
+dialects (Simons' BASIC, TSB, BASIC 3.5/7.0, X16, BASIC 65, MOSpeed) have no
+estimate. The same numbers come in `pagezero build -json` and in the MCP
+`build` and `run` answers as `basic_memory`
 ([section 3.5](#35-ai-agents-mcp)).
 
 **Keeping debug code out of a release listing.** An `if` whose condition is a

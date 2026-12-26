@@ -45,6 +45,8 @@ status_no_target = "Nothing to build. Open a project folder, or a .bas, .sbas, .
 status_building = "Building {{.Name}}…"
 status_build_ok = "Built {{.Name}}: {{.Size}} bytes, load address ${{.Addr}}"
 status_build_ok_warnings = "Built {{.Name}}: {{.Size}} bytes, load address ${{.Addr}}, warnings: {{.Warnings}}"
+status_build_basic = "Built {{.Name}}: {{.Size}} bytes, load address ${{.Addr}}, about {{.Free}} bytes of BASIC memory free"
+status_build_basic_warnings = "Built {{.Name}}: {{.Size}} bytes, load address ${{.Addr}}, about {{.Free}} bytes of BASIC memory free, warnings: {{.Warnings}}"
 status_build_disk = "Built {{.Name}}: disk image of {{.Size}} bytes, {{.Files}} [[Files:file|files]], {{.Free}} blocks free"
 status_build_disk_warnings = "Built {{.Name}}: disk image of {{.Size}} bytes, {{.Files}} [[Files:file|files]], {{.Free}} blocks free, warnings: {{.Warnings}}"
 status_build_tape = "Built {{.Name}}: tape of {{.Size}} bytes, {{.Files}} [[Files:file|files]]"
@@ -2875,6 +2877,9 @@ sb_case_value = "CASE value, value TO value or IS < value"
 sb_select_value = "SELECT CASE needs a value"
 sb_inc_outside = "{{.Arg1}} is outside the project folder"
 bld_machine_dialect = "{{.Arg1}} is the BASIC of the {{.Arg2}}: the program is written with its load address, but this project runs on the {{.Arg3}}."
+bas_mem_over = "The program needs about {{.Arg1}} bytes more than BASIC has ({{.Arg2}}): program, variables and arrays do not fit (strings are not counted)."
+bas_mem_low = "About {{.Arg1}} bytes of BASIC memory are left after program, variables and arrays (of {{.Arg2}}; strings are not counted): the program may stop with ?OUT OF MEMORY."
+bas_mem_top = "The program changes the top of BASIC (POKE 55 or 56) with a value the build cannot read: the memory estimate assumes the default top ({{.Arg1}} bytes of room)."
 bld_not_converted = "The program could not be converted."
 
 # Addresses and watchpoints (internal/ui/diagmsg.go), graphics rules, other errors.

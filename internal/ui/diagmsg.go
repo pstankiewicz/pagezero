@@ -369,6 +369,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
+	case "bas_mem_over":
+		return s.tr.TF("bas_mem_over", data), true
+	case "bas_mem_low":
+		return s.tr.TF("bas_mem_low", data), true
+	case "bas_mem_top":
+		return s.tr.TF("bas_mem_top", data), true
 	}
 	return s.mcMessage(key, args)
 }
