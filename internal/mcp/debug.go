@@ -44,6 +44,11 @@ type runState struct {
 	// cartRun says that the last run started a cartridge target, whose
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
+	// endedBy says who ended the emulator when this server did (gone.go);
+	// lastPC is the pc of the last stop a tool reported.
+	endedBy   string
+	lastPC    uint16
+	hasLastPC bool
 	// warpOn says that run turned the speed limit off.
 	warpOn bool
 	// gateHead is the first bytes of the program file after its load
@@ -115,7 +120,7 @@ func (s *Server) session() (*ide.Debug, *toolResult) {
 	}
 	d := s.controller().Debug()
 	if d == nil || !d.Status().Active {
-		return nil, errResult(noSession)
+		return nil, errResult(s.withGone(noSession))
 	}
 	return d, nil
 }
@@ -157,6 +162,7 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		sp := st.Stop
 		m["reason"] = sp.Reason.String()
 		m["pc"] = fmt.Sprintf("$%04X", sp.PC)
+		s.noteStop(sp.PC)
 		if sp.HasLine {
 			m["file"], m["line"] = sp.File, sp.Line
 		}
@@ -229,6 +235,7 @@ var toolRun = &tool{
 		if st := ctl.Status(); st.Busy || st.Running {
 			return errResult("A program is already running or being built. Call stop first.")
 		}
+		s.forgetEnd()
 		s.disarmReady() // the stop at READY is per run
 		if a.StopAtReady {
 			if r := s.armReady(ws); r != nil {
@@ -313,6 +320,10 @@ var toolRun = &tool{
 			return &toolResult{text: string(b), isError: true}
 		}
 		out["started"] = true
+		if u := unresolvedJSON(ctl); len(u) > 0 {
+			out["unresolved_breakpoints"] = u
+			out["breakpoint_warning"] = "These line breakpoints have no code in this build, so they never stop. Set them on a line with a statement."
+		}
 		s.setStartGate(ws, st.Result)
 		s.cmu.Lock()
 		was := s.warpOn
@@ -384,6 +395,9 @@ var toolStop = &tool{
 		s.gate, s.gateOpen, s.gateHead, s.warpOn = false, false, nil, false
 		s.cmu.Unlock()
 		ctl := s.controller()
+		if st := ctl.Status(); st.Running || st.Busy {
+			s.noteEnd(endedByStop)
+		}
 		if !ctl.Stop() {
 			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
 		}
@@ -619,6 +633,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	ctl.Breakpoints.SetProject(ws.Project())
 	var where, note string
 	var exists bool
+	var requested int
 	var toggle func() bool
 	switch {
 	case a.Address != nil && a.File == "" && a.Line == 0:
@@ -636,6 +651,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		}
 		// A breakpoint kept "as given" (the file did not exist then) is
 		// found by the same argument, whatever files exist now.
+		inProject := true
 		if _, asGiven := ctl.Breakpoints.Get(file, a.Line); asGiven {
 			// file stays as given
 		} else if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
@@ -643,9 +659,28 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		} else if found {
 			file = rel
 		} else {
+			inProject = false
 			note = "No file " + cli.OneLine(file, 100) + " in the project (a path is from the project root, or from the source folder, or a file name only one file has); the breakpoint is kept as given."
 		}
 		_, exists = ctl.Breakpoints.Get(file, a.Line)
+		if !exists && inProject {
+			use, n, rf := mapLineBP(ctl, ws.Project(), file, a.Line)
+			switch {
+			case want && rf != nil:
+				return rf
+			case want && use != a.Line:
+				requested, a.Line = a.Line, use
+				note = strings.TrimSpace(note + " " + n)
+				_, exists = ctl.Breakpoints.Get(file, a.Line)
+			case want && n != "":
+				note = strings.TrimSpace(note + " " + n)
+			case !want && rf == nil && use != a.Line:
+				if _, there := ctl.Breakpoints.Get(file, use); there {
+					requested, a.Line, exists = a.Line, use, true
+					note = strings.TrimSpace(note + " " + n)
+				}
+			}
+		}
 		toggle = func() bool { return ctl.ToggleBreakpoint(file, a.Line) }
 		where = fmt.Sprintf("%s:%d", file, a.Line)
 	default:
@@ -658,6 +693,9 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		toggle()
 	}
 	out := map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()}
+	if requested != 0 {
+		out["requested_line"], out["line"] = requested, a.Line
+	}
 	if note != "" {
 		out["warning"] = note
 	}
@@ -666,7 +704,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 
 var toolSetBreakpoint = &tool{
 	name: "set_breakpoint", title: "Set a breakpoint",
-	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing.",
+	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing. A line without code (a sub line, a comment) moves to the next line with code in the same SUB after a build (line and requested_line say so), or is refused.",
 	schema:      bpSchema,
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		return s.setBreakpoint(args, true)

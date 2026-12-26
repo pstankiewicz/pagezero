@@ -257,3 +257,23 @@ func TestRealDriveAnswerKeysNoLeftover(t *testing.T) {
 	}
 	r.ok("stop", nil)
 }
+
+// Feedback 59: {stop} breaks a running BASIC program into direct mode, where
+// variables are set by name, and {stop}{return} still types the RETURN.
+func TestRealDriveTypeStopKey(t *testing.T) {
+	r := driveRig(t, "10 n=n+1\n20 goto 10\n")
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	got := r.ok("type", map[string]any{"text": "{stop}"})
+	if got["stop_pressed"] != float64(1) {
+		t.Fatalf("type %v", got)
+	}
+	if f := r.ok("wait_for_screen", map[string]any{"text": "BREAK IN", "timeout_seconds": 30}); f["found"] != true {
+		t.Fatalf("no BREAK IN: %v", f)
+	}
+	r.ok("type", map[string]any{"text": "n=12345{return}print n{return}"})
+	if f := r.ok("wait_for_screen", map[string]any{"text": "12345", "timeout_seconds": 30}); f["found"] != true {
+		t.Fatalf("direct mode: %v", f)
+	}
+}

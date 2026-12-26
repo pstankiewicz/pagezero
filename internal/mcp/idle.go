@@ -66,6 +66,7 @@ func (s *Server) closeIdle() {
 	s.cmu.Lock()
 	s.gate, s.gateOpen, s.gateHead, s.warpOn = false, false, nil, false
 	s.cmu.Unlock()
+	s.noteEnd(endedByIdle)
 	ctl.Stop()
 	fmt.Fprintf(s.cfg.Stderr, "pagezero mcp: closed the emulator after %s without a call\n", s.cfg.IdleTimeout)
 }

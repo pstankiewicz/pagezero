@@ -409,7 +409,7 @@ func (s *Server) liveMachine() (string, *cli.Workspace, *toolResult) {
 		return "", nil, r
 	}
 	if !s.controller().Status().Running {
-		return "", nil, errResult("No program is running. Call run first.")
+		return "", nil, errResult(s.withGone("No program is running. Call run first."))
 	}
 	m, ok := ws.Project().MachineProfile()
 	if !ok {

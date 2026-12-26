@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"pagezero/internal/build/builtin"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -119,6 +120,7 @@ func newRig(t *testing.T, o opts) *rig {
 				LoadSettings: func() (settings.Settings, error) { return set, nil },
 				SettingsPath: func() (string, error) { return "settings.toml", nil },
 				Build:        build.Build,
+				Compilers:    builtin.Compilers(),
 				Launch: func(_ context.Context, cfg vice.Config, _ vice.Program) (ide.Session, error) {
 					r.cfgMu.Lock()
 					r.cfgs = append(r.cfgs, cfg)

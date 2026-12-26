@@ -535,6 +535,11 @@ func (s *Server) waitForKeyWait(ctx context.Context, ctl *ide.Controller, ws *cl
 		return false
 	})
 	cleanup()
+	// The hooks must be gone from the emulator before the program goes on,
+	// else it could stop at one again and stay stopped.
+	syncCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	dbg.WaitBreakpointsSynced(syncCtx)
+	cancel()
 	if st := dbg.Status(); hit && st.Stopped() {
 		dbg.Continue()
 	}
