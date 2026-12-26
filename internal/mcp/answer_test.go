@@ -87,6 +87,36 @@ func TestAnswerKeysUntilText(t *testing.T) {
 	}
 }
 
+// until_text is on the screen when the program waits for the next key: that
+// key is not fed (feedback item 54).
+func TestAnswerKeysUntilTextBeforeFeeding(t *testing.T) {
+	r := liveRig(t)
+	ctx := context.Background()
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		for r.dbg.Count("Continue") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0x0400+80, []byte{7, 9, 22, 5, 63}) // GIVE?
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0xC6, []byte{0})
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+	}()
+	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"n", "{return}"}, "until_text": "give?", "timeout_seconds": 5})
+	<-fin
+	if out["reason"] != "until_text" || out["answers"].(float64) != 0 || out["unfed_keys"] != nil {
+		t.Fatalf("%v", out)
+	}
+	if !strings.Contains(strings.Join(anyStrings(out["screen"]), "\n"), "GIVE?") {
+		t.Errorf("screen %v", out["screen"])
+	}
+	v, _ := r.dbg.ReadMemory(ctx, debugger.BankRAM, 0xC6, 1)
+	if v.Data[0] != 0 {
+		t.Errorf("a key was fed: $C6 = %d", v.Data[0])
+	}
+}
+
 // After the last answer the tool waits for the program to handle the key: the
 // next key wait ends it, and the screen is the one after the key ran.
 func TestAnswerKeysWaitsForLastKey(t *testing.T) {

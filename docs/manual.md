@@ -743,7 +743,8 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   machine code that calls GETIN, also a polling loop, which is answered on
   every poll) and at the wait loop of the keyboard input line (`$E5D4`,
   INPUT, only while a program runs: the READY prompt is never answered). At
-  each stop it feeds the next item and lets the program go on, so every wait
+  each stop it first checks `until_text` and, if it is on the screen, ends
+  with the program left waiting and that item not given; else it feeds the next item and lets the program go on, so every wait
   costs a stop: use it with `run` `warp`. A program that reads the keyboard
   matrix (most games) never waits there. The answer has the reason it ended
   (`until_text`, `max_answers`, `timeout`, `stopped` when something else

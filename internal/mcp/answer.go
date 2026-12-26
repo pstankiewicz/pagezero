@@ -59,7 +59,7 @@ const (
 var toolAnswerKeys = &tool{
 	name: "answer_keys", title: "Answer every key wait of the program",
 	description: "Answer every BASIC GET or INPUT (any read of the KERNAL keyboard buffer) of the running program with keys from a " +
-		"list, one item for each wait, cycled, until the screen shows until_text, max_answers waits were answered, or the timeout " +
+		"list, one item for each wait, cycled, until the screen shows until_text (checked before each key is fed: the program is then left waiting, that key not given), max_answers waits were answered, or the timeout " +
 		"passes (at most 120 s). C64, under the debugger (run with debug true): it stops the program at the KERNAL's GETIN and " +
 		"input wait with the buffer empty, feeds the next item and lets the program go on, so the program is slowed by a stop for " +
 		"each wait (combine with run warp). A key reading loop that polls GET answers on every poll. A program that reads the " +
@@ -179,6 +179,20 @@ var toolAnswerKeys = &tool{
 					if answers >= a.Max {
 						reason = "max_answers"
 						return true
+					}
+					// the program waits for the next answer: if until_text is
+					// already on the screen, this key is not given
+					if a.UntilText != "" {
+						sh, err := s.readScreen(mach, false, unicode)
+						if err != nil {
+							feedErr = err
+							return true
+						}
+						lines = sh.lines()
+						if sh.started && screenHas(lines, a.UntilText) {
+							reason = "until_text"
+							return true
+						}
 					}
 					pending = items[item%len(items)]
 					item++
