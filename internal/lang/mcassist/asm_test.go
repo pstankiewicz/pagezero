@@ -209,6 +209,12 @@ func TestAsmUnreachable(t *testing.T) {
 		{"macro call ends it", "  rts\n  +mac\n  lda #1\n", ACME, false, CodeUnreachable, nil},
 		{"branch is no end", "  bne x\n  lda #1\nx: rts\n", ACME, false, CodeUnreachable, nil},
 		{"inside a macro", "!macro m {\n  rts\n  lda #1\n}\n", ACME, false, CodeUnreachable, nil},
+		{"star jumps over jmp", "start lda #1\n  bne *+5\n  jmp start\n  rts\n", ACME, false, CodeUnreachable, nil},
+		{"star hex and blanks", "  bne * + $05\n  jmp x\n  rts\nx: rts\n", ACME, false, CodeUnreachable, nil},
+		{"star backward", "  nop\n  jmp x\n  bne *-3\n  rts\nx: rts\n", ACME, false, CodeUnreachable, []int{3}},
+		{"jump table", "  jmp a\n  jmp b\n  jmp c\na: rts\nb: rts\nc: rts\n", ACME, false, CodeUnreachable, nil},
+		{"jmp then code still flagged", "  jmp a\n  jmp b\n  lda #1\na: rts\nb: rts\n", ACME, false, CodeUnreachable, []int{3}},
+		{"star mid line stays quiet", "  bne *+4\n  jmp x\n  rts\nx: rts\n", ACME, false, CodeUnreachable, nil},
 	})
 }
 
@@ -256,6 +262,8 @@ func TestAsmHandlers(t *testing.T) {
 		{"direct saves all three", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  txa\n  pha\n  tya\n  pha\n  ldx #1\n  ldy #2\n  lda $dc0d\n  pla\n  tay\n  pla\n  tax\n  pla\n  rti\n", ACME, false, CodeIRQSave, nil},
 		{"direct without cia ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, []int{4}},
 		{"direct with cia ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  lda $dc0d\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
+		{"lone rti needs no ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: rti\n", ACME, false, CodeIRQAckCIA, nil},
+		{"nmi handler is not checked", "  lda #<nmi\n  sta $fffa\n  rts\nnmi: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
 		{"cia disabled by the file", "  lda #$7f\n  sta $dc0d\n  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
 	})
 	src := irqSetup + "irq: inc $d020\n  jmp $ea31\n"

@@ -578,7 +578,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   breakpoints.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
-  assembler and reports bytes and cycles of every instruction.
+  assembler and reports bytes and cycles of every instruction. An error comes
+  with its line and column; a local label starting with a digit (`@1`) gets a hint
+  (the name must start with a letter or `_`).
 - Which target. `pagezero.toml` has no default-target setting, so a call with
   no `target` takes the first target. `run` says so: with more than one target
   its answer has `other_targets` and a `target_note`, and `target` is the one
@@ -2246,7 +2248,9 @@ Assembler: a branch out of range (the fix inverts the branch and adds a
 `jmp`), pointers at `$FF` and `jmp ($xxFF)`, an absolute operand for a zero
 page address, a 16-bit immediate (`lda #$1234`), a missing `#`, writes to
 read-only registers, unused I/O addresses and ROM, a `jsr`ed subroutine with
-no `rts`, stack imbalance, duplicate and undefined labels, unreachable code,
+no `rts`, stack imbalance, duplicate and undefined labels, unreachable code (not reported after a branch
+or `jmp` to `*+n` or `*-n` that reaches the line, nor between consecutive `jmp`
+lines of a jump table),
 interrupt handlers that do not save the registers, do not acknowledge the
 interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
@@ -3090,6 +3094,9 @@ name = "code"
 start = 0x0810
 size = 0x2000                 # optional
 ```
+
+A segment name may use letters, digits, `.`, `_` and `-` only (no spaces), at most
+64 characters, and may not start with `.` or `-`; `"zero page"` is invalid, `zero_page` is fine.
 
 Other keys of a target:
 

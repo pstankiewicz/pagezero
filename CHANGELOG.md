@@ -25,6 +25,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
 - Structured BASIC: `DS` and `DS$` are reserved only on BASIC 3.5, 7.0 and 65, so a C64 program with `ds` or `dist` builds again. Reserved-name message no longer lists the wrong names. Manual 7.
 - BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start.
+- Assembler check "nothing can run it": a `bne *+5` / `jmp *-n` that reaches the line, and consecutive `jmp` lines (a jump table), no longer give the info. Manual 7.
+- MCP `asm_info` gives the line and column of an error, and a hint for a local label starting with a digit (`@1`; use `@a1`, `@_1`, or `_name` in 64tass). Manual 3.5.
+- Assembler: a handler that is a lone `rti` gets no "CIA interrupt not acknowledged" warning, and NMI handlers (vectors $0318 and $FFFA) are not checked as IRQ handlers.
+- MCP `build` with `warnings: "summary"`: hex addresses in a kind stay whole (`$DC0D`, not `$DCND`).
+- The error for an invalid segment name now lists the allowed characters. Manual 8.2.
 
 ### Changed
 

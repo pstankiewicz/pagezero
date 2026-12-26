@@ -570,6 +570,15 @@ func TestMemoryDocAndAsmInfo(t *testing.T) {
 	if _, isErr, text := r.tool("asm_info", map[string]any{"code": "ldaa #1"}); !isErr || !strings.Contains(text, "assemble") {
 		t.Fatalf("%v %q", isErr, text)
 	}
+	_, isErr, text := r.tool("asm_info", map[string]any{"code": "lda #1\n@1 dex\nbne @1"})
+	if !isErr || !strings.Contains(text, "line 2, column 1: error:") || !strings.Contains(text, "line 3, column 5: error:") ||
+		!strings.Contains(text, "must start with a letter") {
+		t.Fatalf("%v %q", isErr, text)
+	}
+	_, _, text = r.tool("asm_info", map[string]any{"code": "lda #1\n_1 dex\nbne @1", "dialect": "64tass"})
+	if !strings.Contains(text, "starts with _") {
+		t.Fatalf("%q", text)
+	}
 }
 
 func TestDebugTools(t *testing.T) {
