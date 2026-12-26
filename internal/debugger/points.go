@@ -109,6 +109,7 @@ const (
 	tagBasicStep
 	tagBasicErr
 	tagWriteCount // the non-stopping checkpoints of the exact write count
+	tagPreload    // BASIC's RUN: the preload goes into RAM, then the program goes on
 )
 
 type cpOwner struct {

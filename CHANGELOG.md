@@ -10,6 +10,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `run` argument `preload` (`{target}` or `{file}` items) and the target key `preload = ["mapdraw"]` in `pagezero.toml`: PRGs are put into RAM at their load addresses after the reset and before the program starts, on VICE (also a restart under the debugger) and the built-in emulator. Game tests, `basic_cost` and `profile` with the built-in emulator use the key, so a BASIC game whose machine code another part loads runs on its own. Errors for an unknown target, itself, overlap with the program or another block, I/O range and size caps. Manual 3.5, 8.2.
+- MCP stops (`pause`, `step`, ...) of a disk run or a loader that chains to another BASIC program name the target whose last build output is the BASIC text in memory (`basic_target`) and give `basic_line`, `file` and `line` from its line table. Breakpoints by file and line for the chained program are not covered. Manual 3.5.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

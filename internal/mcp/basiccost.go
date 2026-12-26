@@ -140,7 +140,7 @@ var toolBasicCost = &tool{
 			if !mach.IsC64() {
 				return errResult("The built-in emulator runs C64 programs only; use profile \"vice\" with a running program.")
 			}
-			pr, r := s.costRunBuiltin(ctx, p, doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, span)
+			pr, r := s.costRunBuiltin(ctx, p, ws.Target(), doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, span)
 			if r != nil {
 				return r
 			}
@@ -285,7 +285,7 @@ func hasPart(l basiccost.Line, file string) bool {
 }
 
 // costRunBuiltin runs the built program headless on the built-in emulator.
-func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output string, seconds, frames int, untilReady bool, typed string, span *spanReq) (emu.ProfileResult, *toolResult) {
+func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, target, output string, seconds, frames int, untilReady bool, typed string, span *spanReq) (emu.ProfileResult, *toolResult) {
 	if !strings.EqualFold(filepath.Ext(output), ".prg") {
 		return emu.ProfileResult{}, errResult("The built-in run needs a PRG; this target builds " + filepath.Ext(output) + ".")
 	}
@@ -317,11 +317,15 @@ func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output 
 		frames = min(seconds, costSecondsMax) * rate
 	}
 	frames = min(frames, costFramesMax)
+	blocks, r := s.targetPreload(ctx, p, target, output)
+	if r != nil {
+		return emu.ProfileResult{}, r
+	}
 	cbm, _ := disk.FromHostName(filepath.Base(prgAbs))
 	rctx, cancel := context.WithTimeout(ctx, costRunWall)
 	defer cancel()
 	run := emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
-		UntilReady: untilReady, Type: typed, NTSC: ntsc}
+		UntilReady: untilReady, Type: typed, NTSC: ntsc, Preload: blocks}
 	if span != nil {
 		run.Spans, run.SpanFrom, run.SpanTo, run.SpanFromEntry = true, span.from, span.to, span.fromEntry
 	}

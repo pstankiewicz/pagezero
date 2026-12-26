@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/build"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/vice"
@@ -226,7 +227,7 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 		return fail(ErrNoReload)
 	}
 	d.reloaded(ctx, res)
-	err = c.restartDebug(ctx, d, res, inject, l.sess.Exited())
+	err = c.restartDebug(ctx, d, res, inject, l.preload, l.sess.Exited())
 	c.mu.Lock()
 	gone = c.sess != l
 	c.mu.Unlock()
@@ -252,7 +253,7 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 }
 
 // restartDebug starts the program again inside the running debug session.
-func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, gone <-chan struct{}) error {
+func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, blocks []preload.Block, gone <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(jobCtx, callTimeout)
 	defer cancel()
 	var err error
@@ -263,6 +264,7 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
+		so.Preload = blocks
 		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil && !d.builtin {
 			so.StartAddr, so.HasStartAddr = t.Addr, true
 			// The wait for the load has its own budget (sysLoadWait), not

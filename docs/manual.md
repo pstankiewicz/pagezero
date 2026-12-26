@@ -590,6 +590,40 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
+- `run` `preload` loads PRG files into RAM after the machine's reset and
+  before the program starts: a list of `{target}` (that target is built, its
+  `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
+  leaves the project is refused), each loaded at its own load address, also
+  under the ROMs. It is for a game whose machine code part is loaded by another
+  program: run alone, the BASIC program finds the code at `$C200` already. The
+  targets named in the `preload` key of the target that runs ([section
+  8.2](#82-targets)) are added without any argument, and that key is what
+  `game_test`, `basic_cost` and `profile` (built-in emulator) use too, as they
+  take no `preload` argument. The autostart's reset sets RAM to VICE's start
+  pattern, so the bytes go in after it: under the debugger at BASIC's RUN (the
+  program is loaded and has not started); in a plain run the autostart only
+  loads, the bytes are written, and RUN is typed. So on VICE the program must
+  start with BASIC's RUN (a BASIC program, a `SYS` line at `$0801`, or a disk
+  whose first file is one); a `.prg` that loads elsewhere is refused. A game
+  test writes them after its boot to the BASIC prompt; the built-in emulator
+  writes them when the program is loaded. Errors name the item: an unknown
+  target, the target itself, a target that does not build, a file that is not a
+  `.prg`, a block that overlaps the program (when it is a `.prg`; a disk has
+  no known range) or another block, that reaches `$D000` to `$DFFF` (I/O), or
+  more than 8 blocks or 128 KiB. A restart under the debugger loads them
+  again. Not for the Commander X16 or MEGA65.
+- `pause`, `step` and the other stops report the BASIC program in memory when the
+  session's own debug information does not describe it, as a disk run does
+  (the session knows the `.d64`) or a loader that LOADs and RUNs a second program:
+  the BASIC text at `$2B`/`$2C` up to `$2D`/`$2E` (a C64 program at `$0801`,
+  up to 40000 bytes) is compared with the last build output of the project's BASIC
+  targets (length first, then the bytes). When one is the same, the
+  stop has `basic_target` (its name), `basic_line` (CURLIN) and `file` and
+  `line` from that target's line table; the target is built again when its
+  sources changed, then compared again, so a stale output never matches. The
+  comparison is cached for the same text. Limit: breakpoints by `file` and
+  `line` are still resolved against the session's own target only, so for the
+  chained program stop it by running it as its own target, or use `address`.
 - `run` builds and starts the program in VICE under the debugger (`debug`
   false: a plain run; VICE keeps its normal sound like the IDE, so the SID runs.
   With `sound` false VICE gets `-sounddev dummy`: it opens no audio device and
@@ -3174,6 +3208,7 @@ Other keys of a target:
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
+| `preload` | targets that run | names of targets (`.prg` output) put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |

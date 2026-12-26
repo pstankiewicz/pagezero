@@ -135,7 +135,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 	var userStops, logs []*point
 	var bvHits []bvHit
-	var tags [9]bool
+	var tags [10]bool
 	var tagPoint []int
 	unknown := false
 	for _, h := range hits {
@@ -396,7 +396,7 @@ func (s *Session) stopRegisters(ctx context.Context, b *binding, raw []binmon.Re
 }
 
 // classifyTags decides about a stop that no user point explains.
-func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [9]bool, irq interruptStops, regs Registers, stopAtStart, noHits bool) decision {
+func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [10]bool, irq interruptStops, regs Registers, stopAtStart, noHits bool) decision {
 	var d decision
 	switch {
 	case tags[tagBasicErr]:
@@ -450,6 +450,9 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 	case tags[tagBasicStep]:
 		d = decision{publish: true, reason: ReasonBasicLine}
 		d.basicLine = s.readBasicLine(ctx, c, b)
+	case tags[tagPreload]:
+		s.writeAtRun(ctx, c)
+		d.again = true
 	case tags[tagStart]:
 		s.programStarted(ctx, c)
 		if stopAtStart {

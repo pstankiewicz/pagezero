@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pagezero/internal/preload"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -43,6 +44,9 @@ type Driver struct {
 	lastHit  uint32
 	// IRQHits counts the stops at the end of the KERNAL IRQ.
 	IRQHits int
+	// Preload is written into RAM after the boot to the prompt, just before
+	// the program is loaded.
+	Preload []preload.Block
 }
 
 var _ Machine = (*Driver)(nil)
@@ -195,6 +199,11 @@ func (d *Driver) bootToPrompt(ctx context.Context, prg []byte) (load, end int, e
 // BASIC (start of variables, arrays and free memory) and for the loader. The
 // start of BASIC ($2B) is the C64's $0801.
 func (d *Driver) loadPRG(ctx context.Context, prg []byte, load, end int) error {
+	for _, b := range d.Preload {
+		if err := d.c.MemorySet(ctx, binmon.MemMain, 0, b.Addr, b.Data, false); err != nil {
+			return fmt.Errorf("preload %s: %w", b.Name, err)
+		}
+	}
 	if err := d.c.MemorySet(ctx, binmon.MemMain, 0, uint16(load), prg[2:], false); err != nil {
 		return err
 	}

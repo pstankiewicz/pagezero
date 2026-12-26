@@ -260,6 +260,12 @@ type Target struct {
 	BufferPage   int  `toml:"buffer_page"`
 	ZeroPage     int  `toml:"zero_page"`
 	Squeeze      bool `toml:"squeeze"`
+	// Preload names targets (programs that write a .prg) whose output a run
+	// of this target puts into RAM after the machine's reset and before the
+	// program starts: the machine code part of a game that BASIC loads
+	// later. It applies to a run on VICE or the built-in emulator, a game
+	// test, basic_cost and profile. A target is built when it is needed.
+	Preload []string `toml:"preload"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -819,6 +825,16 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(f, "prj_disk_in_disk", fmt.Sprintf("%q", pr.Target), "target %q is a disk; a disk cannot hold a disk", pr.Target)
 			case writesDisk(ref):
 				add(f, "prj_loader_not_prg", fmt.Sprintf("%q", pr.Target), "target %q does not write a .prg program", pr.Target)
+			}
+		}
+		for j, name := range t.Preload {
+			f := fmt.Sprintf("targets[%d].preload[%d]", i, j)
+			ref, ok := p.target(name, fold)
+			switch {
+			case !ok:
+				add(f, "prj_disk_no_target", fmt.Sprintf("%q", name), "no target %q", name)
+			case ref.Language == LangDisk || ref.Language == LangCart || writesDisk(ref):
+				add(f, "prj_loader_not_prg", fmt.Sprintf("%q", name), "target %q does not write a .prg program", name)
 			}
 		}
 		for j, in := range t.Chips {

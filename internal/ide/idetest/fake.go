@@ -267,7 +267,13 @@ func (s *Session) RunTo(_ context.Context, addr uint16) error {
 func (s *Session) RunToLine(_ context.Context, file string, line int) error {
 	return s.cmd(fmt.Sprintf("RunToLine %s:%d", file, line), true)
 }
-func (s *Session) Autostart(_ context.Context, path string, _ debugger.AutostartOptions) error {
+func (s *Session) Autostart(_ context.Context, path string, opt debugger.AutostartOptions) error {
+	// The preload goes in first, as with VICE.
+	s.mu.Lock()
+	for _, b := range opt.Preload {
+		copy(s.Mem[b.Addr:], b.Data)
+	}
+	s.mu.Unlock()
 	// A PRG is put into Mem at its load address, as VICE injects it.
 	if strings.EqualFold(filepath.Ext(path), ".prg") {
 		if data, err := os.ReadFile(path); err == nil && len(data) > 2 {

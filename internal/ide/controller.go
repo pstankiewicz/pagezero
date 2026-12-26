@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/secret"
 	"pagezero/internal/settings"
@@ -104,6 +105,10 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// StartPreloaded starts the program like StartProgram, with memory blocks
+	// put into RAM after the reset and before RUN (nil: through the binary
+	// monitor, see startPreloaded).
+	StartPreloaded func(ctx context.Context, s Session, path string, blocks []preload.Block) error
 	// SysIO gives the memory and keyboard of a launched emulator, to start a
 	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
 	// means such a program is not started for the user.
@@ -379,6 +384,10 @@ type Job struct {
 	// machine cannot (BASIC, extensions, disk images) instead of refusing:
 	// Debug follows the run target "builtin" only where it can.
 	BuiltinFallback bool
+	// Preload lists what is put into RAM after the machine's reset and
+	// before the program starts, besides the targets the run target's own
+	// `preload` key names (see PreloadSpecs). Needs Run.
+	Preload []PreloadSpec
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -562,6 +571,9 @@ type live struct {
 	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why    ReloadReason // then why
 	inject bool         // the program is injected after a loader (Restart under the debugger)
+	// preload is what the run put into RAM before the program started; a
+	// restart under the debugger puts it there again.
+	preload []preload.Block
 	// stamp fingerprints the build output the emulator was started (or last
 	// patched) with, taken then; a later Build rewrites the file but does
 	// not change what the emulator runs.
@@ -967,8 +979,41 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		builtinWhy = builtinRefusal(res, mach)
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	var blocks []preload.Block // put into RAM before the program starts
+	if specs := PreloadSpecs(job.Project, job.Target, job.Preload); len(specs) > 0 {
+		var err error
+		blocks, err = ResolvePreload(ctx, job.Project, job.Target, specs, func(name string) (string, error) {
+			r, err := buildFn(ctx, job.Project, name, bopts)
+			if err != nil {
+				return "", err
+			}
+			if !r.OK {
+				e, _ := count(r.Diagnostics)
+				return "", fmt.Errorf("it does not build (%d errors)", e)
+			}
+			return r.Output, nil
+		})
+		if err == nil {
+			err = CheckPreload(blocks, res.Output, job.Target)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(&RunError{Err: err})
+		}
+		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 || !mach.IsC64() {
+			return fail(&RunError{Err: errors.New("preload runs on the C64, on VICE or the built-in emulator; this machine cannot do it")})
+		}
+		if !(job.Debug && job.Builtin != nil && builtinWhy == nil) {
+			// VICE puts the blocks in at BASIC's RUN: the program has to start there.
+			if s, _, ok := outputRange(res.Output); ok && s != int(mach.BasicStart) {
+				return fail(&RunError{Err: fmt.Errorf("preload on VICE needs a program that starts with BASIC's RUN; %s loads at $%04X, not $%04X", job.Target, s, mach.BasicStart)})
+			}
+		}
+	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
-		return c.runBuiltin(ctx, job, set, res, mach)
+		return c.runBuiltin(ctx, job, set, res, mach, blocks)
 	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
@@ -1122,6 +1167,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A plain run with a preload starts through the monitor too, so the
+	// memory is written between the launch and the program's start.
+	viaMonitor := len(blocks) > 0 && !job.Debug && !watched && !watchedMC && loader == "" && res.Guest == nil && !isCartRun(res) &&
+		job.Program == "" && c.deps.StartProgram != nil
 	// A disk written by an IRQ loader runs code on the drive: true drive
 	// emulation on, and a fresh emulator (the drive keeps its state).
 	cfg.TrueDrive = res.Loader != ""
@@ -1188,7 +1237,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if entry > 0 {
 				err = c.deps.StartEntry(ctx, sess, res.Output, entry)
 			} else {
-				err = c.deps.StartProgram(ctx, sess, res.Output)
+				err = c.startProg(ctx, sess, res.Output, blocks)
 			}
 		}
 		c.mon.Unlock()
@@ -1214,6 +1263,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{} // the watch sets its checkpoints first
 		case entry > 0:
 			prog = vice.Program{} // the chosen file starts through the monitor
+		case viaMonitor:
+			prog = vice.Program{} // the preload goes in first
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
@@ -1294,12 +1345,24 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if watched && loader == "" {
 		c.mon.Lock()
 		watch = c.startWatch(ctx, sess, res, set)
-		err := c.deps.StartProgram(ctx, sess, res.Output)
+		err := c.startProg(ctx, sess, res.Output, blocks)
 		c.mon.Unlock()
 		if err != nil {
 			if watch != nil {
 				watch.Close()
 			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if viaMonitor && reused == nil {
+		c.mon.Lock()
+		err := c.startProg(ctx, sess, res.Output, blocks)
+		c.mon.Unlock()
+		if err != nil {
 			_ = sess.Stop()
 			if ctx.Err() != nil {
 				return cancelled
@@ -1314,7 +1377,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if sysT.Need && c.deps.SysIO != nil {
 			// The wait for the load runs without c.mon, each monitor call
 			// taking it on its own.
-			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.startProg(ctx, sess, res.Output, blocks) })
 			if errors.Is(err, errSysGone) {
 				if mwatch != nil {
 					mwatch.Close()
@@ -1322,7 +1385,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return c.goneStatus(sess)
 			}
 		} else {
-			err = c.deps.StartProgram(ctx, sess, res.Output)
+			err = c.startProg(ctx, sess, res.Output, blocks)
 			c.mon.Unlock()
 		}
 		if err != nil {
@@ -1390,6 +1453,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	stamp := stampOfResult(res)
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.preload = blocks
 	l.stamp = stamp
 	l.inject = loader != ""
 	c.mu.Unlock()
@@ -1454,6 +1518,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// Now the program starts: the points are in place.
 		so := startOptions(res, mach)
 		so.Inject = loader != ""
+		so.Preload = blocks
 		var err error
 		if res.Language == project.LangCart {
 			actx, acancel := context.WithTimeout(ctx, callTimeout)
@@ -1490,6 +1555,19 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// startProg starts the program through the monitor; with preload blocks they
+// are put into RAM after the autostart's reset and before RUN.
+func (c *Controller) startProg(ctx context.Context, sess Session, path string, blocks []preload.Block) error {
+	if len(blocks) > 0 {
+		w := c.deps.StartPreloaded
+		if w == nil {
+			w = startPreloaded
+		}
+		return w(ctx, sess, path, blocks)
+	}
+	return c.deps.StartProgram(ctx, sess, path)
 }
 
 // startWithSys starts a machine code program that has no BASIC SYS line:

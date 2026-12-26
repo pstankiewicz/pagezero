@@ -16,6 +16,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/gametest"
 	"pagezero/internal/ide"
+	"pagezero/internal/preload"
 )
 
 // The game_test tool replays the recorded-input game tests
@@ -182,7 +183,11 @@ var toolGameTest = &tool{
 			if err != nil {
 				return nil, "Cannot read the program of target " + target + ": " + cli.OneLine(err.Error(), 200)
 			}
-			g := &gameProg{prg: prg, labels: gametest.InfoLabels(doc.Debug)}
+			blocks, pr := s.targetPreload(ctx, p, target, doc.Output)
+			if pr != nil {
+				return nil, "Target " + target + ": " + pr.text
+			}
+			g := &gameProg{prg: prg, labels: gametest.InfoLabels(doc.Debug), preload: blocks}
 			progs[target] = g
 			return g, ""
 		}
@@ -235,6 +240,9 @@ var toolGameTest = &tool{
 type gameProg struct {
 	prg    []byte
 	labels gametest.Labels
+	// preload is what the target's `preload` key puts into RAM before the
+	// program is loaded.
+	preload []preload.Block
 }
 
 // runGameFile replays one test file.
@@ -286,6 +294,7 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		}
 		t.Snapshot = sp
 	}
+	env.Preload = g.preload
 	res, err := gametest.Run(ctx, env, g.prg, t, maxFrames)
 	if err == nil {
 		err = res.Err

@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/disk"
 	"pagezero/internal/machine"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 )
@@ -74,7 +75,7 @@ func builtinStartable(out string) bool {
 }
 
 // runBuiltin debugs a finished build on the built-in machine.
-func (c *Controller) runBuiltin(ctx context.Context, job Job, set settings.Settings, res *build.Result, mach machine.Profile) func(*Status) {
+func (c *Controller) runBuiltin(ctx context.Context, job Job, set settings.Settings, res *build.Result, mach machine.Profile, blocks []preload.Block) func(*Status) {
 	if err := builtinRefusal(res, mach); err != nil {
 		return func(st *Status) { st.Kind = KindError; st.Err = &RunError{Err: err} }
 	}
@@ -104,7 +105,7 @@ func (c *Controller) runBuiltin(ctx context.Context, job Job, set settings.Setti
 	}
 	job.Restart = false
 	img, why := imageOf(res)
-	l := &live{sess: sess, sig: builtinSig, dbg: dbg}
+	l := &live{sess: sess, sig: builtinSig, dbg: dbg, preload: blocks}
 	c.mu.Lock()
 	l.job, l.res, l.img, l.why = job, res, img, why
 	l.stamp = stampOfResult(res)
@@ -124,7 +125,9 @@ func (c *Controller) runBuiltin(ctx context.Context, job Job, set settings.Setti
 		st.Debug = dbg.Status()
 	}, false)
 	actx, acancel := context.WithTimeout(ctx, callTimeout)
-	err = dbg.sess.Autostart(actx, res.Output, startOptions(res, mach))
+	so := startOptions(res, mach)
+	so.Preload = blocks
+	err = dbg.sess.Autostart(actx, res.Output, so)
 	acancel()
 	if err != nil {
 		c.endSession()

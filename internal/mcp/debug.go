@@ -41,6 +41,9 @@ type runState struct {
 	stackMark *stackMark
 	// ranTarget is the target the last run started (empty: none yet).
 	ranTarget string
+	// chain is the last comparison of the BASIC text in memory with the
+	// targets' outputs (basicchain.go), guarded by cmu.
+	chain *chainMatch
 	// cartRun says that the last run started a cartridge target, whose
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
@@ -170,6 +173,9 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		}
 		m["registers"] = regsJSON(sp.Registers)
 		heapROMStop(ctx, d, m, sp.PC, s.cartRun)
+		if !sp.HasLine {
+			s.basicChain(ctx, d, m)
+		}
 	}
 	return m
 }
@@ -204,6 +210,7 @@ var toolRun = &tool{
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
 		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"profile": profileProp,
+		"preload": preloadProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -217,6 +224,7 @@ var toolRun = &tool{
 			Video       string          `json:"video"`
 			Profile     string          `json:"profile"`
 			TI          json.RawMessage `json:"ti"`
+			Preload     []preloadItem   `json:"preload"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -278,6 +286,13 @@ var toolRun = &tool{
 		}
 		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
+		if len(a.Preload) > 0 {
+			specs, err := preloadSpecs(a.Preload)
+			if err != nil {
+				return errResult(err.Error())
+			}
+			job.Preload = specs
+		}
 		if a.Sound != nil && !*a.Sound {
 			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
 		}
