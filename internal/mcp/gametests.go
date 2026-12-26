@@ -91,17 +91,22 @@ var toolGameTest = &tool{
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: the first target.", 100),
 		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
+		"profile": profileProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Target  string `json:"target"`
 			Pattern string `json:"pattern"`
+			Profile string `json:"profile"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
+			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
 			return r
 		}
 		ctl := s.controller()

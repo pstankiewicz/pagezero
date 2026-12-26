@@ -512,6 +512,8 @@ type loaded struct {
 	target  string
 	set     settings.Settings
 	trusted bool
+	// profile is the build profile to use; empty is the project's default.
+	profile string
 }
 
 // open finds and loads the project, picks the target, and reads the user's

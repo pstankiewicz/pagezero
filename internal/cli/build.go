@@ -56,7 +56,7 @@ type buildOutcome struct {
 // folders.
 func (c *cmd) buildTarget(l *loaded, rebuild bool) buildOutcome {
 	opts := build.Options{Settings: l.set, Compilers: builtin.Compilers(), Trusted: l.trusted,
-		Incremental: true, Rebuild: rebuild}
+		Incremental: true, Rebuild: rebuild, Profile: l.profile}
 	res, err := c.env.Build(c.env.Ctx, l.p, l.target, opts)
 	if c.env.Ctx.Err() != nil {
 		return buildOutcome{failure: c.T("cli_test_cancelled"), code: ExitSignal}

@@ -596,6 +596,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   cannot print "Cannot initialize SID engine", but the dummy device does not
   clock the SID, so SID random numbers (oscillator 3 at `$D41B`) and other SID
   reads (the envelope at `$D41C`) return constants.
+  `video` (`"pal"` or `"ntsc"`) starts VICE in that standard instead of the
+  IDE setting (Machine > Video); a running VICE with the other standard is
+  replaced, and the answer's `video` says the standard used (the MCP `run`
+  uses VICE only, not the built-in emulator). `profile` (`"debug"` or
+  `"release"`, an unknown name is an error that lists the project's
+  profiles) picks the build profile for `build`, `test`, `run` and
+  `game_test`; without it a run under the debugger builds with debug and the
+  others with the project's `default_profile`. The `run` answer has `profile`.
   `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
   ended, so such messages are visible; the setting `[emulator] sound_device`
   does the same for the IDE; `warp` true takes the speed limit off through the
@@ -684,7 +692,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
   colour RAM, the registers and the character set, from RAM or from the
   character ROM of your VICE; raster effects that change things mid-frame do
-  not show), so it always matches the text.
+  not show), so it always matches the text. The answer has `source`
+  (`vice` for the picture of a running program, `memory` for the drawn one)
+  and, for the drawn one, a `note` that says raster splits are not shown
+  (take the picture while the program runs for those). The running picture
+  is the 320x200 display window: row 0 is raster line 51 and row 199 the
+  last text line, on PAL and NTSC.
 - `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the

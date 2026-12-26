@@ -348,6 +348,14 @@ type Job struct {
 	// start: "dummy" opens no audio device. Empty uses the setting. It is
 	// part of the options a reused emulator must have been started with.
 	SoundDevice string
+	// Video overrides the video standard of the settings ("pal" or "ntsc")
+	// for this start. Empty uses the setting. It is part of the options a
+	// reused emulator must have been started with (it is in the VICE config).
+	Video string
+	// Profile overrides the build profile ("debug" or "release"), also for
+	// a Debug job (which uses the debug profile otherwise). Empty keeps the
+	// default.
+	Profile string
 	// Program runs a finished PRG file (an absolute path) in the emulator
 	// instead of building: Target is not built, nothing is debugged. Used for
 	// the program a graphics editor exports.
@@ -846,6 +854,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		return fail(&SettingsError{Path: path, Err: err})
 	}
+	if job.Video != "" {
+		set.Emulator.Video = job.Video
+	}
 	buildFn := c.deps.Build
 	if job.Restart {
 		// Restart Program builds first (an incremental build, cheap when no
@@ -875,6 +886,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		Incremental: true, Rebuild: job.Rebuild}
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
+	}
+	if job.Profile != "" {
+		bopts.Profile = job.Profile
 	}
 	// Rebuild All builds every other target first, forced; the job's own
 	// target comes last and is the result. A target that fails to build

@@ -117,7 +117,7 @@ func Picture(d binmon.Display, crop bool, buf []byte) (pix []byte, w, h int, err
 	fw, fh := int(d.DebugWidth), int(d.DebugHeight)
 	x0, y0, w, h := 0, 0, fw, fh
 	if crop && d.InnerWidth > 0 && d.InnerHeight > 0 {
-		x0, y0, w, h = int(d.InnerX), int(d.InnerY), int(d.InnerWidth), int(d.InnerHeight)
+		x0, y0, w, h = int(d.InnerX), d.DisplayTop(), int(d.InnerWidth), int(d.InnerHeight)
 	}
 	if w <= 0 || h <= 0 || x0+w > fw || y0+h > fh || len(d.Pixels) < fw*fh {
 		return nil, 0, 0, fmt.Errorf("animcap: bad display %dx%d", fw, fh)

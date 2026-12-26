@@ -116,6 +116,9 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	if !strings.Contains(text, "GOT ABC") || !strings.Contains(text, "READY.") || sc["address"] != "$0400" {
 		t.Fatalf("screen\n%s%v", text, sc)
 	}
+	if sc["source"] != "memory" || !strings.Contains(sc["note"].(string), "raster splits") {
+		t.Fatalf("stopped picture source %v note %v", sc["source"], sc["note"])
+	}
 	if st, err := os.Stat(filepath.Join(r.root, "build", "shot.png")); err != nil || st.Size() < 100 {
 		t.Fatalf("png %v", err)
 	}
