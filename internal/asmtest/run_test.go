@@ -64,10 +64,10 @@ func TestRunPassFailAndCycles(t *testing.T) {
 		t.Fatalf("adds wrong: %+v", r)
 	}
 	want := []Mismatch{
-		{"mem[$00FB]", "$02", "$03"},
-		{"A", "$00", "$01"},
-		{"C", "0", "1"},
-		{"cycles", "26", "< 10"},
+		{"mem[$00FB]", "$02", "$03", ""},
+		{"A", "$00", "$01", ""},
+		{"C", "0", "1", ""},
+		{"cycles", "26", "< 10", ""},
 	}
 	if len(r.Mismatches) != len(want) {
 		t.Fatalf("mismatches %+v", r.Mismatches)
@@ -422,5 +422,85 @@ work	lda #7
 	// without ROMs everything is RAM and nothing is under a ROM
 	if r := runAll(t, src, nil)[0]; r.Status != Pass {
 		t.Fatalf("no roms: %+v", r)
+	}
+}
+
+// ram[...] reads and writes the RAM underneath whatever $01 banks in; mem[...]
+// goes through the banking like the CPU; a failed mem check whose RAM would
+// have matched carries a hint.
+func TestRunRAMUnderROM(t *testing.T) {
+	roms := fakeROMs()
+	roms.Chargen = make([]byte, 0x1000)
+	for i := range roms.Chargen {
+		roms.Chargen[i] = 0xEE
+	}
+	src := `* = $c000
+; @test "basic ram" call wb expect ram[$b800]=$12 mem[$b800]=$60
+; @test "basic mem fails" call wb expect mem[$b800]=$12
+; @test "basic mem banked out" call wb mem[$01]=$36 expect mem[$b800]=$12
+; @test "kernal ram" call wk expect ram[$e000]=$34 mem[$e000]=$60
+; @test "kernal mem fails" call wk expect mem[$e000]=$34
+; @test "io ram" call wi expect ram[$d400]=$56 mem[$d400]=$00
+; @test "io mem fails" call wi expect mem[$d400]=$56
+; @test "char ram" call idle ram[$d100]=$78 mem[$01]=$33 expect ram[$d100]=$78 mem[$d100]=$EE
+; @test "char mem fails" call idle ram[$d100]=$78 mem[$01]=$33 expect mem[$d100]=$78
+; @test "ram setup under basic" call idle ram[$b000]=$99 expect ram[$b000]=$99 mem[$b000]=$60
+; @test "ram setup list and label" call idle ram[ptr]=$01,$02 expect ram[ptr]=$01,$02 ram[ptr+1]=$02
+; @test "ram setup ignores banking" call idle ram[$a000]=$77 mem[$01]=$36 expect mem[$a000]=$77
+; @test "plain mem unchanged" call idle mem[$02]=$05 expect mem[$02]=$05 ram[$02]=$05
+; @test "wrong value not hinted" call wb expect mem[$b800]=$13
+wb	lda #$12
+	sta $b800
+	rts
+wk	lda #$34
+	sta $e000
+	rts
+wi	lda #$34
+	sta $01
+	lda #$56
+	sta $d400
+	lda #$37
+	sta $01
+	rts
+idle	rts
+ptr	= $c800
+`
+	res := runAll(t, src, roms)
+	for _, i := range []int{0, 2, 3, 5, 7, 9, 10, 11, 12} {
+		if res[i].Status != Pass {
+			t.Errorf("%s: %+v", res[i].Test.Name, res[i])
+		}
+	}
+	for _, c := range []struct {
+		i    int
+		what string
+		got  string
+		hint string
+	}{
+		{1, "mem[$B800]", "$60", HintROM},
+		{4, "mem[$E000]", "$60", HintROM},
+		{6, "mem[$D400]", "$00", HintIO},
+		{8, "mem[$D100]", "$EE", HintROM},
+		{13, "mem[$B800]", "$60", ""},
+	} {
+		r := res[c.i]
+		if r.Status != Fail || len(r.Mismatches) != 1 || r.Mismatches[0].What != c.what || r.Mismatches[0].Got != c.got || r.Mismatches[0].Hint != c.hint {
+			t.Errorf("%s: %+v", r.Test.Name, r)
+		}
+	}
+	// the hint is in the problem row
+	rows := Problems(res[1:2], nil, true)
+	if len(rows) != 1 || !strings.Contains(rows[0].Message, "reads the ROM; use ram[...] for the RAM underneath") {
+		t.Errorf("row: %+v", rows)
+	}
+	if rows := Problems(res[13:14], nil, true); strings.Contains(rows[0].Message, "ram[") {
+		t.Errorf("hint without a cause: %+v", rows)
+	}
+	// without ROMs mem and ram are the same memory and nothing is hinted
+	nr := runAll(t, src, nil)
+	for _, i := range []int{1, 2, 4, 6} {
+		if nr[i].Status != Pass {
+			t.Errorf("no roms %s: %+v", nr[i].Test.Name, nr[i])
+		}
 	}
 }

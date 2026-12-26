@@ -9,6 +9,10 @@
 //
 //	; @test "adds two bytes" call add a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40
 //
+// mem[addr] sets or reads memory as the CPU sees it, through the banking of
+// $01 (under a visible ROM it reads the ROM); ram[addr] always sets or reads
+// the RAM underneath.
+//
 // The comment may start with ";" (ACME, 64tass, ca65, DASM, Prog8) or "//"
 // (KickAssembler). Everything is read by a hand-written scanner that is linear
 // in the input, and every value is bounded.
@@ -27,7 +31,7 @@ const (
 	MaxTests = 1000
 	// MaxName is the longest test name.
 	MaxName = 120
-	// MaxBytes is the most bytes one mem[...] item sets or checks.
+	// MaxBytes is the most bytes one mem[...] or ram[...] item sets or checks.
 	MaxBytes = 256
 	// MaxItems is the most setup and expect items of one test.
 	MaxItems = 128
@@ -64,7 +68,7 @@ type Kind uint8
 const (
 	KindReg    Kind = iota // a, x, y, sp, p
 	KindFlag               // c, z, i, d, v, n
-	KindMem                // mem[addr]=b,b,...
+	KindMem                // mem[addr]=b,b,... or ram[addr]=b,b,... (Item.RAM)
 	KindCycles             // cycles<=N (expect only)
 )
 
@@ -103,6 +107,9 @@ type Item struct {
 	Values []Value // reg and flag: one value; mem: the bytes
 	Cmp    Cmp     // cycles
 	Cycles uint64  // cycles
+	// RAM is set for ram[...]: the RAM underneath, whatever $01 banks in.
+	// Without it mem[...] goes through the banking, like the CPU.
+	RAM bool
 }
 
 // Test is one @test directive.
@@ -136,7 +143,7 @@ const (
 	ErrValue   = "t65_err_value"   // a value that is not a number or label, or out of range
 	ErrLong    = "t65_err_long"    // the line is over MaxLine
 	ErrMany    = "t65_err_many"    // more than MaxTests tests
-	ErrBytes   = "t65_err_bytes"   // a mem item with more than MaxBytes bytes
+	ErrBytes   = "t65_err_bytes"   // a mem or ram item with more than MaxBytes bytes
 	ErrTwice   = "t65_err_twice"   // call or expect written twice
 	ErrPlace   = "t65_err_place"   // cycles before expect, limit after it
 	ErrTooMany = "t65_err_items"   // more than MaxItems items
@@ -357,7 +364,7 @@ func tokens(s string) []string {
 	return out
 }
 
-// parseItem reads a register, flag, mem or cycles item.
+// parseItem reads a register, flag, mem, ram or cycles item.
 func parseItem(tok, low string) (Item, *ParseError) {
 	bad := func() (Item, *ParseError) { return Item{}, &ParseError{Code: ErrItem, Arg: clip(tok)} }
 	badValue := func() (Item, *ParseError) { return Item{}, &ParseError{Code: ErrValue, Arg: clip(tok)} }
@@ -386,7 +393,7 @@ func parseItem(tok, low string) (Item, *ParseError) {
 		}
 		return Item{Kind: KindCycles, Cmp: cmp, Cycles: uint64(n)}, nil
 	}
-	if strings.HasPrefix(low, "mem[") {
+	if strings.HasPrefix(low, "mem[") || strings.HasPrefix(low, "ram[") {
 		close := strings.IndexByte(tok, ']')
 		if close < 0 || close+1 >= len(tok) || tok[close+1] != '=' {
 			return bad()
@@ -399,7 +406,7 @@ func parseItem(tok, low string) (Item, *ParseError) {
 		if list == "" {
 			return badValue()
 		}
-		it := Item{Kind: KindMem, Addr: addr}
+		it := Item{Kind: KindMem, Addr: addr, RAM: low[0] == 'r'}
 		for len(list) > 0 {
 			var part string
 			if k := strings.IndexByte(list, ','); k >= 0 {

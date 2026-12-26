@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Unit tests (`; @test`): `ram[address]=bytes` sets or checks the RAM underneath whatever `$01` banks in (under BASIC, KERNAL, character ROM or I/O), in every form of `mem[...]`, which reads as the CPU does, through `$01`. A failed `mem[...]` check whose RAM would have matched says "reads the ROM; use ram[...] for the RAM underneath". Manual 10.1.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

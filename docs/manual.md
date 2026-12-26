@@ -5787,7 +5787,18 @@ the start values, `expect` and the checks:
   `i=`, `d=`, `v=`, `n=`, each 0 or 1.
 - Memory: `mem[address]=byte,byte,...`, at most 256 bytes per item. The address
   can be a label: `mem[ptr]=<buffer,>buffer` stores the low and the high byte of
-  `buffer`.
+  `buffer`. `mem[...]` reads and writes memory as the CPU sees it, through
+  the banking of `$01`: under a visible ROM (BASIC `$A000-$BFFF`, KERNAL
+  `$E000-$FFFF`, the character ROM or I/O `$D000-$DFFF`) a check reads the ROM
+  or the I/O byte, not the RAM under it, unless the test also sets `mem[$01]`
+  (for example `$35` or `$34`).
+- RAM underneath: `ram[address]=byte,byte,...` has the same forms as `mem`
+  (a label as address, up to 256 bytes) but always reads or writes the RAM,
+  whatever `$01` banks in. `expect ram[$b800]=$12` checks the RAM under the
+  BASIC ROM without switching it off, and `ram[$e000]=$60` as a start value
+  fills RAM under the KERNAL. When a `mem[...]` check fails at an address under
+  a ROM or the I/O area and the RAM underneath held the wanted byte, the message
+  adds "reads the ROM; use ram[...] for the RAM underneath".
 - Numbers: `$ff`, `0xff`, `%1010`, `255`, a label, `label+1`, `<label`,
   `>label`.
 - Checks after `expect`: the same register, flag and memory items, and

@@ -207,7 +207,7 @@ Wspólne funkcje panelu:
 
 **Testy jednostkowe 6502** (Build > Uruchom testy 6502, Ctrl+Shift+T, Cmd+U na Macu), bez VICE:
 
-- test to jedna linia komentarza obok procedury, dla każdego asemblera (`;` lub `//`): `; @test "dodaje" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Wartości startowe: rejestry `a x y sp p`, flagi `c z i d v n`, `mem[adres]=bajty`; sprawdzenia to samo plus `cycles` (`= <= >= < >`); `limit=N` zmienia limit cykli (domyślnie 1 000 000). Adresy i wartości mogą być etykietami z `+`/`-` oraz `<`/`>`;
+- test to jedna linia komentarza obok procedury, dla każdego asemblera (`;` lub `//`): `; @test "dodaje" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Wartości startowe: rejestry `a x y sp p`, flagi `c z i d v n`, `mem[adres]=bajty` (tak, jak widzi procesor, przez przełączanie `$01`) i `ram[adres]=bajty` (zawsze RAM pod spodem); sprawdzenia to samo plus `cycles` (`= <= >= < >`); `limit=N` zmienia limit cykli (domyślnie 1 000 000). Adresy i wartości mogą być etykietami z `+`/`-` oraz `<`/`>`;
 - program pochodzi z wbudowanego asemblera (razem z niezapisanymi buforami); dla asemblera, którego on nie czyta (KickAssembler, ca65, DASM), z ostatniego buildu: PRG i etykiety z jego pliku etykiet, listingu lub pliku debug;
 - każdy test działa na rdzeniu 6502 IDE (wszystkie 256 opkodów, co do cyklu) w świeżej pamięci 64 KB: ustawia się rejestry i pamięć, procedura jest wywoływana z adresem powrotu na stosie i działa do swojego RTS; potem porównuje się rejestry, flagi, pamięć i cykle;
 - nieskończona pętla zatrzymuje się na limicie cykli; BRK, opkod JAM i skok w pamięć, której program nie wypełnia, to błędy z adresem;

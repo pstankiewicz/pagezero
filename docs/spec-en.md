@@ -207,7 +207,7 @@ Common panel features:
 
 **6502 unit tests** (Build > Run 6502 Tests, Ctrl+Shift+T, Cmd+U on a Mac), without VICE:
 
-- a test is one comment line next to the routine, for every assembler (`;` or `//`): `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Start values: registers `a x y sp p`, flags `c z i d v n`, `mem[address]=bytes`; checks the same plus `cycles` (`= <= >= < >`); `limit=N` changes the cycle limit (1,000,000 by default). Addresses and values may be labels with `+`/`-` and `<`/`>`;
+- a test is one comment line next to the routine, for every assembler (`;` or `//`): `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Start values: registers `a x y sp p`, flags `c z i d v n`, `mem[address]=bytes` (as the CPU sees it, through the banking of `$01`) and `ram[address]=bytes` (always the RAM underneath); checks the same plus `cycles` (`= <= >= < >`); `limit=N` changes the cycle limit (1,000,000 by default). Addresses and values may be labels with `+`/`-` and `<`/`>`;
 - the program comes from the built-in assembler (unsaved buffers included); for an assembler it cannot read (KickAssembler, ca65, DASM) from the last build: the PRG and the labels of its label, listing or debug file;
 - every test runs on the 6502 core of the IDE (all 256 opcodes, cycle exact) in a fresh 64 KB memory: registers and memory are set, the routine is called with a return address on the stack and runs to its RTS; then registers, flags, memory and cycles are compared;
 - an endless loop stops at the cycle limit, BRK, a JAM opcode and a jump into memory the program does not fill are errors with the address;
