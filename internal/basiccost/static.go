@@ -89,6 +89,10 @@ type Static struct {
 	// program, in source order (none for numbered BASIC).
 	Subs []Sub
 
+	// SourceName maps a BASIC variable name back to the long name of the
+	// source ("sc$" -> "score$"); nil for numbered BASIC.
+	SourceName func(short string) (string, bool)
+
 	cells map[string][]Cell // by file key, index = 0-based source line
 	keys  map[string]string // file key -> the file as given
 	byNum map[int]int       // BASIC line number -> index in Lines
@@ -141,7 +145,7 @@ func FromSBAS(res *sbasic.Result, load uint16, rel func(file string) (string, bo
 		load = d.LoadAddress()
 	}
 	_, infos, _ := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: load, Dialect: d})
-	st := &Static{Screen: d.ScreenLine(), cells: map[string][]Cell{}, keys: map[string]string{}}
+	st := &Static{Screen: d.ScreenLine(), cells: map[string][]Cell{}, keys: map[string]string{}, SourceName: res.SourceName}
 	byNum := make(map[int]int, len(infos))
 	for i, in := range infos {
 		if _, dup := byNum[in.Number]; !dup {

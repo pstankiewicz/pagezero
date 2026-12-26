@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/c64emu"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/profiler"
 )
@@ -194,5 +195,59 @@ func TestRealBasicProfileSpanSubEntry(t *testing.T) {
 	}
 	if entry.MinCycles < 6*per.MaxCycles {
 		t.Errorf("entry span %d cycles, per-turn span %d: the loop is not inside the call", entry.MinCycles, per.MaxCycles)
+	}
+}
+
+// The variable lookups on the real ROMs: A, B, C and I are made once in the
+// order of their first use, C is read ten more times and X is made and set ten
+// times. A lookup's cost grows with its place in the table.
+func TestRealBasicProfileVariables(t *testing.T) {
+	roms := realROMs(t)
+	src := "10 a=1:b=2:c=3:fori=1to10:x=c:next:end\n"
+	prg, _, diags := basic.Tokenize([]byte(src), basic.Options{})
+	if prg == nil {
+		t.Fatal(diags)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	res, err := RunProfile(ctx, ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true})
+	if err != nil || !res.Ended {
+		t.Fatalf("err %v ended %v", err, res.Ended)
+	}
+	type want struct {
+		lookups uint64
+		pos     int
+	}
+	exp := map[string]want{"A": {1, 0}, "B": {1, 1}, "C": {11, 2}, "I": {1, 3}, "X": {10, 4}}
+	if len(res.Vars) != len(exp) {
+		t.Fatalf("vars %+v", res.Vars)
+	}
+	byName := map[string]c64emu.VarStat{}
+	for i, v := range res.Vars {
+		if v.Pos != i {
+			t.Errorf("not in table order: %+v", res.Vars)
+		}
+		byName[string(rune(v.Name0&0x7F))] = v
+	}
+	for n, w := range exp {
+		v := byName[n]
+		if v.Lookups != w.lookups || v.Pos != w.pos || v.Cycles == 0 || !v.Created {
+			t.Errorf("%s: %+v, want %+v", n, v, w)
+		}
+	}
+	// X: made after A, B, C, I (4 entries looked at), then 9 times found at place 4
+	if x := byName["X"]; x.Scanned != 4+9*5 {
+		t.Errorf("X scanned %d, want %d", x.Scanned, 4+9*5)
+	}
+	// the later in the table, the dearer a lookup
+	if byName["C"].Cycles/byName["C"].Lookups >= byName["X"].Cycles/byName["X"].Lookups {
+		t.Errorf("C %+v is not cheaper per lookup than X %+v", byName["C"], byName["X"])
+	}
+	var sum uint64
+	for _, v := range res.Vars {
+		sum += v.Cycles
+	}
+	if sum == 0 || sum >= res.Profile.Total {
+		t.Errorf("search cycles %d of %d", sum, res.Profile.Total)
 	}
 }

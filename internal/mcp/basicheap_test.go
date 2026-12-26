@@ -86,6 +86,16 @@ func TestAnalyzeBasicHeapClean(t *testing.T) {
 	if vars["count"] != 4 || vars["by_type"].(map[string]int)["string"] != 2 {
 		t.Errorf("variables %v", vars)
 	}
+	table := vars["table"].([]map[string]any)
+	wantNames := []string{"A", "I%", "B$", "C$"}
+	if len(table) != 4 {
+		t.Fatalf("table %v", table)
+	}
+	for i, n := range wantNames {
+		if table[i]["name"] != n || table[i]["position"] != i {
+			t.Errorf("table[%d] = %v, want %s", i, table[i], n)
+		}
+	}
 	arrays := out["arrays"].(map[string]any)
 	if arrays["count"] != 2 || arrays["bytes"] != 29+16 {
 		t.Errorf("arrays %v", arrays)
