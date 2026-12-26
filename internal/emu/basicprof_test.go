@@ -251,3 +251,41 @@ func TestRealBasicProfileVariables(t *testing.T) {
 		t.Errorf("search cycles %d of %d", sum, res.Profile.Total)
 	}
 }
+
+// TI, ST and TI$ are read through ISVAR: the search finds nothing and BASIC
+// makes no entry, so they are not counted as created (and Q, never assigned,
+// is no table place either).
+func TestRealBasicProfileReadOnlyNames(t *testing.T) {
+	roms := realROMs(t)
+	src := "10 a=1:t=ti:s=st:b$=ti$:print q:end\n"
+	prg, _, diags := basic.Tokenize([]byte(src), basic.Options{})
+	if prg == nil {
+		t.Fatal(diags)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	res, err := RunProfile(ctx, ProfileRun{ROMs: roms, PRG: prg, Frames: 3000, UntilReady: true})
+	if err != nil || !res.Ended {
+		t.Fatalf("err %v ended %v", err, res.Ended)
+	}
+	created := map[string]int{}
+	read := map[string]bool{}
+	for _, v := range res.Vars {
+		n := string(rune(v.Name0&0x7F)) + string(rune(v.Name1&0x7F))
+		if v.Name1&0x80 != 0 {
+			n += "$"
+		}
+		if v.Created {
+			created[n] = v.Pos
+		} else {
+			read[n] = true
+		}
+	}
+	// A, T, S, B$ are made in this order; TI, ST, TI$ and Q are only read
+	if len(created) != 4 || created["A\x00"] != 0 || created["T\x00"] != 1 || created["S\x00"] != 2 || created["B\x00$"] != 3 {
+		t.Errorf("created %v", created)
+	}
+	if len(read) != 4 || !read["TI"] || !read["TI$"] || !read["ST"] || !read["Q\x00"] {
+		t.Errorf("read only %v", read)
+	}
+}

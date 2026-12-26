@@ -67,7 +67,10 @@ type VarStat struct {
 	// Pos is the 0-based place of the variable in the table (the last
 	// search's).
 	Pos int
-	// Created says a search did not find the variable (it was made).
+	// Created says a search did not find the variable and made it. A
+	// variable that was only read while it did not exist (TI, ST, TI$ or a
+	// name not yet assigned) is never created and has no place in the table
+	// (Pos stays 0).
 	Created bool
 }
 
@@ -272,13 +275,23 @@ func (m *Machine) varTick(p *LineProfile, pc int, cycles uint64) {
 		v.Cycles += p.varCycles
 		v.Scanned += uint64(p.varScan)
 		if pc == ptrgetNew {
+			// PLA has run: A is the low byte of the return address and the
+			// high byte is on the stack. A search for a read (ISVAR, $AF2A)
+			// that finds nothing makes no entry: BASIC returns a zero
+			// constant (TI, ST, TI$ and every variable not yet assigned).
+			c := m.cpu
+			if c.A == 0x2A && m.ram[0x100+(int(c.SP)+1)&0xFF] == 0xAF {
+				return
+			}
 			v.Pos, v.Created = p.varScan, true
 		} else {
 			v.Pos = p.varScan - 1
 		}
 		return
 	}
-	if p.varOn {
+	// only the search itself: an interrupt handler that runs inside it
+	// (KERNAL or a raster IRQ) is not part of the lookup
+	if p.varOn && pc >= ptrgetSearch && pc < ptrgetFound {
 		p.varCycles += cycles
 	}
 }

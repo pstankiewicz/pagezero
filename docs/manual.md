@@ -937,7 +937,7 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   first entry (7 bytes each), so a variable made late costs more at every
   use. On the built-in emulator a BASIC target also gets `variables`: for
   each variable the `lookups` (searches by PTRGET), the `cycles` of those
-  searches (exact; interrupts left out), the `percent` of the BASIC cycles,
+  searches (exact; the search loop only, interrupt handlers left out), the `percent` of the BASIC cycles,
   `entries_per_lookup` and its place in the table (`position`, from 0), with
   the source name (`source_name`) when structured BASIC shortened it; the
   most expensive first, bounded by `top`. `suggested_order` has the
@@ -948,7 +948,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   those statements at the very start of the program (numbered BASIC: line 10;
   structured BASIC: the top of the main file): BASIC makes a variable at its
   first use, so the first use decides its place. DEF FN entries are listed as
-  `FNxx` and arrays are not in this table. VICE does not count lookups
+  `FNxx` and are in `order`, but not in `init_statements` (the DEF FN
+  statement makes them, so run it early); arrays are not in this table. TI,
+  TI$, ST and names that were only read are never made by BASIC: they have
+  rows with a `note` (`position` -1) but are left out of `order` and
+  `init_statements`. VICE does not count lookups
   (`variables_note` says so); use `emulator: "builtin"`.
 
   A `file:line` argument (`from`, `to`, and the `file` of `set_breakpoint` and
