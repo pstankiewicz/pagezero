@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"testing"
+	"time"
 
 	"pagezero/internal/debugger"
 )
@@ -154,6 +155,11 @@ func TestBasicHeapToolStack(t *testing.T) {
 	top = pushGosub(r.dbg.Mem[stackBase:stackBase+0x100], top, 30)
 	r.dbg.SetRegs(debugger.Registers{SP: uint8(top - 1)})
 	r.dbg.StopAt(0xB526, debugger.ReasonPause, "", 0)
+	// The stop reaches the debug state through the event channel: a read
+	// before that is refused as "not stopped".
+	for d, end := r.srv.controller().Debug(), time.Now().Add(5*time.Second); !d.Status().Stopped() && time.Now().Before(end); {
+		time.Sleep(2 * time.Millisecond)
+	}
 	out := r.ok("basic_heap", map[string]any{"mark": true})
 	st, _ := out["stack"].(map[string]any)
 	if st == nil || st["sp"] == nil || st["mark"] == nil {
