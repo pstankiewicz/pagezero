@@ -160,6 +160,37 @@ func TestAnswerKeysUnsettledNote(t *testing.T) {
 	}
 }
 
+// The program stops at a breakpoint of its own right after the last key: the
+// answer reports the stop, not a screen that "kept changing".
+func TestAnswerKeysStopAfterLastKey(t *testing.T) {
+	r := liveRig(t)
+	ctx := context.Background()
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		for r.dbg.Count("Continue") < 1 {
+			time.Sleep(2 * time.Millisecond)
+		}
+		_ = r.dbg.WriteMemory(ctx, debugger.BankRAM, 0xC6, []byte{0})
+		r.dbg.StopAt(hookGetin, debugger.ReasonBreakpoint, "", 0)
+		for {
+			v, _ := r.dbg.ReadMemory(ctx, debugger.BankRAM, 0xC6, 1)
+			if v.Data[0] != 0 {
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond)
+		r.dbg.StopAt(0x0812, debugger.ReasonBreakpoint, "", 0)
+	}()
+	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"v"}, "max_answers": 1, "timeout_seconds": 5})
+	<-fin
+	if out["reason"] != "stopped" || out["state"] == nil || out["message"] != nil {
+		t.Fatalf("%v", out)
+	}
+}
+
 func anyStrings(v any) []string {
 	var out []string
 	for _, x := range v.([]any) {
