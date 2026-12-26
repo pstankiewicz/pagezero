@@ -159,6 +159,8 @@ func (u *unit) checkSubroutines() {
 // checkUnreachable finds an instruction that follows JMP, RTS or RTI with no
 // label in between.
 func (u *unit) checkUnreachable() {
+	reach := u.starTargets()
+	prevJmp := false
 	dead := false
 	after := ""
 	reported := false
@@ -168,23 +170,99 @@ func (u *unit) checkUnreachable() {
 			dead, reported = false, false
 			continue
 		}
+		if reach[i] {
+			dead, reported = false, false
+		}
 		if s.label != "" && s.l.Constant == nil || s.l.Unnamed || s.l.Label != nil && allSign(s.l.Label.Text) {
 			dead, reported = false, false
 		}
 		switch s.kind {
 		case kInstr:
-			if dead && !reported {
+			if dead && !reported && !(prevJmp && s.mn == "JMP") { // JMP after JMP: a jump table
 				reported = true
 				u.add(mk(i, s.mnCol, s.mnCol+len(s.mn), Info, CodeUnreachable, "mc_unreachable", "mc_why_dead", "", after))
 			}
 			if s.nest == 0 && (s.mn == "JMP" || s.mn == "RTS" || s.mn == "RTI") && s.plain {
 				dead, after, reported = true, s.mn, false
 			}
+			prevJmp = s.mn == "JMP"
 		case kNone, kData, kLabel:
 		default:
 			dead, reported = false, false
+			prevJmp = false
 		}
 	}
+}
+
+// starOffset reads an operand of the form *+n or *-n (decimal or $hex, blanks
+// allowed, no indirection) as a signed byte distance from the instruction.
+func starOffset(op string) (int, bool) {
+	var b []byte
+	for i := 0; i < len(op); i++ {
+		if op[i] != ' ' && op[i] != '\t' {
+			b = append(b, op[i])
+		}
+	}
+	if len(b) < 3 || b[0] != '*' || b[1] != '+' && b[1] != '-' {
+		return 0, false
+	}
+	v, base, i := 0, 10, 2
+	if b[i] == '$' {
+		base, i = 16, i+1
+	}
+	if i >= len(b) || len(b)-i > 5 {
+		return 0, false
+	}
+	for ; i < len(b); i++ {
+		d := 0
+		switch c := b[i]; {
+		case c >= '0' && c <= '9':
+			d = int(c - '0')
+		case base == 16 && c >= 'a' && c <= 'f':
+			d = int(c-'a') + 10
+		case base == 16 && c >= 'A' && c <= 'F':
+			d = int(c-'A') + 10
+		default:
+			return 0, false
+		}
+		v = v*base + d
+	}
+	if b[1] == '-' {
+		v = -v
+	}
+	return v, true
+}
+
+// starTargets marks the lines a branch or jump of the form *+n or *-n can
+// reach. A target that falls inside a line (the sizes are only a lower bound)
+// marks every line up to the next one that starts past it, so nothing is
+// reported there.
+func (u *unit) starTargets() map[int]bool {
+	var reach map[int]bool
+	for i := range u.lines {
+		s := &u.lines[i]
+		if s.kind != kInstr || s.macro || !(isBranch(s.mn) || s.mn == "JMP") {
+			continue
+		}
+		n, ok := starOffset(s.operand)
+		if !ok {
+			continue
+		}
+		if reach == nil {
+			reach = map[int]bool{}
+		}
+		t := u.pre[i] + n
+		for j := 0; j < len(u.lines); j++ {
+			if u.pre[j] >= t {
+				reach[j] = true
+				if u.pre[j] > t && j > 0 {
+					reach[j-1] = true
+				}
+				break
+			}
+		}
+	}
+	return reach
 }
 
 // checkLabels finds a label defined twice and a name that is not defined.
@@ -533,6 +611,13 @@ func (u *unit) factsOf(start int, calls map[int]bool, depth int, seen map[int]bo
 // vector) shortly after #< or #> of a label.
 func (u *unit) handlerVectors() (kernal, direct map[int]bool) {
 	kernal, direct = map[int]bool{}, map[int]bool{}
+	nmi := map[int]bool{}
+	defer func() { // an NMI handler is not an IRQ handler: the checks do not apply
+		for h := range nmi {
+			delete(kernal, h)
+			delete(direct, h)
+		}
+	}()
 	for i := range u.lines {
 		s := &u.lines[i]
 		a, ok := operandBaseOfStore(u, s)
@@ -545,6 +630,8 @@ func (u *unit) handlerVectors() (kernal, direct map[int]bool) {
 			into = kernal
 		case 0xFFFE, 0xFFFF:
 			into = direct
+		case 0x0318, 0x0319, 0xFFFA, 0xFFFB:
+			into = nmi
 		default:
 			continue
 		}
@@ -602,6 +689,11 @@ func (u *unit) checkHandlers() {
 			}
 		}
 	}
+	for _, st := range u.opt.ExternalStores { // the other files of the target
+		if a, ok := operandBase(st, u.prog.Symbols); ok && a == 0xDC0D {
+			writesCIA = true
+		}
+	}
 	handle := func(h int, isKernal bool) {
 		s := &u.lines[h]
 		if s.macro {
@@ -627,7 +719,7 @@ func (u *unit) checkHandlers() {
 				Text: u.styled(r.end, "asl") + " $d019" + exit.eol + u.indentOf(r.end)}})}
 			u.add(f)
 		}
-		if !isKernal && !fs.access[0xDC0D] && !writesCIA && !fs.unknown {
+		if !isKernal && !fs.access[0xDC0D] && !fs.wrote[0xD019] && !writesCIA && !fs.unknown && len(r.instrs) > 1 { // a lone RTI has nothing to acknowledge
 			f := mk(h, lc0, lc1, Warning, CodeIRQAckCIA, "mc_irq_ack_cia", "mc_why_irq_ack", "", name)
 			f.Addr = 0xDC0D
 			u.add(f)

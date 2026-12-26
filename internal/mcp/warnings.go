@@ -68,7 +68,18 @@ func kindOf(msg string) string {
 	}
 	var b strings.Builder
 	digits := false
+	hex := false // inside a $xxxx token: kept whole
 	for _, r := range msg {
+		if r == '$' {
+			hex = true
+		} else if hex && !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F') {
+			hex = false
+		}
+		if hex {
+			digits = false
+			b.WriteRune(r)
+			continue
+		}
 		if r >= '0' && r <= '9' {
 			if !digits {
 				b.WriteByte('N')

@@ -778,7 +778,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		for j, s := range t.Segments {
 			sf := fmt.Sprintf("%s.segments[%d]", field, j)
 			if !validName(s.Name, 64, "") {
-				add(sf+".name", "prj_segment_name", fmt.Sprintf("%q", s.Name), "invalid segment name %q", s.Name)
+				add(sf+".name", "prj_segment_name", fmt.Sprintf("%q", s.Name), "invalid segment name %q: use letters, digits, '.', '_' and '-' only (no spaces), at most 64 characters, not starting with '.' or '-'", s.Name)
 			}
 			for k := 0; k < j; k++ {
 				if samePath(t.Segments[k].Name, s.Name, fold) {
