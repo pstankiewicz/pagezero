@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- The BASIC check "LIST shows N characters" (a line over the 80 the C64 screen editor takes) is a warning, not an info, in the problems and over MCP (`warning_counts.warning`). Manual 3.5.
+
 ## [1.10.2] - 2026-12-26
 
 ### Fixed
