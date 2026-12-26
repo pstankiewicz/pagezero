@@ -17,10 +17,18 @@ func TestEmulatorOutputOfFailedStart(t *testing.T) {
 	first.end(nil, "first emulator\n")
 	r.wait("ended", func(st Status) bool { return !st.Running && !st.Busy })
 
-	r.attachFn = func(debugger.Options) (DebugSession, error) { return nil, errors.New("attach failed") }
+	// attach fails only after the emulator output is set: a failing attach
+	// makes the controller stop the session, and the fake's Stop would
+	// otherwise win the race and leave the output empty.
+	gate := make(chan struct{})
+	r.attachFn = func(debugger.Options) (DebugSession, error) {
+		<-gate
+		return nil, errors.New("attach failed")
+	}
 	r.startDebug()
 	second := <-r.sessions
 	second.end(nil, "Cannot initialize SID engine\n")
+	close(gate)
 	r.wait("failed", func(st Status) bool { return !st.Busy && !st.Running })
 	out, ok := r.ctl.EmulatorOutput()
 	if !ok || out != "Cannot initialize SID engine\n" {
