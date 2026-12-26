@@ -32,9 +32,10 @@ const frameWait = 30 * time.Second
 type Driver struct {
 	c      *binmon.Client
 	ids    map[string]uint8
-	frameC uint32 // the frame checkpoint (0: none yet)
-	irqC   uint32 // the checkpoint at the end of the KERNAL IRQ (0: none)
-	atZero bool   // the last stop was on raster line 0
+	banks  map[string]uint16 // memory banks by name (nil: not asked yet)
+	frameC uint32            // the frame checkpoint (0: none yet)
+	irqC   uint32            // the checkpoint at the end of the KERNAL IRQ (0: none)
+	atZero bool              // the last stop was on raster line 0
 	joy    [3]byte
 	// injected is set once a joystick state was written; from then on an
 	// idle state is written too.
@@ -297,6 +298,26 @@ func (d *Driver) Read(ctx context.Context, addr uint16, n int) ([]byte, error) {
 		return nil, fmt.Errorf("gametest: read of %d bytes at $%04x", n, addr)
 	}
 	return d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: addr, End: addr + uint16(n) - 1})
+}
+
+// ReadBank reads n bytes from a named bank of the machine ("ram", "io",
+// "cpu"), without side effects. A machine without that bank (no banking)
+// gives the default bank.
+func (d *Driver) ReadBank(ctx context.Context, bank string, addr uint16, n int) ([]byte, error) {
+	if n <= 0 || int(addr)+n > 0x10000 {
+		return nil, fmt.Errorf("gametest: read of %d bytes at $%04x", n, addr)
+	}
+	if d.banks == nil {
+		bs, err := d.c.BanksAvailable(ctx)
+		if err != nil {
+			return nil, err
+		}
+		d.banks = map[string]uint16{}
+		for _, b := range bs {
+			d.banks[b.Name] = b.ID
+		}
+	}
+	return d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: d.banks[bank], Start: addr, End: addr + uint16(n) - 1})
 }
 
 // Regs implements [Machine].

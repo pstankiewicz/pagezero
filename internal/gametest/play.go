@@ -120,7 +120,7 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 				joy[2], _ = ParseJoy(*in.Joy2)
 			}
 			if in.Type != "" {
-				if err := m.Type(ctx, strings.ReplaceAll(in.Type, "\n", "\r")); err != nil {
+				if err := m.Type(ctx, TypeText(in.Type)); err != nil {
 					res.Err = err
 					return res
 				}
@@ -210,6 +210,23 @@ func (p Poke) apply(ctx context.Context, m Machine) error {
 	return m.Write(ctx, uint16(addr), b)
 }
 
+// TypeText converts the text of a `type` input for the keyboard feed the way
+// the MCP type tool reads it: a new line is RETURN, and letters of either
+// case are the plain letter keys (PETSCII $41-$5A on the default screen),
+// so "s" and "S" both give $53. Other characters go through as they are.
+func TypeText(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		switch {
+		case c == '\n':
+			b[i] = '\r'
+		case c >= 'a' && c <= 'z':
+			b[i] = c - 'a' + 'A'
+		}
+	}
+	return string(b)
+}
+
 // number formats a compared value: decimal and hex of the width.
 func number(v, width int) string { return fmt.Sprintf("%d ($%0*x)", v, 2*width, v) }
 
@@ -236,25 +253,47 @@ type memReader interface {
 	Read(ctx context.Context, addr uint16, n int) ([]byte, error)
 }
 
+// bankReader is a memReader that can also read a named bank of the machine
+// ("io", "ram"), whatever the processor port ($01) says.
+type bankReader interface {
+	ReadBank(ctx context.Context, bank string, addr uint16, n int) ([]byte, error)
+}
+
 // screenBase is where the C64's text screen is: the VIC bank from $DD00
-// (bits 0-1, inverted) and the screen offset from $D018 (bits 4-7).
+// (bits 0-1, inverted) and the screen offset from $D018 (bits 4-7). The
+// registers are read from the I/O bank when the machine has one, so a
+// program with I/O switched off ($01 = $34) still gets the right screen.
 func screenBase(ctx context.Context, m memReader) (uint16, error) {
-	cia, err := m.Read(ctx, 0xDD00, 1)
+	rd := m.Read
+	if b, ok := m.(bankReader); ok {
+		rd = func(ctx context.Context, addr uint16, n int) ([]byte, error) {
+			return b.ReadBank(ctx, "io", addr, n)
+		}
+	}
+	cia, err := rd(ctx, 0xDD00, 1)
 	if err != nil {
 		return 0, err
 	}
-	vic, err := m.Read(ctx, 0xD018, 1)
+	vic, err := rd(ctx, 0xD018, 1)
 	if err != nil {
 		return 0, err
 	}
 	return uint16(3-int(cia[0]&3))*0x4000 + uint16(vic[0]>>4)*0x400, nil
 }
 
-// readScreen reads the 1000 bytes of the text screen where the program put it.
+// readScreen reads the 1000 bytes of the text screen where the program put
+// it. The VIC reads the screen matrix from RAM, so the RAM bank is used (a
+// screen under the KERNAL ROM is not the ROM).
 func readScreen(ctx context.Context, m memReader) ([]byte, error) {
 	base, err := screenBase(ctx, m)
 	if err != nil {
 		return nil, err
+	}
+	if int(base)+1000 > 0x10000 {
+		return nil, fmt.Errorf("the screen at $%04x does not fit in memory", base)
+	}
+	if b, ok := m.(bankReader); ok {
+		return b.ReadBank(ctx, "ram", base, 1000)
 	}
 	return m.Read(ctx, base, 1000)
 }

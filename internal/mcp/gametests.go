@@ -148,6 +148,7 @@ var toolGameTest = &tool{
 		// target of the call (the first one when the call names none).
 		progs := map[string]*gameProg{}
 		var buildFail *toolResult
+		var buildInfo map[string]any // set with buildFail when a target does not build
 		prog := func(target string) (*gameProg, string) {
 			if g, ok := progs[target]; ok {
 				return g, ""
@@ -165,7 +166,8 @@ var toolGameTest = &tool{
 				return nil, ""
 			}
 			if !doc.OK {
-				buildFail = okResult(map[string]any{"built": false, "target": target, "problems": doc.Problems})
+				buildInfo = map[string]any{"built": false, "target": target, "problems": doc.Problems}
+				buildFail = okResult(buildInfo)
 				buildFail.isError = true
 				return nil, ""
 			}
@@ -189,6 +191,7 @@ var toolGameTest = &tool{
 		tctx, cancel := context.WithTimeout(ctx, gameTestLimit)
 		defer cancel()
 		timedOut := false
+		began := time.Now()
 		for _, rel := range files {
 			if ctx.Err() != nil {
 				return errResult("Cancelled.")
@@ -199,7 +202,18 @@ var toolGameTest = &tool{
 			}
 			row := runGameFile(tctx, env, p.Root, rel, ws.Target(), a.Target, prog, caps.Frames(), caps.FileBytes())
 			if buildFail != nil {
-				return buildFail
+				if buildInfo == nil || len(rows) == 0 {
+					return buildFail
+				}
+				// keep the rows already run, and add the failed build as a row
+				row.Error = cli.OneLine(rel+": target "+strconv.Quote(fmt.Sprint(buildInfo["target"]))+" does not build; see problems.", 300)
+				rows = append(rows, row)
+				out := map[string]any{"passed": pass, "failed": fail + 1, "tests": rows,
+					"built": false, "target": buildInfo["target"], "problems": buildInfo["problems"],
+					"duration_ms": time.Since(began).Milliseconds()}
+				r := okResult(out)
+				r.isError = true
+				return r
 			}
 			if row.Passed {
 				pass++
@@ -208,7 +222,7 @@ var toolGameTest = &tool{
 			}
 			rows = append(rows, row)
 		}
-		out := map[string]any{"passed": pass, "failed": fail, "tests": rows}
+		out := map[string]any{"passed": pass, "failed": fail, "tests": rows, "duration_ms": time.Since(began).Milliseconds()}
 		if timedOut || ctx.Err() == nil && tctx.Err() != nil {
 			out["timed_out"] = true
 			out["message"] = "The game tests ran out of time (" + gameTestLimit.String() + "); the rows are the files done so far."
@@ -227,8 +241,8 @@ type gameProg struct {
 // def is the target of the project's workspace (the call's, or the first); asked is the target
 // the call named ("" for none). A file's `target` is built and used; one that
 // differs from a target the call named is an error row, not a silent switch.
-func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked string, prog func(target string) (*gameProg, string), maxFrames, maxBytes int) gameRow {
-	row := gameRow{File: rel, Name: strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)}
+func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked string, prog func(target string) (*gameProg, string), maxFrames, maxBytes int) (row gameRow) {
+	row = gameRow{File: rel, Name: strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)}
 	start := time.Now()
 	defer func() { row.MS = time.Since(start).Milliseconds() }()
 	_, abs, err := projectPath(root, rel)

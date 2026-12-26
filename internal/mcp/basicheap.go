@@ -317,7 +317,7 @@ var toolBasicHeap = &tool{
 		"(with line numbers), and a note when the stack is nearly full: ?OUT OF MEMORY with free heap then comes from the stack. " +
 		"With mark true the unused stack is filled with a pattern; a later call reports the lowest stack pointer reached since (an estimate).",
 	schema: obj(map[string]any{
-		"mark": boolProp("Fill the unused stack ($0110 up to 8 bytes below SP) with $55 now, so that a later basic_heap reports the lowest stack pointer the program reached (an estimate). Needs a stopped program."),
+		"mark": boolProp("Fill the unused stack ($0110 up to 8 bytes below SP) with $55 now, so that a later basic_heap reports the lowest stack pointer the program reached (an estimate). Needs a stopped BASIC program (refused for machine code, which may keep data in the low stack page)."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -379,7 +379,9 @@ func (s *Server) stackPart(d *ide.Debug, mark bool) map[string]any {
 			out["low_water"] = lowWater(m, page)
 		}
 	}
-	if mark {
+	if mark && !st.Basic {
+		out["mark"] = "not set: the program is not BASIC, and the fill would overwrite the low stack page, which machine code may use for code or tables"
+	} else if mark {
 		lo, hi, ok := markRange(sp)
 		if !ok {
 			out["mark"] = "not set: the stack is too deep to leave room below it"
