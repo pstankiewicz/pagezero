@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Structured BASIC: an `if` whose condition has a constant that settles it drops its block (or keeps only the `then` part): `if debug and key$ = "!" then` with `const debug = 0` leaves no code in a release build, `x or debug` with `const debug = 1` loses its test. Only when the rest of the condition has no side effect (no `rnd`, `peek`, `fn` or `function` call). Manual 7.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

@@ -2137,7 +2137,15 @@ conditions that are constants are folded the same way, and the first one that
 is not goes back to a normal test. The one-line `if debug then print x` at
 the start of a line works too (it is dropped, or kept as the plain
 statement). A condition with a variable, a function call or `^` is a normal
-test. The dropped lines of a block are not compiled at all, so their mistakes
+test, unless a constant settles it whatever the rest is: `debug and key$ = "!"`
+with `const debug = 0` is false (BASIC's `and` with 0 is always 0) and
+`x > 1 or debug` with `const debug = 1` is true, so the block of the first is
+dropped and the second loses its test. The rest of the condition is then never
+run, so this holds only when it has no side effect: variables, arrays,
+numbers, strings and `abs`, `int`, `sgn`, `len`, `asc`, `val`, `left$`,
+`right$`, `mid$`, `chr$`, `str$`, `ti`, `ti$`, `st`. A `rnd`, `peek`, `fn`
+or a `function` call keeps the test. This works in `if`, in the first
+`elseif`s that are still folded, and in the one-line `if`. The dropped lines of a block are not compiled at all, so their mistakes
 and warnings are not reported either. The text after `then` of a dropped
 one-line `if` is checked (a label that does not exist, an `else` there) but
 not emitted. `data` is the exception: it is kept and emitted in order, because
