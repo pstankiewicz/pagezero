@@ -323,6 +323,14 @@ func (d *Driver) Regs(ctx context.Context) (Regs, error) {
 	return r, nil
 }
 
+// Write implements [Machine].
+func (d *Driver) Write(ctx context.Context, addr uint16, data []byte) error {
+	if len(data) == 0 || int(addr)+len(data) > 0x10000 {
+		return fmt.Errorf("gametest: write of %d bytes at $%04x", len(data), addr)
+	}
+	return d.c.MemorySet(ctx, binmon.MemMain, 0, addr, data, true)
+}
+
 // Type implements [Machine].
 func (d *Driver) Type(ctx context.Context, text string) error {
 	for len(text) > 0 {

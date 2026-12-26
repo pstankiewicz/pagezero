@@ -68,11 +68,11 @@ func TestRunGameTestJobErrors(t *testing.T) {
 	if err := os.WriteFile(prg, []byte{1, 8, 0}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	probs, pass, fail := runGameTestJob(context.Background(), gametest.Env{}, root, prg, []string{"tests/bad.gametest.toml"}, 100, 1<<20, func(err error) string { return err.Error() })
+	probs, pass, fail := runGameTestJob(context.Background(), gametest.Env{}, root, prg, []string{"tests/bad.gametest.toml"}, 100, 1<<20, func(err error) string { return err.Error() }, gameBuilt{})
 	if pass != 0 || fail != 1 || len(probs) != 1 || probs[0].Key != "gt_err" || probs[0].Severity != toolchain.Error {
 		t.Fatalf("%d %d %+v", pass, fail, probs)
 	}
-	probs, _, fail = runGameTestJob(context.Background(), gametest.Env{}, root, filepath.Join(root, "none.prg"), nil, 100, 1<<20, func(err error) string { return err.Error() })
+	probs, _, fail = runGameTestJob(context.Background(), gametest.Env{}, root, filepath.Join(root, "none.prg"), nil, 100, 1<<20, func(err error) string { return err.Error() }, gameBuilt{})
 	if fail != 1 || len(probs) != 1 {
 		t.Fatalf("%d %+v", fail, probs)
 	}
@@ -149,11 +149,38 @@ func TestGameTestErrorRowIsTranslated(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := &state{tr: pl}
-	probs, _, fail := runGameTestJob(context.Background(), gametest.Env{}, t.TempDir(), filepath.Join(t.TempDir(), "none.prg"), nil, 100, 1<<20, st.osErrText)
+	probs, _, fail := runGameTestJob(context.Background(), gametest.Env{}, t.TempDir(), filepath.Join(t.TempDir(), "none.prg"), nil, 100, 1<<20, st.osErrText, gameBuilt{})
 	if fail != 1 || len(probs) != 1 {
 		t.Fatalf("%d %+v", fail, probs)
 	}
 	if got := probs[0].ArgList(); len(got) < 2 || strings.Contains(got[1], "no such file") || got[1] != pl.T("err_edit_missing") {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestGameTestJobTargetAndLabels(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(root, "tests", name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("other.gametest.toml", "target = \"demo\"\n[[assert]]\nframe = 1\nscreen = \"x\"\n")
+	write("label.gametest.toml", "[[assert]]\nframe = 1\nmem = \"nolabel\"\nge = 1\n")
+	prg := filepath.Join(root, "p.prg")
+	if err := os.WriteFile(prg, []byte{1, 8, 0, 0}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probs, _, fail := runGameTestJob(context.Background(), gametest.Env{}, root, prg,
+		[]string{"tests/label.gametest.toml", "tests/other.gametest.toml"}, 100, 1<<20,
+		func(err error) string { return err.Error() }, gameBuilt{target: "main"})
+	if fail != 2 || len(probs) != 2 {
+		t.Fatalf("%d %+v", fail, probs)
+	}
+	if !strings.Contains(probs[0].Message, "unknown label") || probs[1].Key != "gt_target" {
+		t.Errorf("%+v", probs)
 	}
 }

@@ -628,8 +628,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   groups of whole bytes, so `1 2` is refused, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
   the I/O area; it works on a running program, which is halted for the write
   and goes on, and on a stopped one, which stays stopped; the answer has the
-  bytes read back; it needs `run` first, refuses a range past `$FFFF`, and
-  game test files have no poke step yet), `set_breakpoint` and `clear_breakpoint` (an address or a
+  bytes read back; it needs `run` first and refuses a range past `$FFFF`; a
+  game test file prepares memory with a `[[poke]]` step, see
+  [section 10.1a](#101a-game-tests-recorded-input)), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
 - Knowing when a BASIC program has finished: `run` with `stop_at_ready`
@@ -761,6 +762,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  Each file runs on the target it names with `target` (built once per target);
+  a file without one runs on the target of the call, or the first. If the call
+  names a target, a file that names another one is an error row. Assertions
+  may name memory by a label of the build and compare with more than equality,
+  and `[[poke]]` steps write memory (section 10.1a); an unknown label, a bad
+  combination or a value out of range is an error row naming the file, line and key.
   A BASIC program with no SYS line (`entry = "basic"` in the test, or
   nothing given) is loaded as `LOAD` does and started with `RUN`; see
   [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
@@ -5764,6 +5771,19 @@ replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
 [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
 Caps are in `[gametest]` of the settings.
+
+In a test file, `mem` is an address or a label of the build (`mem =
+"rendered_frames"`; the labels of the last build in the IDE, of the file's
+target in MCP). Besides `eq`, a `mem` or `reg` assertion may use exactly one of
+`ne`, `ge`, `le` or `between = [low, high]` (numbers; `$` and `0x` forms work
+in `eq`), and `size = 1`, `2` or `4` reads memory as a little-endian number of
+that many bytes (default 1); `eq` with `size` is one number, without it the
+bytes as before. A `[[poke]]` step with `frame`, `mem` and `bytes = [0..255,
+...]` writes memory at that frame, before the frame's assertions. `target`
+names the target the test is for: MCP `game_test` builds and uses it; the IDE
+refuses a test whose target is not the one last built. Errors name the file,
+line and key. The `screen` assertion reads the text screen where the program
+put it ($DD00 bank bits, $D018 screen bits), not always at $0400.
 
 ### 10.2 The 6502 scratchpad
 

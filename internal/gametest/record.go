@@ -192,7 +192,7 @@ func finish(ctx context.Context, s Sampler, t *Test, frame int) *Test {
 
 // screenAssert makes an assertion of the longest line of text on the screen.
 func screenAssert(ctx context.Context, s Sampler, frame int) *Assert {
-	mem, err := s.Read(ctx, 0x0400, 1000)
+	mem, err := readScreen(ctx, s)
 	if err != nil {
 		return nil
 	}

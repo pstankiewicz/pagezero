@@ -25,6 +25,8 @@ type Machine interface {
 	SetJoy(ctx context.Context, port int, state byte) error
 	// Type puts text in the keyboard buffer.
 	Type(ctx context.Context, text string) error
+	// Write puts bytes into memory as the CPU sees it (a poke).
+	Write(ctx context.Context, addr uint16, data []byte) error
 }
 
 // Failure is one failed assertion.
@@ -50,8 +52,8 @@ func (r Result) OK() bool { return r.Err == nil && len(r.Failures) == 0 }
 // MaxFailures bounds the failures one replay collects.
 const MaxFailures = 16
 
-// Play replays t on m. At each frame, in this order: the assertions of the
-// frame look at the state of the boundary, the input events of the frame are
+// Play replays t on m. At each frame, in this order: the pokes of the frame
+// are written, the assertions of the frame look at the state of the boundary, the input events of the frame are
 // applied, the joysticks are set, and the machine runs to the next
 // boundary. limit (when above zero) lowers the test's frame limit.
 func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
@@ -66,11 +68,17 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 		return res
 	}
 	var joy [3]byte
-	ii, ai := 0, 0
+	ii, ai, pi := 0, 0, 0
 	for f := 0; f <= last; f++ {
 		if err := ctx.Err(); err != nil {
 			res.Err = err
 			return res
+		}
+		for ; pi < len(t.Pokes) && t.Pokes[pi].Frame == f; pi++ {
+			if err := t.Pokes[pi].apply(ctx, m); err != nil {
+				res.Err = err
+				return res
+			}
 		}
 		for ; ai < len(t.Asserts) && t.Asserts[ai].Frame == f; ai++ {
 			res.Asserts++
@@ -127,7 +135,7 @@ func hexBytes(b []byte) string {
 	return sb.String()
 }
 
-// ScreenText is the text screen (screen codes at $0400) as lower case text,
+// ScreenText is the text screen (screen codes, 1000 bytes) as lower case text,
 // 40 characters to a line, as the screen assertion sees it.
 func ScreenText(mem []byte) string {
 	var sb strings.Builder
@@ -148,26 +156,118 @@ func ScreenText(mem []byte) string {
 	return sb.String()
 }
 
+func (p Poke) apply(ctx context.Context, m Machine) error {
+	addr, err := memAddr(p.Mem, p.addr, p.resolved)
+	if err != nil {
+		return err
+	}
+	b := make([]byte, len(p.Bytes))
+	for i, v := range p.Bytes {
+		b[i] = byte(v)
+	}
+	if addr+len(b) > 0x10000 {
+		return fmt.Errorf("poke at $%04x with %d bytes goes past $FFFF", addr, len(b))
+	}
+	return m.Write(ctx, uint16(addr), b)
+}
+
+// number formats a compared value: decimal and hex of the width.
+func number(v, width int) string { return fmt.Sprintf("%d ($%0*x)", v, 2*width, v) }
+
+// compare checks got against the comparison of the assertion; ok false gives want.
+func (a Assert) compare(got int) (ok bool, want string) {
+	w := a.width()
+	switch {
+	case a.Eq != "":
+		v, _ := ParseNumber(a.Eq, 1<<62)
+		return got == v, "eq " + number(v, w)
+	case a.Ne != nil:
+		return got != *a.Ne, "ne " + number(*a.Ne, w)
+	case a.Ge != nil:
+		return got >= *a.Ge, "ge " + number(*a.Ge, w)
+	case a.Le != nil:
+		return got <= *a.Le, "le " + number(*a.Le, w)
+	default:
+		lo, hi := a.Between[0], a.Between[1]
+		return got >= lo && got <= hi, fmt.Sprintf("between %d and %d", lo, hi)
+	}
+}
+
+type memReader interface {
+	Read(ctx context.Context, addr uint16, n int) ([]byte, error)
+}
+
+// screenBase is where the C64's text screen is: the VIC bank from $DD00
+// (bits 0-1, inverted) and the screen offset from $D018 (bits 4-7).
+func screenBase(ctx context.Context, m memReader) (uint16, error) {
+	cia, err := m.Read(ctx, 0xDD00, 1)
+	if err != nil {
+		return 0, err
+	}
+	vic, err := m.Read(ctx, 0xD018, 1)
+	if err != nil {
+		return 0, err
+	}
+	return uint16(3-int(cia[0]&3))*0x4000 + uint16(vic[0]>>4)*0x400, nil
+}
+
+// readScreen reads the 1000 bytes of the text screen where the program put it.
+func readScreen(ctx context.Context, m memReader) ([]byte, error) {
+	base, err := screenBase(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	return m.Read(ctx, base, 1000)
+}
+
 func (a Assert) eval(ctx context.Context, m Machine, f int) (*Failure, error) {
 	fail := func(what, got, want string) (*Failure, error) {
 		return &Failure{Frame: f, What: what, Got: got, Want: want}, nil
 	}
 	switch {
 	case a.Mem != "":
-		addr, _ := ParseNumber(a.Mem, 0xFFFF)
+		addr, err := memAddr(a.Mem, a.addr, a.resolved)
+		if err != nil {
+			return nil, err
+		}
+		what := fmt.Sprintf("mem $%04x", addr)
+		if isLabel(a.Mem) {
+			what = fmt.Sprintf("mem %s ($%04x)", a.Mem, addr)
+		}
+		if a.valueMode() {
+			w := a.width()
+			if addr+w > 0x10000 {
+				return fail(what, "out of the address space", "")
+			}
+			raw, err := m.Read(ctx, uint16(addr), w)
+			if err != nil {
+				return nil, err
+			}
+			got := 0
+			for i := w - 1; i >= 0; i-- {
+				got = got<<8 | int(raw[i])
+			}
+			if ok, want := a.compare(got); !ok {
+				if w > 1 {
+					what += fmt.Sprintf(" (%d bytes)", w)
+				}
+				return fail(what, number(got, w), want)
+			}
+			break
+		}
 		want, _ := ParseBytes(a.Eq)
 		if addr+len(want) > 0x10000 {
-			return fail("mem "+a.Mem, "out of the address space", hexBytes(want))
+			return fail(what, "out of the address space", hexBytes(want))
 		}
 		got, err := m.Read(ctx, uint16(addr), len(want))
 		if err != nil {
 			return nil, err
 		}
 		if !bytes.Equal(got, want) {
-			return fail(fmt.Sprintf("mem $%04x", addr), hexBytes(got), hexBytes(want))
+			return fail(what, hexBytes(got), hexBytes(want))
 		}
 	case a.Screen != "":
-		mem, err := m.Read(ctx, 0x0400, 1000)
+		mem, err := readScreen(ctx, m)
 		if err != nil {
 			return nil, err
 		}
@@ -179,7 +279,6 @@ func (a Assert) eval(ctx context.Context, m Machine, f int) (*Failure, error) {
 		if err != nil {
 			return nil, err
 		}
-		want, _ := ParseNumber(a.Eq, 0xFFFF)
 		var got int
 		switch strings.ToUpper(a.Reg) {
 		case "A":
@@ -193,8 +292,16 @@ func (a Assert) eval(ctx context.Context, m Machine, f int) (*Failure, error) {
 		default:
 			got = int(r.PC)
 		}
-		if got != want {
-			return fail(strings.ToUpper(a.Reg), fmt.Sprintf("$%02x", got), fmt.Sprintf("$%02x", want))
+		if a.Eq != "" {
+			if want, _ := ParseNumber(a.Eq, 0xFFFF); got != want {
+				return fail(strings.ToUpper(a.Reg), fmt.Sprintf("$%02x", got), fmt.Sprintf("$%02x", want))
+			}
+		} else if ok, want := a.compare(got); !ok {
+			w := 1
+			if strings.EqualFold(a.Reg, "PC") {
+				w = 2
+			}
+			return fail(strings.ToUpper(a.Reg), number(got, w), want)
 		}
 	case a.PC != "":
 		r, err := m.Regs(ctx)
