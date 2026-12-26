@@ -50,7 +50,7 @@ var toolProfile = &tool{
 		"action \"measure\" (default) counts for seconds, \"start\" resets the counts and returns, \"stop\" returns what was " +
 		"counted since; VICE's profiler counts every cycle, the BASIC lines are sampled (approximate). top bounds both lists.",
 	schema: obj(map[string]any{
-		"target":      strProp("Target name. Default: the first target.", 100),
+		"target":      strProp("Target name. Default: the first target; the first BASIC target when a span is given or basic_lines is true.", 100),
 		"emulator":    enumProp("builtin (default) or vice.", "builtin", "vice"),
 		"action":      enumProp("VICE: measure (default), start or stop.", "measure", "start", "stop"),
 		"seconds":     intProp("Built-in: seconds of C64 time (default 10). VICE measure: seconds to count (default 5).", 1, profWaitMax),
@@ -161,7 +161,7 @@ func round2(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 // profileBuiltin builds the target and measures one run on the built-in
 // emulator.
 func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, frames int, untilReady bool, typed string, top int, basicLines *bool, sa spanArgs) *toolResult {
-	ws, r := s.openWith(ctx, target)
+	ws, r := s.openBasicIf(ctx, target, sa.any(), basicLines != nil && *basicLines)
 	if r != nil {
 		return r
 	}
@@ -254,7 +254,15 @@ func (s *Server) profileVICE(ctx context.Context, target, action string, seconds
 	}
 	// The BASIC lines are sampled for a BASIC target (or when asked).
 	var st *basiccost.Static
-	if ws, r := s.openWith(ctx, target); r == nil {
+	if target == "" && s.ranTarget != "" {
+		// the profile measures the program run started
+		if ws, r := s.openWith(ctx, ""); r == nil {
+			if _, ok := ws.Project().Target(s.ranTarget); ok {
+				target = s.ranTarget
+			}
+		}
+	}
+	if ws, r := s.openBasicIf(ctx, target, false, basicLines != nil && *basicLines); r == nil {
 		p := ws.Project()
 		if t, ok := p.Target(ws.Target()); ok && len(t.Sources) == 1 {
 			lang := string(t.Language)

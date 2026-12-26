@@ -21,12 +21,16 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.10.1 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.10.2 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25,
+  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25, `v1.10.2` 2026-12-26,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.10.2 is released 2026-12-26** from `f28-int` (patch: MCP
+  `write_memory` and `basic_heap`, ROM routine and BASIC line in stops,
+  BASIC-only calls pick the BASIC target, long VICE monitor lines in
+  profiles, `answer_keys` waits for the last key). `baseVersion` is `1.10.2`.
 - **1.10.1 is released 2026-12-25** from `f28-int` (patch: MCP `run` with
   `warp` and `ti` never leaves VICE stopped and keeps user breakpoints,
   stopped-emulator answers, file names and SUB spans in profiles).

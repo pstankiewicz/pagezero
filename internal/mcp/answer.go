@@ -25,8 +25,11 @@ import (
 //     poll without waiting.
 //   - $E5D4 in the wait loop of the keyboard input line ($E5CD: "LDA $C6 /
 //     STA $CC / STA $0292 / BEQ"), which INPUT and a direct-mode READY prompt
-//     wait in. The condition $3A != $FF keeps it to a running program: the
-//     READY prompt is never answered.
+//     wait in. The condition keeps it to a running program: the READY prompt
+//     is never answered. $3A != $FF alone is not enough (CURLIN is 0 after a
+//     cold start and after END), so $9D < $80 is also required: BASIC sets
+//     the direct-mode flag $9D = $80 for the READY prompt and a running
+//     program has $9D = 0.
 //
 // A program that reads the keyboard matrix itself ($DC00, most games) never
 // comes here; neither does one that changed the GETIN vector at $032A.
@@ -34,7 +37,16 @@ const (
 	hookGetin = 0xF142
 	hookInput = 0xE5D4
 	condGetin = "@cpu:$c6 == $00"
-	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff)"
+	condInput = "(@cpu:$c6 == $00) && (@cpu:$3a != $ff) && (@cpu:$9d < $80)"
+)
+
+// After the last answer the program needs time to handle the key. The tool
+// waits until the program waits for input again (a hook stops it), or the
+// screen has not changed for answerQuiet, but not longer than answerSettle.
+// Variables so that tests can shorten them.
+var (
+	answerSettle = 3 * time.Second
+	answerQuiet  = 400 * time.Millisecond
 )
 
 // Limits of the tool.
@@ -53,7 +65,8 @@ var toolAnswerKeys = &tool{
 		"each wait (combine with run warp). A key reading loop that polls GET answers on every poll. A program that reads the " +
 		"keyboard matrix itself (most games) never waits here. Items use the type tool's notation ({return}, {up}, ...); an INPUT " +
 		"needs {return} at the end. Returns why it ended (until_text, max_answers, timeout, stopped for another stop, interrupted), " +
-		"the answers given, and the screen (rows with text, at most 25 lines).",
+		"the answers given, and the screen (rows with text, at most 25 lines). After the last answer it waits (up to 3 s) until the " +
+		"program waits for input again or the screen is quiet; if not, message says the screen may be from before the last key ran.",
 	schema: obj(map[string]any{
 		"keys": map[string]any{
 			"type": "array", "minItems": 1, "maxItems": maxAnswerItems,
@@ -214,6 +227,21 @@ var toolAnswerKeys = &tool{
 		if !done || reason == "" {
 			reason = "timeout"
 		}
+		settleNote := ""
+		if reason == "max_answers" && answers > 0 && len(pending) == 0 {
+			switch s.settleAfterAnswer(ctx, d, mach, unicode, lastSeq, seen) {
+			case settleStopped:
+				reason = "stopped"
+			case settleInterrupted:
+				reason = "interrupted"
+			case settleTimeout:
+				settleNote = "The screen may be from before the last key ran: the program did not wait for input again " +
+					"and the screen kept changing for " + answerSettle.String() + ". Use wait_for_screen to see the result."
+			}
+			if ctx.Err() != nil {
+				return errResult("Cancelled.")
+			}
+		}
 		// leave the program running unless something else stopped it
 		if st := d.Status(); reason != "stopped" && st.Stopped() && st.Stop != nil && (st.Stop.PC == hookGetin || st.Stop.PC == hookInput) {
 			d.Continue()
@@ -227,14 +255,79 @@ var toolAnswerKeys = &tool{
 			"screen":  compactLines(lines),
 		}
 		if reason == "stopped" {
-			out["state"] = stateJSON(d)
+			out["state"] = s.stateJSON(ctx, d)
 		}
 		if len(pending) > 0 {
 			out["unfed_keys"] = len(pending)
 		}
+		if settleNote != "" {
+			out["message"] = settleNote
+		}
 		return okResult(out)
 	},
 }
+
+// settleAfterAnswer waits, after the last key was given and the program let
+// go, until the program waits for a key again (a stop at one of the hooks
+// newer than lastSeq) or the screen is quiet for answerQuiet. It says why it
+// ended: only settleTimeout means the screen kept changing.
+func (s *Server) settleAfterAnswer(ctx context.Context, d *ide.Debug, mach string, unicode bool, lastSeq, seen uint64) settleResult {
+	var (
+		prev    string
+		changed = time.Now()
+		next    time.Time
+		res     = settleTimeout
+	)
+	s.wait(ctx, answerSettle, func() bool {
+		if s.intr.Load() != seen {
+			res = settleInterrupted
+			return true
+		}
+		st := d.Status()
+		if !st.Active || st.State == debugger.Exited {
+			res = settleDone // the program ended: its screen is final
+			return true
+		}
+		if st.Stopped() && st.Stop != nil && st.Stop.Seq != lastSeq {
+			if st.Stop.PC == hookGetin || st.Stop.PC == hookInput {
+				res = settleDone
+			} else {
+				res = settleStopped
+			}
+			return true
+		}
+		if time.Now().Before(next) {
+			return false
+		}
+		next = time.Now().Add(50 * time.Millisecond)
+		sh, err := s.readScreen(mach, false, unicode)
+		if err != nil {
+			res = settleDone // the caller reads the screen again
+			return true
+		}
+		cur := strings.Join(sh.lines(), "\n")
+		if cur != prev {
+			prev, changed = cur, time.Now()
+			return false
+		}
+		if time.Since(changed) >= answerQuiet {
+			res = settleDone
+			return true
+		}
+		return false
+	})
+	return res
+}
+
+// settleResult is why settleAfterAnswer ended.
+type settleResult int
+
+const (
+	settleDone        settleResult = iota // waits for input again, quiet, program ended or read failed
+	settleTimeout                         // the screen kept changing for answerSettle
+	settleStopped                         // the program stopped elsewhere (breakpoint, READY, error)
+	settleInterrupted                     // stop or pause came from the agent
+)
 
 // compactLines drops the trailing blanks of every row and the empty rows at
 // the end, so the screen of the answer is short.

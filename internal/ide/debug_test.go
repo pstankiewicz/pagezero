@@ -193,3 +193,31 @@ func TestDebugReadsRegistersAndMemory(t *testing.T) {
 		}
 	}
 }
+
+func TestDebugPokeMemory(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 end\n"}, basicProject)
+	fake := idetest.New()
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	d := r.ctl.Debug()
+	if d != nil {
+		if _, err := d.PokeMemory(0x400, []byte{1}); !errors.Is(err, ErrNoSession) {
+			t.Fatalf("no session: %v", err)
+		}
+	}
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	d = r.ctl.Debug()
+	// running: the write halts and goes on
+	b, err := d.PokeMemory(0x400, []byte{0x41, 0x42})
+	if err != nil || len(b) != 2 || b[0] != 0x41 || b[1] != 0x42 || fake.Mem[0x401] != 0x42 {
+		t.Fatalf("poke %x, %v", b, err)
+	}
+	for _, c := range []struct {
+		addr uint16
+		n    int
+	}{{0, 0}, {0, MaxReadMemory + 1}, {0xFFFF, 2}} {
+		if _, err := d.PokeMemory(c.addr, make([]byte, c.n)); err == nil {
+			t.Errorf("poke %04x+%d: no error", c.addr, c.n)
+		}
+	}
+}

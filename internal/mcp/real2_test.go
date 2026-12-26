@@ -42,6 +42,19 @@ func TestRealDriveAnswerKeysGet(t *testing.T) {
 	}
 }
 
+// R71-B1: the program ends right after the last key; the answer reports the
+// stop at READY, not a screen that kept changing.
+func TestRealDriveAnswerKeysStopAfterLastKey(t *testing.T) {
+	r := driveRig(t, "10 get a$:if a$=\"\" goto 10\n20 print \"got \";a$\n30 end\n")
+	if run := r.ok("run", map[string]any{"stop_at_ready": true}); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	out := r.ok("answer_keys", map[string]any{"keys": []string{"v"}, "max_answers": 1, "timeout_seconds": 60})
+	if msg, _ := out["message"].(string); strings.Contains(msg, "kept changing") || out["state"] == nil {
+		t.Fatalf("%v", out)
+	}
+}
+
 func TestRealDriveAnswerKeysInput(t *testing.T) {
 	r := driveRig(t, "10 input a$:print \"i=\";a$:n=n+1:if n<3 then 10\n20 print \"fin\"\n30 goto 30\n")
 	if run := r.ok("run", nil); run["started"] != true {

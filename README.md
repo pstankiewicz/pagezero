@@ -95,6 +95,7 @@ The full list, with every menu and setting, is in the [user manual](docs/manual.
 - Structured BASIC: constant `if` conditions emit no test, `const` takes constant expressions, `var const` declares a constant that stays a variable, constant arithmetic is folded, shorter code, and fewer false warnings.
 
 - 1.10.1: MCP `run` never leaves VICE stopped after `warp` or `ti` and keeps your breakpoints; answers from a stopped emulator are clear; profiles carry file names and SUB spans.
+- 1.10.2: MCP `write_memory` and `basic_heap`; stops show the ROM routine and BASIC line; BASIC-only calls pick the BASIC target; long VICE monitor lines work in profiles; `answer_keys` waits for the last key.
 
 The full list is in the [changelog](CHANGELOG.md).
 
@@ -232,8 +233,8 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.10.1** (2026-12-25); see the
-[changelog](CHANGELOG.md). 1.10.1 fixes MCP `run` with `warp` and `ti`. 1.10 shows the cost of every BASIC line in the
+Version **1.10.2** (2026-12-26); see the
+[changelog](CHANGELOG.md). 1.10.2 adds MCP `write_memory` and `basic_heap` and fixes several MCP stop, profile and key issues. 1.10.1 fixes MCP `run` with `warp` and `ti`. 1.10 shows the cost of every BASIC line in the
 editor and profiles BASIC programs (exactly on the built-in emulator), gives
 agents `basic_cost`, `profile` and `answer_keys`, and makes structured BASIC
 fold constants and produce shorter code. 1.9 gives AI agents screen, typing and listing

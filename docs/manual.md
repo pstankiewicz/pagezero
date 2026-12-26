@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.1. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.2. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -558,6 +558,15 @@ never trusts a folder by itself, and the agent has no tool for it.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
   assembler and reports bytes and cycles of every instruction.
+- Which target. `pagezero.toml` has no default-target setting, so a call with
+  no `target` takes the first target. `run` says so: with more than one target
+  its answer has `other_targets` and a `target_note`, and `target` is the one
+  that started (at most 20 others are listed, with `other_targets_count`).
+  `profile` on VICE without `target` measures that target. A call that needs BASIC (`listing`, `basic_cost`, and `profile`
+  with a span or `basic_lines` true) takes the first BASIC or structured BASIC
+  target instead. When the project has none, the error lists the targets with
+  their languages; when the `target` you gave is not BASIC, it lists the BASIC
+  targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
   false: a plain run; `warp` true takes the speed limit off through the
   monitor once the program is loaded, until a run with `warp` false or `stop`;
@@ -587,7 +596,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   debugger stopped at a breakpoint or an error (during the boot too) ends the
   wait at once: `run` returns `started: true` with the stop in `session`;
   `stop`, `pause`, `resume`, `registers`, `read_memory`
-  (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
+  (1 to 4096 bytes), `write_memory` (`address` and `bytes` as hex; spaces separate
+  groups of whole bytes, so `1 2` is refused, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
+  the I/O area; it works on a running program, which is halted for the write
+  and goes on, and on a stopped one, which stays stopped; the answer has the
+  bytes read back; it needs `run` first, refuses a range past `$FFFF`, and
+  game test files have no poke step yet), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
 - Knowing when a BASIC program has finished: `run` with `stop_at_ready`
@@ -661,7 +675,8 @@ never trusts a folder by itself, and the agent has no tool for it.
   When the emulator is stopped (a breakpoint, a pause) `wait_for_screen`
   reads the screen once: the text is found as when it runs; if it is not
   there the answer is at once an error with the state and the program counter
-  that says to call `resume`, instead of waiting for a screen that cannot change.
+  that says to call `resume`, instead of waiting for a screen that cannot change;
+  a stop that comes during the wait ends it the same way.
   The blinking cursor does not count: its cell is compared without the reverse
   bit, so `stable_ms` matches at INPUT and READY.
   With `warp` true the emulator runs without its speed limit while waiting
@@ -706,6 +721,11 @@ never trusts a folder by itself, and the agent has no tool for it.
   (`until_text`, `max_answers`, `timeout`, `stopped` when something else
   stopped the program, `interrupted`), the counts and the screen (rows with
   text). Your own breakpoint at one of the two addresses makes it refuse.
+  After the last answer it waits (up to 3 seconds) until the program waits for
+  input again or the screen has been quiet for 0.4 seconds, so the screen
+  shows the last key's result. If the program stopped meanwhile (a breakpoint,
+  READY, an error) the reason is `stopped` with its `state`; if only the screen
+  kept changing, `message` says it may be from before the last key ran.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
@@ -813,6 +833,17 @@ never trusts a folder by itself, and the agent has no tool for it.
   cannot be told: every start of the line starts the span, and the answer
   says so. A SUB that fits in one BASIC line has no exit of its own
   and `sub` says so; read its cycles in `subs`.
+- `basic_heap`: a read-only check of the stopped C64's BASIC V2 memory, on VICE
+  and on the built-in emulator. It reads the pointers at `$2B`-`$38`, walks the
+  variable table and the array table, and checks the string descriptors (a
+  pointer must lie in the string area, `FRETOP` to `MEMSIZ`, or in the program
+  text), the names, the array header sizes and that the chained array sizes
+  add up to `STREND`. The answer has the pointers, counts and sizes by type,
+  the string area in use, the free bytes, and the first 20 problems with
+  addresses. It is meant for a program that hangs in BASIC's garbage collection.
+  Every stop report (`pause`, `wait_stop`, `step`) of a C64 in a ROM routine
+  also has `rom_routine` (`GARBAG $B526`; not for a cartridge target) and, when
+  BASIC runs, `basic_line` (CURLIN, `$39`/`$3A`). Slow reads leave them out.
 
 **After an upgrade, restart the MCP client.** A client may keep the tool
 schemas it read from the old `pagezero` (some, Claude Code among them, still
@@ -1066,6 +1097,9 @@ PageZero. The full list is in `CHANGELOG.md`.
 - 1.10.1 (2026-12-25): MCP `run` never leaves VICE stopped after `warp` or
   `ti` and keeps your breakpoints, clear answers from a stopped emulator,
   and file names and SUB spans in profiles.
+- 1.10.2 (2026-12-26): MCP `write_memory` and `basic_heap`, ROM routine and
+  BASIC line in stops, BASIC-only calls pick the BASIC target, long VICE
+  monitor lines in profiles, and `answer_keys` waits for the last key.
 
 
 ## 4. A first session

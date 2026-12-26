@@ -94,7 +94,7 @@ var toolListing = &tool{
 		"source_lines (each .sbas line and the BASIC line it became) and variables (each long name and its two-letter " +
 		"BASIC name, PROC and FUNCTION locals as proc.name).",
 	schema: obj(map[string]any{
-		"target": strProp("Target name. Default: the first target.", 100),
+		"target": strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -103,7 +103,7 @@ var toolListing = &tool{
 		if r := decode(args, &a); r != nil {
 			return r
 		}
-		ws, r := s.openWith(ctx, a.Target)
+		ws, r := s.openBasic(ctx, a.Target)
 		if r != nil {
 			return r
 		}

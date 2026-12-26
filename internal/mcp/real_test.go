@@ -190,3 +190,31 @@ func TestRealWaitForScreenAfterBoot(t *testing.T) {
 		t.Fatalf("shade %q", l)
 	}
 }
+
+// write_memory against a real VICE: a running program is poked and goes on,
+// and the bytes come back.
+func TestRealWriteMemory(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 print \"hello\"\n20 goto 20\n",
+		"src/game.asm":  realGame,
+	})
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	if got := r.ok("wait_for_screen", map[string]any{"text": "hello", "timeout_seconds": 60}); got["found"] != true {
+		t.Fatalf("hello %v", got)
+	}
+	got := r.ok("write_memory", map[string]any{"address": "$C000", "bytes": "12 34 56"})
+	if got["hex"] != "123456" || got["matches"] != true {
+		t.Fatalf("write_memory %v", got)
+	}
+	// the program still runs: a second write works, and pause then reads it
+	r.ok("write_memory", map[string]any{"address": 0xC001, "bytes": "ab"})
+	r.ok("pause", nil)
+	mem := r.ok("read_memory", map[string]any{"address": "$C000", "length": 3})
+	if mem["hex"] != "12ab56" {
+		t.Fatalf("read_memory %v", mem)
+	}
+	r.ok("stop", nil)
+}

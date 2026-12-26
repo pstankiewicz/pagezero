@@ -10,6 +10,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-26
+
+### Fixed
+
+- VICE `profile` no longer fails with "unexpected text from the monitor: a line of 714 bytes": lines that are not table rows are skipped, and an unreadable answer names its command (`prof flat`, `prof disass`). MCP `answer_keys` waits after the last answer until the program waits for input again or the screen is quiet, else says the screen may be from before the last key. Manual 3.5.
+- MCP: `answer_keys` reports a stop after the last key (`stopped`, `state`) or an interrupt, not "kept changing"; VICE `profile` uses the target `run` started; `basic_line` only for BASIC; `rom_routine` once, not for cartridges; stop reads time out after 1 s; `wait_for_screen` ends on a stop; `write_memory` bytes are whole-byte groups. Manual 3.5.
+
+### Added
+
+- MCP `basic_heap` checks a stopped C64's BASIC pointers, variable and array tables and string descriptors, with counts, free memory and the first problems. Stop reports in a ROM routine name it (`rom_routine`) and give the BASIC line (`basic_line`). Manual 3.5.
+- MCP tool `write_memory`, the counterpart of `read_memory`: `address` and `bytes` (hex, spaces allowed, 1 to 4096) are written into the CPU's view of memory of a VICE or built-in session, running (halted for the write, then it goes on) or stopped, and the bytes read back are returned. Manual 3.5.
+
+### Changed
+
+- MCP calls that need BASIC (`listing`, `basic_cost`, `profile` with a span or `basic_lines`) default to the first BASIC target, not the first target. Errors name the targets or the BASIC targets (`pass target "main"`). `run` without `target` still starts the first target and now lists `other_targets`. Manual 3.5.
+
 ## [1.10.1] - 2026-12-25
 
 ### Fixed
