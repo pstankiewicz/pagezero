@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `basic_heap` has a `stack` object for a paused C64: SP, bytes used and free, the BASIC FOR and GOSUB frames with their lines and loop variables, and a note when under 16 bytes are free (a `?OUT OF MEMORY` then comes from the CPU stack, not the heap). `mark: true` fills the unused stack with a pattern, and a later call reports the lowest stack pointer reached (an estimate). Manual 3.5.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added

@@ -869,6 +869,16 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   add up to `STREND`. The answer has the pointers, counts and sizes by type,
   the string area in use, the free bytes, and the first 20 problems with
   addresses. It is meant for a program that hangs in BASIC's garbage collection.
+  The answer also has a `stack` object for the 6502 stack (`$0100`-`$01FF`) of
+  a paused program: `sp`, `used_bytes`, `free_bytes`, and for BASIC V2 the FOR
+  and GOSUB frames (innermost first, each with its BASIC line, a FOR with its
+  variable name and a negative step), found by tiling the bytes above SP up to
+  `$01FB`; a frame that fails the checks is not listed. Under 16 free bytes a
+  `note` says that a `?OUT OF MEMORY` comes from the stack, not the heap.
+  `mark: true` fills the unused stack (`$0110` up to 8 bytes below SP) with
+  `$55`; resume, and a later `basic_heap` has `stack.low_water` with the lowest
+  stack pointer reached since. That is an estimate: a byte the program wrote
+  with `$55` itself counts as untouched, and the mark stops at `$0110`.
   Every stop report (`pause`, `wait_stop`, `step`) of a C64 in a ROM routine
   also has `rom_routine` (`GARBAG $B526`; not for a cartridge target) and, when
   BASIC runs, `basic_line` (CURLIN, `$39`/`$3A`). Slow reads leave them out.

@@ -37,6 +37,8 @@ type runState struct {
 	gate, gateOpen bool
 	// vprof is a VICE profile the profile tool started (profile.go).
 	vprof *viceProfile
+	// stackMark is the stack fill of basic_heap's mark (stackcheck.go).
+	stackMark *stackMark
 	// ranTarget is the target the last run started (empty: none yet).
 	ranTarget string
 	// cartRun says that the last run started a cartridge target, whose
