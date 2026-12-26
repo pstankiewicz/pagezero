@@ -77,6 +77,9 @@ func Message(tr Translator, p toolchain.Diagnostic) (string, bool) {
 	case CodeEmpty:
 		d["PC"] = arg(1)
 		return tr.TF("t65_empty", d), true
+	case CodeUnderROM:
+		d["PC"], d["ROM"] = arg(1), arg(2)
+		return tr.TF("t65_under_rom", d), true
 	case CodeROM:
 		d["PC"], d["ROM"] = arg(1), arg(2)
 		return tr.TF("t65_rom", d), true

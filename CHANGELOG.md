@@ -22,6 +22,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- `vars.toml`: the error for a name used twice says that names are global over all groups, also exclusive ones (one symbol per name in the include file), and the manual says so. Manual 8.13.
+- Assembler check "called with JSR but runs on into ...": a comment with `@fallthrough`, `falls through`, `fall through` or `fallthrough` on the routine's last code line (or the comment lines below it) marks the run-on as intended and silences it. Manual 7.
+- Unit tests: a routine in RAM under a ROM that is switched on (`$A000` and above, `$01` = `$37`) fails at once and names the ROM and the fix (`mem[$01]=$35` as start value), instead of "an endless loop?". Manual 10.1.
 - Game tests: `target` in a test file works in MCP `game_test` (each file is built and run on its own target; a call that names another target gives an error row), and the IDE refuses a test whose target is not the one last built. The `screen` assertion reads the text screen where `$DD00` and `$D018` put it, not always `$0400`. Manual 10.1a, 3.5.
 - MCP `answer_keys` checks `until_text` before it feeds each answer: when the text is already on the screen at the next GET or INPUT, it stops with the program waiting and that key not given (it used to answer one wait too many). Manual 3.5.
 - MCP `answer_keys` no longer returns while the program is still handling the last key: after the last answer it waits for the program to wait for input again (up to 3 s) instead of trusting a screen quiet for 0.4 s, which a BASIC program computing without printing passed, so the next call found one more turn done. Keys of the last answer that the program has not read are taken out of the buffer at return, `answers` counts only answers read in full, the result has `buffer_left`, and the program is no longer left stopped at a hook breakpoint after the call. Manual 3.5.

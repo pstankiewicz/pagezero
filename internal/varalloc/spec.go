@@ -535,7 +535,7 @@ func Parse(data []byte) (*Spec, []toolchain.Diagnostic) {
 			name = ""
 		default:
 			if first, dup := seen[name]; dup {
-				out = append(out, diag(kl("name"), toolchain.Error, KeyDupName, fmt.Sprintf("the name %q is used twice", name), name, strconv.Itoa(first)))
+				out = append(out, diag(kl("name"), toolchain.Error, KeyDupName, fmt.Sprintf("the name %q is used twice (names are global over all groups, also exclusive ones: the include file has one symbol per name)", name), name, strconv.Itoa(first)))
 				name = ""
 			} else {
 				seen[name] = kl("name")

@@ -402,3 +402,25 @@ func TestRunCancelLatencyAndBudget(t *testing.T) {
 		t.Fatalf("first: %+v", r)
 	}
 }
+
+// A routine in RAM below a ROM that is switched on fails at once and names
+// the ROM; a start value for $01 switches the ROM off.
+func TestRunRoutineUnderROM(t *testing.T) {
+	src := `* = $a000
+; @test "under basic" call work expect a=$07
+; @test "banked out" call work mem[$01]=$35 expect a=$07
+work	lda #7
+	rts
+`
+	res := runAll(t, src, fakeROMs())
+	if r := res[0]; r.Status != Error || r.Code != CodeUnderROM || r.Args[0] != "$A000" || r.Args[1] != "BASIC" {
+		t.Fatalf("under basic: %+v", r)
+	}
+	if r := res[1]; r.Status != Pass {
+		t.Fatalf("banked out: %+v", r)
+	}
+	// without ROMs everything is RAM and nothing is under a ROM
+	if r := runAll(t, src, nil)[0]; r.Status != Pass {
+		t.Fatalf("no roms: %+v", r)
+	}
+}

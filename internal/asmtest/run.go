@@ -52,6 +52,7 @@ const (
 	CodeJam       = "t65_jam"       // Args: opcode, PC
 	CodeBRK       = "t65_brk"       // Args: PC
 	CodeEmpty     = "t65_empty"     // Args: PC
+	CodeUnderROM  = "t65_under_rom" // Args: PC, "BASIC", "KERNAL", "CHAR" or "IO"
 	CodeROM       = "t65_rom"       // Args: PC, "BASIC" or "KERNAL"
 	CodeLabel     = "t65_label"     // Args: label
 	CodeAmbiguous = "t65_ambiguous" // Args: label
@@ -339,8 +340,20 @@ func (m *machine) run(ctx context.Context, t *Test, lookup func(string) []int64)
 			return fail(r.code, r.args...)
 		}
 	}
+	if rom := m.romAt(call); rom != "" && m.isKnown(call) {
+		// the code is in RAM below a ROM that is switched on: the CPU would
+		// run the ROM instead
+		return fail(CodeUnderROM, hex16(call), rom)
+	}
 	o := m.call(ctx, call, t.Limit)
 	res.Cycles = o.cycles
+	if o.code == CodeLimit && m.romAt(c.PC) != "" {
+		// stopped inside a ROM while the routine sits below one: it was
+		// switched on while the test ran
+		if rom := m.romAt(call); rom != "" && m.isKnown(call) {
+			return fail(CodeUnderROM, hex16(call), rom)
+		}
+	}
 	switch {
 	case o.code == CodeROM:
 		res.Status, res.Code, res.Args = NeedsROM, o.code, o.args
