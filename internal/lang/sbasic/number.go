@@ -343,7 +343,8 @@ func (c *compiler) number() {
 }
 
 // backJumpChecks reports the loop ends whose jump back makes BASIC V2 search
-// many lines from the start of the program (see basic.LoopScanWarn).
+// many lines from the start of the program (see basic.LoopScanWarn). The
+// message depends on what stands in front of the loop: SUB bodies or not.
 func (c *compiler) backJumpChecks(groups []group, labelGroup, numbers map[string]int) {
 	if len(c.backs) == 0 {
 		return
@@ -352,6 +353,18 @@ func (c *compiler) backJumpChecks(groups []group, labelGroup, numbers map[string
 	for gi, g := range groups {
 		for _, k := range g.items {
 			groupOf[k] = gi
+		}
+	}
+	// subLines[g] is how many of the BASIC lines before line group g hold SUB,
+	// PROC or FUNCTION bodies (a line counts when any of its items does).
+	subLines := make([]int, len(groups)+1)
+	for gi, g := range groups {
+		subLines[gi+1] = subLines[gi]
+		for _, k := range g.items {
+			if c.items[k].inSub {
+				subLines[gi+1]++
+				break
+			}
 		}
 	}
 	for _, b := range c.backs {
@@ -366,7 +379,17 @@ func (c *compiler) backJumpChecks(groups []group, labelGroup, numbers map[string
 		if lines < basic.LoopScanWarn {
 			continue
 		}
-		c.problem(b.at, Info, CodeLoopJump, "sb_loop_jump", b.kw, itoa(c.opts.Start+tg*c.opts.Step), itoa(lines), itoa(basic.ScanCycles(lines)))
+		to, cyc := itoa(c.opts.Start+tg*c.opts.Step), itoa(basic.ScanCycles(lines))
+		// When most of the lines in front of the loop are SUB, PROC or
+		// FUNCTION bodies (the compiler keeps them where they are written, so
+		// a program that declares its SUBs first has them before the main
+		// code), "move the loop earlier" cannot be done: the loop is the main
+		// loop. Then the advice is to write the SUBs after the main loop.
+		if subs := subLines[tg]; subs*2 >= lines {
+			c.problem(b.at, Info, CodeLoopJump, "sb_loop_jump_subs", b.kw, to, itoa(lines), cyc, itoa(subs))
+			continue
+		}
+		c.problem(b.at, Info, CodeLoopJump, "sb_loop_jump", b.kw, to, itoa(lines), cyc)
 	}
 }
 

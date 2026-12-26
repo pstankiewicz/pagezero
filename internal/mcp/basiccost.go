@@ -280,7 +280,7 @@ func costBackJumps(sb *strings.Builder, out map[string]any, st *basiccost.Static
 		all = all[:top]
 	}
 	out["back_jumps"] = all
-	out["back_jump_note"] = "A GOTO, GOSUB or THEN to a line at or below its own makes BASIC V2 search from the first line of the program (FNDLIN), about 60 cycles for each line looked at, target included, on every jump (counted from the ROM loop, not measured). FOR ... NEXT has no such search. Each line carries back_jump too. A jump forward searches from the running line and is not counted."
+	out["back_jump_note"] = "A GOTO, GOSUB or THEN to a line at or below its own makes BASIC V2 search from the first line of the program (FNDLIN), about 55 cycles for each line looked at, target included, on every jump (counted from the ROM loop, not measured). FOR ... NEXT has no such search. Each line carries back_jump too. A jump forward searches from the running line and is not counted."
 	fmt.Fprintf(sb, "jumps back: %d; the dearest:\n", out["back_jump_count"])
 	for _, b := range all {
 		where := ""

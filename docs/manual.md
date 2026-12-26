@@ -878,7 +878,7 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   project file (an include), `max_lines` caps the list (default 300, at most
   2000). A line with a jump back (GOTO, GOSUB or THEN to a line at or below
   it, which BASIC V2 finds by searching from the first line of the program)
-  has `back_jump` (`to_line`, `lines_scanned`, `cycles`, about 60 per line
+  has `back_jump` (`to_line`, `lines_scanned`, `cycles`, about 55 per line
   looked at), and `back_jumps` lists the dearest `top` of them with their
   source lines. `profile` adds a measured run:
   - `"builtin"` builds and runs the program headless on the built-in
@@ -2221,10 +2221,18 @@ test, unless a constant settles it whatever the rest is: `debug and key$ = "!"`
 with `const debug = 0` is false (BASIC's `and` with 0 is always 0) and
 `x > 1 or debug` with `const debug = 1` is true, so the block of the first is
 dropped and the second loses its test. The rest of the condition is then never
-run, so this holds only when it has no side effect: variables, arrays,
-numbers, strings and `abs`, `int`, `sgn`, `len`, `asc`, `val`, `left$`,
-`right$`, `mid$`, `chr$`, `str$`, `ti`, `ti$`, `st`. A `rnd`, `peek`, `fn`
-or a `function` call keeps the test, and so does a constant that is not a whole number or is outside -32768 to 32767 (the C64 truncates it or stops with ?ILLEGAL QUANTITY). This works in `if`, in the first
+run, so this holds only when the whole condition can never raise an error or
+change anything. The operands of `and`, `or` and `not` must be comparisons or
+whole constants within -32768 to 32767, wherever they stand in the condition
+(a bare variable may hold 40000, and the C64 then stops with ?ILLEGAL
+QUANTITY); a comparison takes two numbers or two strings; numbers are
+constants, plain numeric variables, `ti`, `st`, `abs`, `int`, `sgn` and unary
+minus; strings are constants and plain string variables. Arrays, arithmetic
+(overflow, division by zero), `sqr`, the string functions, `rnd`, `peek`, `fn`
+and `function` calls keep the test, and so does a constant that is not a whole
+number or is outside the 16-bit range. A variable that only the dropped part
+used is not created: that shows only in `fre` and the order of the variable
+table, never in a value. This works in `if`, in the first
 `elseif`s that are still folded, and in the one-line `if`. The dropped lines of a block are not compiled at all, so their mistakes
 and warnings are not reported either. The text after `then` of a dropped
 one-line `if` is checked (a label that does not exist, an `else` there) but
@@ -2281,13 +2289,17 @@ loop needs a test before it when the value can be too small
 **Loops that jump back search the program.** `DO ... LOOP`, `WHILE ... WEND`
 and `REPEAT ... UNTIL` end in a GOTO to the loop's first line. BASIC V2 finds a
 line below the running one by following the line links from the first line of
-the program (the ROM's FNDLIN), about 60 cycles for each line looked at, on
+the program (the ROM's FNDLIN), about 55 cycles for each line looked at, on
 every turn. `FOR ... NEXT` has no such search. When the loop starts 200 or more
-BASIC lines into the program (12000 cycles, over half a PAL frame) the compiler
+BASIC lines into the program (11000 cycles, over half a PAL frame) the compiler
 reports an information message at the `LOOP`, `WEND` or `UNTIL` with the number
-of lines and the cycles. Use `FOR ... NEXT` when the count is known, or move the
-loop earlier in the program. The 60 cycles are counted from the ROM loop, not
-measured. `basic_cost` (and the cost gutter's tooltip) gives the same figure
+of lines and the cycles. Use `FOR ... NEXT` when the count is known. When most
+of the lines in front of the loop are `SUB`, `PROC` or `FUNCTION` bodies (the
+loop is the main loop and the subroutines are written first), the message says
+so and suggests writing them after the main loop, after `END`: the compiler
+keeps them where they are written. The 55 cycles are counted from the ROM loop
+($A617-$A63E: 55 when the line number's high byte is below the target's, 65
+when equal), not measured. `basic_cost` (and the cost gutter's tooltip) gives the same figure
 for every GOTO, GOSUB or THEN that jumps back.
 
 **Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
