@@ -128,7 +128,9 @@ func (c *compiler) foldPartial(cond []tok) (truth, ok bool) {
 func (c *compiler) foldTerm(term []tok) (truth, ok bool) {
 	f := &folder{c: c, toks: term, strict: true}
 	if v := f.or(); !f.bad && f.pos == len(f.toks) && !v.str {
-		return v.n != 0, true
+		// AND and OR take 16-bit operands: 40000 is ?ILLEGAL QUANTITY on the C64
+		_, in := word16(v)
+		return v.n != 0 && in, in
 	}
 	for _, part := range splitKw(term, "and") {
 		if len(part) == 0 {
@@ -141,8 +143,13 @@ func (c *compiler) foldTerm(term []tok) (truth, ok bool) {
 			}
 		}
 		g := &folder{c: c, toks: part, strict: true}
-		if v := g.not(); !g.bad && g.pos == len(g.toks) && !v.str && v.n == 0 {
-			return false, true
+		if v := g.not(); !g.bad && g.pos == len(g.toks) && !v.str {
+			if _, in := word16(v); !in {
+				return false, false
+			}
+			if v.n == 0 {
+				return false, true
+			}
 		}
 	}
 	return false, false

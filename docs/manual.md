@@ -2144,7 +2144,7 @@ dropped and the second loses its test. The rest of the condition is then never
 run, so this holds only when it has no side effect: variables, arrays,
 numbers, strings and `abs`, `int`, `sgn`, `len`, `asc`, `val`, `left$`,
 `right$`, `mid$`, `chr$`, `str$`, `ti`, `ti$`, `st`. A `rnd`, `peek`, `fn`
-or a `function` call keeps the test. This works in `if`, in the first
+or a `function` call keeps the test, and so does a constant that is not a whole number or is outside -32768 to 32767 (the C64 truncates it or stops with ?ILLEGAL QUANTITY). This works in `if`, in the first
 `elseif`s that are still folded, and in the one-line `if`. The dropped lines of a block are not compiled at all, so their mistakes
 and warnings are not reported either. The text after `then` of a dropped
 one-line `if` is checked (a label that does not exist, an `else` there) but

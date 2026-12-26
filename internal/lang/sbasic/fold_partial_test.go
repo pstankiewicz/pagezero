@@ -53,3 +53,18 @@ func TestConstIfPartialParenNotWrapping(t *testing.T) {
 		t.Errorf("dropped: %s", got)
 	}
 }
+
+func TestConstIfPartialOperandRange(t *testing.T) {
+	// not 16-bit, or not whole: the C64 raises an error or truncates, so the test stays
+	for _, cond := range []string{"x or 40000", "x and 40000 and 0", "x or 0.5", "x and 0.5", "x or -32769"} {
+		src := "if " + cond + " then\n  print 7\nend if\n"
+		if got := strings.Join(listing(t, src), "\n"); !strings.Contains(got, "then") || !strings.Contains(got, "print 7") {
+			t.Errorf("%q folded: %s", cond, got)
+		}
+	}
+	// in range: decided
+	src := "if x or 32767 then\n  print 7\nend if\nprint 8\n"
+	eqLines(t, listing(t, src), []string{"10 print 7:print 8"})
+	src = "if x and -32768 and 0 then\n  print 7\nend if\nprint 8\n"
+	eqLines(t, listing(t, src), []string{"10 print 8"})
+}
