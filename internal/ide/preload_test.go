@@ -2,12 +2,14 @@ package ide
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
 )
 
 func preloadProject(t *testing.T) *project.Project {
@@ -56,5 +58,37 @@ func TestResolvePreload(t *testing.T) {
 	}
 	if err := CheckPreload(blocks[:1], filepath.Join(p.Root, "x.prg"), "main"); err == nil || !strings.Contains(err.Error(), "overlaps the program") {
 		t.Errorf("overlap with the program: %v", err)
+	}
+}
+
+// Run of a chosen program (Disk tab, graphics editor) in a project whose
+// target has a `preload` key: the key belongs to the target, not to the
+// chosen program, so the run is not refused (audit 74, B2).
+func TestChosenProgramIgnoresTheTargetsPreload(t *testing.T) {
+	toml := "[[targets]]\nname = \"main\"\nsources = [\"a.bas\"]\npreload = [\"lib\"]\n[[targets]]\nname = \"lib\"\nsources = [\"b.bas\"]\n"
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n", "b.bas": "10 print 2\n"}, toml)
+	prg := filepath.Join(t.TempDir(), "game.prg")
+	if err := os.WriteFile(prg, []byte{0x01, 0x08, 0, 0, 0}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.ctl.deps.StartProgram = func(context.Context, Session, string) error { return nil }
+	for _, p := range []string{prg, "/x/game.d64"} {
+		if st := r.job(Job{Target: "main", Program: p}); st.Kind != KindRunning {
+			t.Fatalf("%s: status %+v err %v", p, st, st.Err)
+		}
+	}
+}
+
+// The errors of a preload carry a key and the values of the message, so the
+// UI words them in its language; Error stays the English text.
+func TestPreloadErrorsAreKeyed(t *testing.T) {
+	p := preloadProject(t)
+	_, err := ResolvePreload(context.Background(), p, "main", []PreloadSpec{{Target: "nope"}}, nil)
+	var k *toolchain.Keyed
+	if !errors.As(err, &k) || k.Key != "preload_no_target" || !strings.HasPrefix(k.Arg, "nope"+toolchain.ArgSep) {
+		t.Fatalf("%#v %v", k, err)
+	}
+	if !strings.Contains(err.Error(), "does not exist") {
+		t.Error(err)
 	}
 }

@@ -39,7 +39,8 @@ type runState struct {
 	vprof *viceProfile
 	// stackMark is the stack fill of basic_heap's mark (stackcheck.go).
 	stackMark *stackMark
-	// ranTarget is the target the last run started (empty: none yet).
+	// ranTarget is the target the last run started (empty: none yet),
+	// guarded by cmu (setRanTarget, ranTargetNow).
 	ranTarget string
 	// chain is the last comparison of the BASIC text in memory with the
 	// targets' outputs (basicchain.go), guarded by cmu.
@@ -158,6 +159,13 @@ func regsJSON(r debugger.Registers) map[string]any {
 
 // stateJSON describes the debug session: running or stopped, and where.
 func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
+	return s.stateJSONOpt(ctx, d, true)
+}
+
+// stateJSONOpt is stateJSON; build says whether the BASIC chain match may
+// build targets (a control tool runs beside the tool in the slot and must
+// not start a build of its own).
+func (s *Server) stateJSONOpt(ctx context.Context, d *ide.Debug, build bool) map[string]any {
 	st := d.Status()
 	m := map[string]any{"state": strings.ToLower(st.State.String())}
 	if st.Err != "" {
@@ -174,7 +182,7 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		m["registers"] = regsJSON(sp.Registers)
 		heapROMStop(ctx, d, m, sp.PC, s.cartRun)
 		if !sp.HasLine {
-			s.basicChain(ctx, d, m)
+			s.basicChain(ctx, d, m, build)
 		}
 	}
 	return m
@@ -309,7 +317,7 @@ var toolRun = &tool{
 			return errResult("Stopped by a stop or pause call while building and starting.")
 		}
 		st := ctl.Status()
-		s.ranTarget = ws.Target()
+		s.setRanTarget(ws.Target())
 		s.cartRun = false
 		if t, ok := ws.Project().Target(ws.Target()); ok {
 			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
@@ -460,7 +468,7 @@ var toolPause = &tool{
 			d.Pause()
 			s.wait(ctx, 5*time.Second, func() bool { return d.Status().Stopped() })
 		}
-		return okResult(s.stateJSON(ctx, d))
+		return okResult(s.stateJSONOpt(ctx, d, false))
 	},
 }
 

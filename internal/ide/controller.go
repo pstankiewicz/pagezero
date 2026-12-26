@@ -870,6 +870,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		set.Emulator.Video = job.Video
 	}
 	buildFn := c.deps.Build
+	realBuild := c.deps.Build // builds the targets a preload names, also when Program replaces buildFn
 	if job.Restart {
 		// Restart Program builds first (an incremental build, cheap when no
 		// source changed) so it never starts a stale program, for example
@@ -980,22 +981,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
 	var blocks []preload.Block // put into RAM before the program starts
-	if specs := PreloadSpecs(job.Project, job.Target, job.Preload); len(specs) > 0 {
+	// A chosen program (Disk tab, graphics editor) is not the target: the
+	// `preload` key of the target does not apply to it.
+	preloadOf := job.Target
+	if job.Program != "" {
+		preloadOf = ""
+	}
+	if specs := PreloadSpecs(job.Project, preloadOf, job.Preload); len(specs) > 0 {
 		var err error
-		blocks, err = ResolvePreload(ctx, job.Project, job.Target, specs, func(name string) (string, error) {
-			r, err := buildFn(ctx, job.Project, name, bopts)
-			if err != nil {
-				return "", err
-			}
-			if !r.OK {
-				e, _ := count(r.Diagnostics)
-				return "", fmt.Errorf("it does not build (%d errors)", e)
-			}
-			return r.Output, nil
-		})
-		if err == nil {
-			err = CheckPreload(blocks, res.Output, job.Target)
-		}
+		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, realBuild, bopts, res.Output)
 		if err != nil {
 			if ctx.Err() != nil {
 				return cancelled
@@ -1003,12 +997,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return fail(&RunError{Err: err})
 		}
 		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 || !mach.IsC64() {
-			return fail(&RunError{Err: errors.New("preload runs on the C64, on VICE or the built-in emulator; this machine cannot do it")})
+			return fail(&RunError{Err: preload.Err("preload_machine", "preload runs on the C64, on VICE or the built-in emulator; this machine cannot do it")})
 		}
 		if !(job.Debug && job.Builtin != nil && builtinWhy == nil) {
 			// VICE puts the blocks in at BASIC's RUN: the program has to start there.
 			if s, _, ok := outputRange(res.Output); ok && s != int(mach.BasicStart) {
-				return fail(&RunError{Err: fmt.Errorf("preload on VICE needs a program that starts with BASIC's RUN; %s loads at $%04X, not $%04X", job.Target, s, mach.BasicStart)})
+				return fail(&RunError{Err: preload.Err("preload_vice_basic", "preload on VICE needs a program that starts with BASIC's RUN; %s loads at %s, not %s", job.Target, fmt.Sprintf("$%04X", s), fmt.Sprintf("$%04X", mach.BasicStart))})
 			}
 		}
 	}
@@ -2188,4 +2182,24 @@ func (c *Controller) endGuestBoot(ctx context.Context, sess Session, settle bool
 	}
 	c.resume(ctx, sess)
 	return nil
+}
+
+// resolveRunPreload builds what specs name (with build, which builds a
+// target) and checks the blocks against the program output of the run.
+func resolveRunPreload(ctx context.Context, p *project.Project, target string, specs []PreloadSpec, builder func(context.Context, *project.Project, string, build.Options) (*build.Result, error), bopts build.Options, output string) ([]preload.Block, error) {
+	blocks, err := ResolvePreload(ctx, p, target, specs, func(name string) (string, error) {
+		r, err := builder(ctx, p, name, bopts)
+		if err != nil {
+			return "", err
+		}
+		if !r.OK {
+			e, _ := count(r.Diagnostics)
+			return "", fmt.Errorf("it does not build (%d errors)", e)
+		}
+		return r.Output, nil
+	})
+	if err == nil {
+		err = CheckPreload(blocks, output, target)
+	}
+	return blocks, err
 }

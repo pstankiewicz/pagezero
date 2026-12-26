@@ -2,8 +2,6 @@ package ide
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -60,7 +58,7 @@ func ResolvePreload(ctx context.Context, p *project.Project, self string, specs 
 		var path, name string
 		switch {
 		case s.Target != "" && s.File != "":
-			return nil, errors.New("a preload item names a target or a file, not both")
+			return nil, preload.Err("preload_both", "a preload item names a target or a file, not both")
 		case s.Target != "":
 			t, ok := p.Target(s.Target)
 			if !ok {
@@ -68,21 +66,21 @@ func ResolvePreload(ctx context.Context, p *project.Project, self string, specs 
 				for _, x := range p.Targets {
 					names = append(names, x.Name)
 				}
-				return nil, fmt.Errorf("preload target %q does not exist (targets: %s)", clip(s.Target), strings.Join(names, ", "))
+				return nil, preload.Err("preload_no_target", "preload target %q does not exist (targets: %s)", clip(s.Target), strings.Join(names, ", "))
 			}
 			if strings.EqualFold(t.Name, self) {
-				return nil, fmt.Errorf("preload target %q is the target that runs; a program cannot preload itself", clip(s.Target))
+				return nil, preload.Err("preload_self", "preload target %q is the target that runs; a program cannot preload itself", clip(s.Target))
 			}
 			name = t.Name
 			out, err := build(t.Name)
 			if err != nil {
-				return nil, fmt.Errorf("preload target %q: %s", t.Name, clip(err.Error()))
+				return nil, preload.Err("preload_target_failed", "preload target %q: %s", t.Name, clip(err.Error()))
 			}
 			path = out
 			if !filepath.IsAbs(path) {
 				abs, err := p.Resolve(filepath.ToSlash(path))
 				if err != nil {
-					return nil, fmt.Errorf("preload target %q: its output is not inside the project", t.Name)
+					return nil, preload.Err("preload_outside", "preload target %q: its output is not inside the project", t.Name)
 				}
 				path = abs
 			}
@@ -90,22 +88,22 @@ func ResolvePreload(ctx context.Context, p *project.Project, self string, specs 
 			rel := strings.ReplaceAll(s.File, `\`, "/")
 			abs, err := p.Resolve(rel)
 			if err != nil {
-				return nil, fmt.Errorf("preload file %q is not a path inside the project", clip(s.File))
+				return nil, preload.Err("preload_bad_file", "preload file %q is not a path inside the project", clip(s.File))
 			}
 			name, path = rel, abs
 		default:
-			return nil, errors.New("a preload item needs a target or a file")
+			return nil, preload.Err("preload_none", "a preload item needs a target or a file")
 		}
 		if !strings.EqualFold(filepath.Ext(path), ".prg") {
-			return nil, fmt.Errorf("preload %s: only .prg files can be preloaded, not %s", name, clip(filepath.Ext(path)))
+			return nil, preload.Err("preload_not_prg", "preload %s: only .prg files can be preloaded, not %s", name, clip(filepath.Ext(path)))
 		}
 		prg, err := fsutil.ReadCapped(path, maxPreloadFile)
 		if err != nil {
-			return nil, fmt.Errorf("preload %s: %s", name, clip(err.Error()))
+			return nil, preload.Err("preload_read_failed", "preload %s: %s", name, clip(err.Error()))
 		}
 		b, err := preload.FromPRG(name, prg)
 		if err != nil {
-			return nil, fmt.Errorf("preload %w", err)
+			return nil, err
 		}
 		blocks = append(blocks, b)
 	}
@@ -132,17 +130,23 @@ const preloadStartWait = 60 * time.Second
 // startPreloaded starts the program through the monitor with blocks put into
 // RAM after the autostart's reset (which sets RAM to VICE's start pattern):
 // the autostart only loads the program, the blocks go in, and then RUN is
-// typed. The program is known to be loaded when BASIC's end of program
-// pointer ($2D/$2E) has left its value after the reset.
+// typed. $2D/$2E (BASIC's end of program pointer) are zeroed first and the
+// program is known to be loaded when they hold the end of the PRG, so a value
+// left by an earlier run in a reused emulator, a soft reset or another RAM
+// start pattern never passes for this load. A program of unknown range (a
+// disk) is taken as loaded when the pointer is a sensible new value.
 func startPreloaded(ctx context.Context, s Session, path string, blocks []preload.Block) error {
 	c, err := monitorOf(s)
 	if err != nil {
 		return err
 	}
+	_, end, known := outputRange(path)
 	cctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	// A program of three bytes ends where an empty one does; BASIC V2 is
-	// at $0803 after a reset.
+	// The check bytes go in while the CPU is held; Resume lets it go.
+	if err := c.MemorySet(cctx, binmon.MemMain, 0, 0x2D, []byte{0, 0}, false); err != nil {
+		return err
+	}
 	if err := c.Autostart(cctx, path, false); err != nil {
 		return err
 	}
@@ -152,14 +156,17 @@ func startPreloaded(ctx context.Context, s Session, path string, blocks []preloa
 		b, err := c.MemoryGet(mctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x2D, End: 0x2E})
 		_ = c.Resume(mctx) // a monitor command stops the CPU until then
 		mcancel()
-		if err == nil && len(b) == 2 && (b[0] != 0x03 || b[1] != 0x08) && b[1] >= 0x08 {
-			break
+		if err == nil && len(b) == 2 {
+			v := int(b[0]) | int(b[1])<<8
+			if known && v == end || !known && v > 0x0803 && b[1] >= 0x08 {
+				break
+			}
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if time.Now().After(deadline) {
-			return errors.New("the program was not loaded in time, so the preload was not written")
+			return preload.Err("preload_not_loaded", "the program was not loaded in time, so the preload was not written")
 		}
 		select {
 		case <-ctx.Done():
@@ -171,7 +178,7 @@ func startPreloaded(ctx context.Context, s Session, path string, blocks []preloa
 	defer wcancel()
 	for _, b := range blocks {
 		if err := c.MemorySet(wctx, binmon.MemMain, 0, b.Addr, b.Data, false); err != nil {
-			return fmt.Errorf("preload %s: %w", b.Name, err)
+			return preload.Err("preload_write", "preload %s: %s", b.Name, clip(err.Error()))
 		}
 	}
 	if err := c.KeyboardFeed(wctx, "RUN\r"); err != nil {
