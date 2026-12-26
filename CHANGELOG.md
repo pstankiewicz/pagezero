@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-26
+
 ### Fixed
 
 - VICE `profile` no longer fails with "unexpected text from the monitor: a line of 714 bytes": lines that are not table rows are skipped, and an unreadable answer names its command (`prof flat`, `prof disass`). MCP `answer_keys` waits after the last answer until the program waits for input again or the screen is quiet, else says the screen may be from before the last key. Manual 3.5.
