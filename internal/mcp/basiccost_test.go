@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/profiler"
 	"pagezero/internal/settings"
 )
@@ -389,7 +390,7 @@ func TestBasicCostBackJumps(t *testing.T) {
 	}
 	bj := got["back_jumps"].([]any)[0].(map[string]any)
 	if bj["basic_line"].(float64) != 600 || bj["to_line"].(float64) != 500 || bj["lines_scanned"].(float64) != 50 ||
-		bj["cycles"].(float64) != 3000 || bj["file"] != "src/game.bas" || bj["line"].(float64) != 60 {
+		bj["cycles"].(float64) != float64(50*basic.ScanLineCycles) || bj["file"] != "src/game.bas" || bj["line"].(float64) != 60 {
 		t.Errorf("back jump %v", bj)
 	}
 	// The same figure is on the line itself.

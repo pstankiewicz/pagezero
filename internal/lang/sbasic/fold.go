@@ -49,34 +49,175 @@ func (c *compiler) foldCond(cond []tok) (truth, ok bool) {
 	return v.n != 0, true
 }
 
-// pureKw are the keywords a dropped operand may contain: functions without
-// side effects. RND (it moves the seed), FN, PEEK (reading an I/O register
-// can clear it), FRE (it collects garbage) and every dialect word stay out.
-var pureKw = map[string]bool{
-	"and": true, "or": true, "not": true, "abs(": true, "int(": true, "sgn(": true,
-	"len(": true, "asc(": true, "val(": true, "left$(": true, "right$(": true,
-	"mid$(": true, "chr$(": true, "str$(": true, "ti": true, "ti$": true, "st": true,
+// Operand kinds of the error-free check below.
+const (
+	kindBad  = iota // not error-free
+	kindNum         // a number that may be outside 16 bits: fine in a comparison only
+	kindWord        // a whole number within 16 bits, or a comparison result: fine for AND, OR and NOT
+	kindStr         // a string
+)
+
+// safeCond reports whether evaluating the whole condition can never raise a
+// BASIC error and never changes anything, so that dropping a part of it (or
+// all of it) is invisible. The rule is deliberately narrow and the same for
+// every operand wherever it stands, so the result does not depend on the
+// order of the operands:
+//
+//   - operands of AND, OR and NOT are comparisons or whole constants within
+//     16 bits. A bare variable is out: it may hold 40000 and the C64 then
+//     says ?ILLEGAL QUANTITY. A string there is ?TYPE MISMATCH.
+//   - comparisons compare two numbers or two strings, never one of each.
+//   - numbers are literals, constants, simple numeric variables, TI, ST,
+//     unary minus, parentheses and ABS, SGN, INT (they accept every number).
+//     No + - * / ^ (overflow, division by zero), no SQR (negative numbers),
+//     no arrays (bad subscript), no functions, no RND, PEEK, FRE, FN.
+//   - strings are literals, constants and simple string variables, only to
+//     be compared; no string functions or + (string too long).
+//
+// A dropped variable is then also never created at its first use. That is
+// visible only in FRE and in the order of the variable table, never in a
+// value, so it does not stop the fold: the point of folding is that a debug
+// switch removes its code, and the code often has its own variables.
+func (c *compiler) safeCond(cond []tok) bool {
+	s := &safety{c: c, toks: cond}
+	k := s.or()
+	return k != kindBad && s.pos == len(cond)
 }
 
-// sideEffectFree reports whether evaluating toks changes nothing: variables,
-// arrays, numbers, strings, operators and the pure functions only.
-func (c *compiler) sideEffectFree(toks []tok) bool {
-	for _, t := range toks {
-		switch t.kind {
-		case kNum, kStr, kOp:
-		case kName:
-			if c.callable(t.text) != nil {
-				return false
-			}
-		case kKw:
-			if !pureKw[t.text] {
-				return false
-			}
-		default:
-			return false
+type safety struct {
+	c    *compiler
+	toks []tok
+	pos  int
+}
+
+func (s *safety) kw(text string) bool {
+	if s.pos < len(s.toks) && isKw(s.toks[s.pos], text) {
+		s.pos++
+		return true
+	}
+	return false
+}
+
+func (s *safety) op(text string) bool {
+	if s.pos < len(s.toks) && isOp(s.toks[s.pos], text) {
+		s.pos++
+		return true
+	}
+	return false
+}
+
+func (s *safety) or() int {
+	k := s.and()
+	for k != kindBad && s.kw("or") {
+		if k != kindWord || s.and() != kindWord {
+			return kindBad
 		}
 	}
-	return true
+	return k
+}
+
+func (s *safety) and() int {
+	k := s.not()
+	for k != kindBad && s.kw("and") {
+		if k != kindWord || s.not() != kindWord {
+			return kindBad
+		}
+	}
+	return k
+}
+
+func (s *safety) not() int {
+	if s.kw("not") {
+		if s.not() != kindWord {
+			return kindBad
+		}
+		return kindWord
+	}
+	return s.cmp()
+}
+
+func (s *safety) cmp() int {
+	k := s.value()
+	for k != kindBad && s.pos < len(s.toks) && s.toks[s.pos].kind == kOp {
+		if _, ok := cmpOps[s.toks[s.pos].text]; !ok {
+			break
+		}
+		s.pos++
+		w := s.value()
+		if w == kindBad || (k == kindStr) != (w == kindStr) {
+			return kindBad
+		}
+		k = kindWord
+	}
+	return k
+}
+
+// value is one operand of a comparison.
+func (s *safety) value() int {
+	if s.pos >= len(s.toks) {
+		return kindBad
+	}
+	t := s.toks[s.pos]
+	s.pos++
+	switch {
+	case isOp(t, "-"):
+		if s.pos < len(s.toks) && s.toks[s.pos].kind == kNum { // -32768 is a 16-bit value
+			s.pos++
+			return numKind("-" + s.toks[s.pos-1].text)
+		}
+		if k := s.value(); k == kindNum || k == kindWord {
+			return kindNum
+		}
+		return kindBad
+	case isOp(t, "("):
+		k := s.or()
+		if k == kindBad || !s.op(")") {
+			return kindBad
+		}
+		return k
+	case t.kind == kNum:
+		return numKind(t.text)
+	case t.kind == kStr:
+		return kindStr
+	case t.kind == kKw && (t.text == "ti" || t.text == "st"):
+		return kindNum
+	case t.kind == kKw && (t.text == "abs" || t.text == "sgn" || t.text == "int"):
+		if !s.op("(") {
+			return kindBad
+		}
+		k := s.or()
+		if (k != kindNum && k != kindWord) || !s.op(")") {
+			return kindBad
+		}
+		return kindNum
+	case t.kind == kName:
+		if s.c.callable(t.text) != nil || s.pos < len(s.toks) && isOp(s.toks[s.pos], "(") {
+			return kindBad // a function or an array
+		}
+		if val, ok := s.c.consts[t.text]; ok {
+			if val[0] == '"' {
+				return kindStr
+			}
+			return numKind(val)
+		}
+		if strings.HasSuffix(t.text, "$") {
+			return kindStr
+		}
+		return kindNum
+	}
+	return kindBad
+}
+
+// numKind classifies a number literal.
+func numKind(text string) int {
+	n, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return kindBad
+	}
+	if _, ok := word16(foldValue{n: n}); ok && n == math.Trunc(n) {
+		return kindWord
+	}
+	return kindNum
 }
 
 // splitKw cuts toks at the keyword word outside parentheses.
@@ -100,9 +241,17 @@ func splitKw(toks []tok, word string) [][]tok {
 // foldPartial decides a condition that has a variable in it when the
 // constant part settles the result whatever the rest is: "0 and x" is false
 // and "x or 1" is true (AND and OR are bitwise, so a zero operand of AND
-// gives 0 and a non-zero operand of OR keeps its bits). The rest must be free of
-// side effects, since it is never run. One pass per operator level.
+// gives 0 and a non-zero operand of OR keeps its bits). The whole condition
+// must be error-free (see safeCond), since part of it is never run. One pass per operator level.
 func (c *compiler) foldPartial(cond []tok) (truth, ok bool) {
+	if !c.safeCond(cond) {
+		return false, false
+	}
+	return c.foldDecided(cond)
+}
+
+// foldDecided is foldPartial for a condition already known to be error-free.
+func (c *compiler) foldDecided(cond []tok) (truth, ok bool) {
 	terms := splitKw(cond, "or")
 	allFalse := true
 	for _, term := range terms {
@@ -112,13 +261,13 @@ func (c *compiler) foldPartial(cond []tok) (truth, ok bool) {
 		if v, ok := c.foldTerm(term); ok {
 			if v {
 				// a non-zero term decides an OR: its bits stay set
-				return true, c.sideEffectFree(cond)
+				return true, true
 			}
 			continue
 		}
 		allFalse = false
 	}
-	if allFalse && c.sideEffectFree(cond) {
+	if allFalse {
 		return false, true
 	}
 	return false, false
@@ -138,7 +287,7 @@ func (c *compiler) foldTerm(term []tok) (truth, ok bool) {
 		}
 		if n := len(part); n > 2 && isOp(part[0], "(") && isOp(part[n-1], ")") && wrapped(part) {
 			// "(0 and x)": the same decision inside the parentheses
-			if v, ok := c.foldPartial(part[1 : n-1]); ok && !v {
+			if v, ok := c.foldDecided(part[1 : n-1]); ok && !v {
 				return false, true
 			}
 		}

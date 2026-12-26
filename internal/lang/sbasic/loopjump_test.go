@@ -103,3 +103,37 @@ func TestLoopJumpMessageKey(t *testing.T) {
 		t.Fatal("sb_loop_jump missing from MessageKeys")
 	}
 }
+
+// A main loop behind its SUBs cannot move earlier: when at least half of the
+// lines in front of it are SUB, PROC or FUNCTION bodies, the message says to
+// write the SUBs after the main loop. It stays an information message.
+func TestLoopJumpMainLoopBehindSubs(t *testing.T) {
+	loop := "do\nk = k + 1\nloop until k > 9\nend\n"
+	cases := []struct {
+		name, src string
+		key       string
+	}{
+		{"subs first", "#pack off\nsub work\n" + filler(250) + "end sub\n" + loop, "sb_loop_jump_subs"},
+		{"proc first", "#pack off\nproc work\n" + filler(250) + "end proc\n" + loop, "sb_loop_jump_subs"},
+		{"half and half", "#pack off\nsub work\n" + filler(170) + "end sub\n" + filler(130) + loop, "sb_loop_jump_subs"},
+		{"mostly plain code", "#pack off\nsub work\n" + filler(40) + "end sub\n" + filler(250) + loop, "sb_loop_jump"},
+		{"no subs", "#pack off\n" + filler(250) + loop, "sb_loop_jump"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ds := compile(tc.src)
+			if HasErrors(ds) {
+				t.Fatalf("errors: %v", ds)
+			}
+			got := loopJumpDiags(ds)
+			if len(got) != 1 || got[0].Key != tc.key || got[0].Severity != Info {
+				t.Fatalf("want one info %s, got %v", tc.key, ds)
+			}
+			if tc.key == "sb_loop_jump_subs" {
+				if len(got[0].Args) != 5 || !strings.Contains(got[0].Message, "after the main loop") {
+					t.Errorf("diagnostic %+v", got[0])
+				}
+			}
+		})
+	}
+}

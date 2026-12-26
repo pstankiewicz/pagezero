@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
 )
 
@@ -308,7 +309,7 @@ func TestBackJumpsBAS(t *testing.T) {
 	}
 	b := at(2500).Back
 	// Line 2000 is the 200th line: the search looks at 200 lines.
-	if b == nil || b.To != 2000 || b.Lines != 200 || b.Cycles != 200*60 {
+	if b == nil || b.To != 2000 || b.Lines != 200 || b.Cycles != 200*basic.ScanLineCycles {
 		t.Errorf("line 2500: %+v", b)
 	}
 	if at(2900).Back != nil || at(2990).Back != nil {
@@ -335,7 +336,7 @@ func TestBackJumpsSBAS(t *testing.T) {
 	for _, l := range st.Lines {
 		if l.Back != nil {
 			found++
-			if l.Back.Lines != 251 || l.Back.Cycles != 251*60 {
+			if l.Back.Lines != 251 || l.Back.Cycles != 251*basic.ScanLineCycles {
 				t.Errorf("line %d: %+v", l.Number, l.Back)
 			}
 		}

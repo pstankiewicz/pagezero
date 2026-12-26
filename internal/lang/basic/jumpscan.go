@@ -7,17 +7,20 @@ package basic
 // follows the link pointers down to the target. FOR ... NEXT has no such
 // search: NEXT returns through the frame on the stack.
 //
-// One step of the search, as the ROM loop at $A61D-$A63F runs it for a line
+// One step of the search, as the ROM loop at $A617-$A63E runs it for a line
 // that is not the target (LDY/STA/STX of the pointer, the link-high test,
 // the compare of the line number high and low byte, and the load of the next
-// link), takes about 60 cycles. That is counted from the ROM listing, not
-// measured: it is right to a few cycles, and the page crossings of
-// (zp),Y reads add one cycle now and then.
+// link), takes 55 cycles when the line number's high byte is below the
+// target's (the usual case: the lines before the target) and 65 when the high
+// bytes are equal (the 256 numbers just before the target). That is counted
+// from the ROM listing (VICE's basic-901226-01.bin), not measured. The
+// figure is the usual one, 55: the page crossings of (zp),Y reads add a cycle
+// now and then.
 const (
 	// ScanLineCycles is the cycles of one step of the line search.
-	ScanLineCycles = 60
+	ScanLineCycles = 55
 	// LoopScanWarn is the number of lines a jump back scans from which the
-	// structured BASIC compiler reports it: 200 lines are 12000 cycles, over
+	// structured BASIC compiler reports it: 200 lines are 11000 cycles, over
 	// half a PAL frame (19656 cycles) for every turn of the loop.
 	LoopScanWarn = 200
 )
