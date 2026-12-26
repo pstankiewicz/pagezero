@@ -13,6 +13,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Fixed
 
 - VICE `profile` no longer fails with "unexpected text from the monitor: a line of 714 bytes": lines that are not table rows are skipped, and an unreadable answer names its command (`prof flat`, `prof disass`). MCP `answer_keys` waits after the last answer until the program waits for input again or the screen is quiet, else says the screen may be from before the last key. Manual 3.5.
+- MCP: `answer_keys` reports a stop after the last key (`stopped`, `state`) or an interrupt, not "kept changing"; VICE `profile` uses the target `run` started; `basic_line` only for BASIC; `rom_routine` once, not for cartridges; stop reads time out after 1 s; `wait_for_screen` ends on a stop; `write_memory` bytes are whole-byte groups. Manual 3.5.
 
 ### Added
 
