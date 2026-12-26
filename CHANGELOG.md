@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP tool `write_memory`, the counterpart of `read_memory`: `address` and `bytes` (hex, spaces allowed, 1 to 4096) are written into the CPU's view of memory of a VICE or built-in session, running (halted for the write, then it goes on) or stopped, and the bytes read back are returned. Manual 3.5.
+
 ### Changed
 
 - MCP calls that need BASIC (`listing`, `basic_cost`, `profile` with a span or `basic_lines`) default to the first BASIC target, not the first target. Errors name the targets or the BASIC targets (`pass target "main"`). `run` without `target` still starts the first target and now lists `other_targets`. Manual 3.5.

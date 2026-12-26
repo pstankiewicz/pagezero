@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -464,6 +466,77 @@ var toolReadMemory = &tool{
 		}
 		return textResult(dump.String(), map[string]any{"address": int(v), "length": len(data), "hex": fmt.Sprintf("%x", data), "dump": dump.String()})
 	},
+}
+
+var toolWriteMemory = &tool{
+	name: "write_memory", title: "Write memory",
+	description: "Write up to 4096 bytes into the CPU's view of memory of the running or stopped program (RAM under a ROM, the chips in " +
+		"the I/O area), the counterpart of read_memory. A running program is halted for the write and goes on; a stopped one stays " +
+		"stopped. Returns the bytes read back. Needs a debug session (run first).",
+	schema: obj(map[string]any{
+		"address": addrProp("First address."),
+		"bytes":   strProp("The bytes as hex, spaces allowed: \"14 00 0a\" or \"14000a\". 1 to 4096 bytes.", 3*ide.MaxReadMemory),
+	}, "address", "bytes"),
+	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
+		var a struct {
+			Address addr   `json:"address"`
+			Bytes   string `json:"bytes"`
+		}
+		if r := decode(args, &a); r != nil {
+			return r
+		}
+		d, r := s.session()
+		if r != nil {
+			return r
+		}
+		v, r := a.Address.parse(d)
+		if r != nil {
+			return r
+		}
+		data, msg := parseHexBytes(a.Bytes)
+		if msg != "" {
+			return errResult(msg)
+		}
+		if int(v)+len(data) > 0x10000 {
+			return errResult(fmt.Sprintf("%d bytes at $%04X end past $FFFF. Write fewer bytes or start lower.", len(data), v))
+		}
+		back, err := d.PokeMemory(v, data)
+		if err != nil {
+			return errResult("Cannot write memory: " + cli.OneLine(err.Error(), 200))
+		}
+		return textResult(fmt.Sprintf("Wrote %d bytes at $%04X; read back %x.", len(data), v, back),
+			map[string]any{"address": int(v), "length": len(back), "hex": fmt.Sprintf("%x", back), "matches": bytes.Equal(back, data)})
+	},
+}
+
+// parseHexBytes reads a hex string with optional spaces into 1 to
+// ide.MaxReadMemory bytes. msg is the refusal, empty when it is fine.
+func parseHexBytes(s string) (data []byte, msg string) {
+	if len(s) > 3*ide.MaxReadMemory {
+		return nil, "bytes is too long: at most 4096 bytes."
+	}
+	var digits []byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t':
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+			digits = append(digits, c)
+		default:
+			return nil, fmt.Sprintf("bytes must be hex digits and spaces, like \"14 00 0a\"; found %q.", string(c))
+		}
+	}
+	if len(digits) == 0 || len(digits)%2 != 0 {
+		return nil, "bytes needs an even number of hex digits, at least one byte."
+	}
+	if len(digits)/2 > ide.MaxReadMemory {
+		return nil, "bytes is too long: at most 4096 bytes."
+	}
+	data = make([]byte, len(digits)/2)
+	if _, err := hex.Decode(data, digits); err != nil {
+		return nil, "bytes is not valid hex."
+	}
+	return data, ""
 }
 
 // maxBreakpoints caps the breakpoints the tools can set: each insert costs

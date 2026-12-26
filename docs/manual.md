@@ -595,7 +595,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   debugger stopped at a breakpoint or an error (during the boot too) ends the
   wait at once: `run` returns `started: true` with the stop in `session`;
   `stop`, `pause`, `resume`, `registers`, `read_memory`
-  (1 to 4096 bytes), `set_breakpoint` and `clear_breakpoint` (an address or a
+  (1 to 4096 bytes), `write_memory` (`address` and `bytes` as hex, spaces
+  allowed, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
+  the I/O area; it works on a running program, which is halted for the write
+  and goes on, and on a stopped one, which stays stopped; the answer has the
+  bytes read back; it needs `run` first, refuses a range past `$FFFF`, and
+  game test files have no poke step yet), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
 - Knowing when a BASIC program has finished: `run` with `stop_at_ready`

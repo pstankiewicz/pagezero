@@ -337,7 +337,7 @@ func init() {
 	allTools = []*tool{
 		toolProjectInfo, toolListFiles, toolReadFile, toolWriteFile,
 		toolBuild, toolTest, toolMemoryDoc, toolAsmInfo,
-		toolRun, toolStop, toolPause, toolResume, toolRegisters, toolReadMemory,
+		toolRun, toolStop, toolPause, toolResume, toolRegisters, toolReadMemory, toolWriteMemory,
 		toolSetBreakpoint, toolClearBreakpoint, toolStep, toolWaitStop,
 		toolScreen, toolWaitForScreen, toolType, toolAnswerKeys, toolGameTest, toolListing, toolBasicCost, toolProfile,
 	}
