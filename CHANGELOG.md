@@ -10,6 +10,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP: `run` starts VICE with `-sounddev dummy` (`sound: true` keeps the normal device; SID readback tests need it). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
+- MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
+
 ## [1.10.2] - 2026-12-26
 
 ### Fixed

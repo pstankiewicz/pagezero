@@ -81,6 +81,7 @@ const (
 	setCharROM
 	setSIDModel // 6581 or 8580 in the built-in emulator
 	setBasicCost
+	setSoundDev // VICE's sound device: its own or none
 )
 
 type setRow struct {
@@ -175,7 +176,7 @@ func settingsRows() []setRow {
 		h("settings_cat_appearance"), r(setLang), r(setTheme), r(setMotion),
 		h("settings_cat_editor"), r(setWrap), r(setVim), r(setInlay), r(setMinimap), r(setAsmInfo), r(setBasicCost), r(setGitMarks), r(setSticky), r(setCrumbs), r(setPixelFont), r(setPetscii), r(setAutoNum),
 		h("settings_cat_run"), r(setRunTarget), r(setVideo), r(setReuse), r(setFastGuest),
-		h("settings_cat_vice"), r(setWarp), r(setSound), r(setRememberWin), r(setConfirmExit),
+		h("settings_cat_vice"), r(setWarp), r(setSound), r(setSoundDev), r(setRememberWin), r(setConfirmExit),
 		h("settings_cat_builtin"), r(setKeyboard), r(setKernalROM), r(setBasicROM), r(setCharROM), r(setSIDModel),
 		h("settings_cat_debugger"), r(setErrHelp), r(setRaise), r(setInlineVals), r(setRewind), r(setLivePreview), r(setApplySave),
 		h("settings_cat_hardware"), r(setHWPort), r(setHWStorage), r(setHWTestTeensy), r(setHWFolder), r(setHWDrive), r(setHWTestDrive),
@@ -573,7 +574,7 @@ func (s *state) settingsToggle(i int) {
 	var apply func() // a side effect, run only when settingsWrite accepted the change
 	if !st.loaded && st.rows[i].kind != setLang && st.rows[i].kind != setTheme && st.rows[i].kind != setMotion {
 		switch st.rows[i].kind {
-		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setConfirmExit, setReuse, setRememberWin, setRunTarget, setSIDModel, setKeyboard:
+		case setVideo, setWarp, setFastGuest, setErrHelp, setWrap, setRaise, setHistory, setSound, setSoundDev, setConfirmExit, setReuse, setRememberWin, setRunTarget, setSIDModel, setKeyboard:
 			st.note = s.tr.T("settings_loading")
 			return // the file has not been read yet
 		}
@@ -674,6 +675,13 @@ func (s *state) settingsToggle(i int) {
 		v := !st.set.Emulator.Sound
 		patch = func(x *settings.Settings) { x.Emulator.Sound = v }
 		write = func() error { return settings.SetEmulatorSound(path, v) }
+	case setSoundDev:
+		v := settings.SoundDeviceNone
+		if st.set.Emulator.ViceSoundDevice() != "" {
+			v = settings.SoundDeviceDefault
+		}
+		patch = func(x *settings.Settings) { x.Emulator.SoundDevice = v }
+		write = func() error { return settings.SetEmulatorSoundDevice(path, v) }
 	case setConfirmExit:
 		v := !st.set.Emulator.ConfirmOnExit
 		patch = func(x *settings.Settings) { x.Emulator.ConfirmOnExit = v }
@@ -847,6 +855,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_auto_number")
 	case setSound:
 		return s.tr.T("settings_sound")
+	case setSoundDev:
+		return s.tr.T("settings_sound_device")
 	case setConfirmExit:
 		return s.tr.T("settings_confirm_exit")
 	case setReuse:
@@ -943,6 +953,8 @@ func (s *state) settingsDesc(r setRow) string {
 		return s.tr.T("settings_desc_auto_number")
 	case setSound:
 		return s.tr.T("settings_desc_sound")
+	case setSoundDev:
+		return s.tr.T("settings_desc_sound_device")
 	case setConfirmExit:
 		return s.tr.T("settings_desc_confirm_exit")
 	case setReuse:
@@ -1087,6 +1099,11 @@ func (s *state) settingsValue(r setRow) string {
 		return onOff(s.look.autoNumber)
 	case setSound:
 		return onOff(st.set.Emulator.Sound)
+	case setSoundDev:
+		if st.set.Emulator.ViceSoundDevice() != "" {
+			return s.tr.T("settings_sound_device_none")
+		}
+		return s.tr.T("settings_sound_device_default")
 	case setConfirmExit:
 		return onOff(st.set.Emulator.ConfirmOnExit)
 	case setReuse:

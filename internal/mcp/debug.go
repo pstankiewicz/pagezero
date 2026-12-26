@@ -188,6 +188,10 @@ var toolRun = &tool{
 				"so runs are repeatable. Under the debugger on the C64 it is set when BASIC's RUN begins; otherwise right after the start.",
 			"oneOf": []map[string]any{{"type": "integer", "minimum": 0, "maximum": maxTI}, {"type": "string", "enum": []string{"random"}}},
 		},
+		"sound": boolProp("Keep VICE's normal sound device. Default false: VICE starts with -sounddev dummy, so it opens no audio " +
+			"device (nobody listens, and a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"). The dummy " +
+			"device does not clock the SID, so a test that reads SID registers back (oscillator 3 at $D41B, the envelope at $D41C) needs true. " +
+			"A reused emulator started with the other choice is replaced."),
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -197,6 +201,7 @@ var toolRun = &tool{
 			Debug       *bool           `json:"debug"`
 			StopAtReady bool            `json:"stop_at_ready"`
 			Warp        bool            `json:"warp"`
+			Sound       bool            `json:"sound"`
 			TI          json.RawMessage `json:"ti"`
 			warnOpts
 		}{}
@@ -245,6 +250,9 @@ var toolRun = &tool{
 		}
 		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
+		if !a.Sound {
+			job.SoundDevice = "dummy" // an MCP run has no listener; see the sound argument
+		}
 		if err := ctl.Start(job); err != nil {
 			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
 		}

@@ -248,6 +248,17 @@ func SetEmulatorSIDModel(path, model string) error {
 	})
 }
 
+// SetEmulatorSoundDevice writes "sound_device" ("default" or "none") in
+// [emulator].
+func SetEmulatorSoundDevice(path, dev string) error {
+	if dev != SoundDeviceDefault && dev != SoundDeviceNone {
+		return fmt.Errorf("settings: emulator.sound_device %q must be \"default\" or \"none\"", dev)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "sound_device", tomlString(dev))
+	})
+}
+
 // SetEmulatorKeyboard writes "keyboard" ("positional" or "symbolic") in
 // [emulator].
 func SetEmulatorKeyboard(path, mode string) error {

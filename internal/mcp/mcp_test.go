@@ -52,12 +52,13 @@ func mkProject(t *testing.T, files map[string]string) string {
 type fakeSession struct {
 	done chan struct{}
 	once sync.Once
+	out  string // what Output gives
 }
 
 func (s *fakeSession) Stop() error             { s.once.Do(func() { close(s.done) }); return nil }
 func (s *fakeSession) Exited() <-chan struct{} { return s.done }
 func (s *fakeSession) ExitErr() error          { return nil }
-func (s *fakeSession) Output() string          { return "" }
+func (s *fakeSession) Output() string          { return s.out }
 
 // rig is a server on pipes with a fake emulator and a fake debugger.
 type rig struct {
@@ -72,6 +73,11 @@ type rig struct {
 	dbg      *idetest.Session
 	sessions chan *fakeSession
 	warps    []bool // the calls of SetWarp
+	// cfgs are the configurations VICE was launched with, guarded by cfgMu;
+	// output is what the fake emulator prints.
+	cfgMu  sync.Mutex
+	cfgs   []vice.Config
+	output string
 	// slow is how long a call may take before the test gives up (default 20 s).
 	slow time.Duration
 }
@@ -81,6 +87,8 @@ type opts struct {
 	untrusted bool
 	// set changes the settings the server reads.
 	set func(*settings.Settings)
+	// idle is the server's idle timeout (zero: none).
+	idle time.Duration
 }
 
 func newRig(t *testing.T, o opts) *rig {
@@ -111,8 +119,11 @@ func newRig(t *testing.T, o opts) *rig {
 				LoadSettings: func() (settings.Settings, error) { return set, nil },
 				SettingsPath: func() (string, error) { return "settings.toml", nil },
 				Build:        build.Build,
-				Launch: func(_ context.Context, _ vice.Config, _ vice.Program) (ide.Session, error) {
-					s := &fakeSession{done: make(chan struct{})}
+				Launch: func(_ context.Context, cfg vice.Config, _ vice.Program) (ide.Session, error) {
+					r.cfgMu.Lock()
+					r.cfgs = append(r.cfgs, cfg)
+					s := &fakeSession{done: make(chan struct{}), out: r.output}
+					r.cfgMu.Unlock()
 					r.sessions <- s
 					return s, nil
 				},
@@ -126,7 +137,7 @@ func newRig(t *testing.T, o opts) *rig {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	r.in, r.out = inW, bufio.NewReader(outR)
-	r.srv = NewServer(Config{Dir: root, Version: "test", Env: env}, outW)
+	r.srv = NewServer(Config{Dir: root, Version: "test", Env: env, IdleTimeout: o.idle}, outW)
 	r.done = make(chan error, 1)
 	go func() {
 		err := r.srv.Serve(context.Background(), inR)

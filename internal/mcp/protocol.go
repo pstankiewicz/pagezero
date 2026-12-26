@@ -153,6 +153,7 @@ type Server struct {
 	sem         chan struct{} // one tool at a time (control tools excepted)
 	intr        atomic.Uint64 // bumped by stop and pause: long waits end early
 	drain       chan struct{} // closed shortly after the input ended
+	lastCall    atomic.Int64  // unix nanoseconds of the last tool call start or end
 
 	cmu      sync.Mutex
 	cancels  map[string]context.CancelFunc // by request ID
@@ -187,6 +188,7 @@ func (s *Server) Serve(ctx context.Context, in io.Reader) error {
 		err  error
 	}
 	lines := make(chan item)
+	go s.watchIdle(ctx)
 	go func() {
 		r := bufio.NewReaderSize(in, 64<<10)
 		for {
@@ -410,10 +412,12 @@ func (s *Server) startCall(ctx context.Context, req rpcRequest) {
 	}
 	s.cancels[key] = cancel
 	s.cmu.Unlock()
+	s.touch()
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
 		defer s.pending.Add(-1)
+		defer s.touch()
 		defer func() {
 			s.cmu.Lock()
 			delete(s.cancels, key)

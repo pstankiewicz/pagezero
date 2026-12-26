@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"pagezero/internal/cli"
 	"pagezero/internal/ide"
@@ -30,6 +31,9 @@ type Config struct {
 	// Env is the environment of the build and test code (see package cli).
 	// Its Stdout and Stderr are not used.
 	Env cli.Env
+	// IdleTimeout closes the emulator this server started after that long
+	// without a tool call. Zero turns it off.
+	IdleTimeout time.Duration
 }
 
 func (c Config) withDefaults() Config {
@@ -340,7 +344,7 @@ func init() {
 		toolRun, toolStop, toolPause, toolResume, toolRegisters, toolReadMemory, toolWriteMemory,
 		toolSetBreakpoint, toolClearBreakpoint, toolStep, toolWaitStop,
 		toolScreen, toolWaitForScreen, toolType, toolAnswerKeys, toolGameTest, toolListing, toolBasicCost, toolProfile,
-		toolBasicHeap,
+		toolBasicHeap, toolViceLog,
 	}
 }
 
