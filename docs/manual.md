@@ -888,6 +888,24 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
   and `from` and `to` time a span on the built-in emulator the same way.
 
+  BASIC V2 finds a simple variable by walking the variable table from its
+  first entry (7 bytes each), so a variable made late costs more at every
+  use. On the built-in emulator a BASIC target also gets `variables`: for
+  each variable the `lookups` (searches by PTRGET), the `cycles` of those
+  searches (exact; interrupts left out), the `percent` of the BASIC cycles,
+  `entries_per_lookup` and its place in the table (`position`, from 0), with
+  the source name (`source_name`) when structured BASIC shortened it; the
+  most expensive first, bounded by `top`. `suggested_order` has the
+  variables by lookups (`order`), the estimated `saved_cycles` if they were
+  made in that order (lookups times the places gained times about 30 cycles
+  per entry passed; an estimate, so profile again), and `init_statements`,
+  one assignment per variable (`name = 0` or `name$ = ""`). To apply it, put
+  those statements at the very start of the program (numbered BASIC: line 10;
+  structured BASIC: the top of the main file): BASIC makes a variable at its
+  first use, so the first use decides its place. DEF FN entries are listed as
+  `FNxx` and arrays are not in this table. VICE does not count lookups
+  (`variables_note` says so); use `emulator: "builtin"`.
+
   A `file:line` argument (`from`, `to`, and the `file` of `set_breakpoint` and
   `clear_breakpoint`) takes the path from the project root, a path from the
   folder of the target's source (`main.sbas:164` for `src/main.sbas`), or a
@@ -918,7 +936,10 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   variable table and the array table, and checks the string descriptors (a
   pointer must lie in the string area, `FRETOP` to `MEMSIZ`, or in the program
   text), the names, the array header sizes and that the chained array sizes
-  add up to `STREND`. The answer has the pointers, counts and sizes by type,
+  add up to `STREND`. `variables.table` lists the simple variables in table
+  order (`position`, `name`, `type`, `address`; at most 1000), the order that
+  sets what a lookup costs (see `profile` for the lookups per variable). The
+  answer has the pointers, counts and sizes by type,
   the string area in use, the free bytes, and the first 20 problems with
   addresses. It is meant for a program that hangs in BASIC's garbage collection.
   The answer also has a `stack` object for the 6502 stack (`$0100`-`$01FF`) of

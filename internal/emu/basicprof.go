@@ -2,6 +2,7 @@ package emu
 
 import (
 	"context"
+	"sort"
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/c64emu"
@@ -118,6 +119,30 @@ type ProfileResult struct {
 	// SpanFromEntry asked (the ROM has the known GOSUB).
 	SpanEntryKnown bool
 	NTSC           bool // the run was on an NTSC machine
+	// Vars are the variable lookups of the run (PTRGET): nil when the BASIC
+	// ROM is not the known one. VarsCut counts searches beyond the cap.
+	Vars    []c64emu.VarStat
+	VarsCut uint64
+}
+
+// VarsOf copies the variable lookups of a machine's BASIC profile, in the
+// order of the table (then by name); nil when the ROM is unknown or p is nil.
+func VarsOf(p *c64emu.LineProfile) []c64emu.VarStat {
+	if p == nil || !p.CountsVars {
+		return nil
+	}
+	out := make([]c64emu.VarStat, 0, len(p.Vars))
+	for _, v := range p.Vars {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Pos != b.Pos {
+			return a.Pos < b.Pos
+		}
+		return uint16(a.Name0)<<8|uint16(a.Name1) < uint16(b.Name0)<<8|uint16(b.Name1)
+	})
+	return out
 }
 
 // RunProfile runs r on a new machine as fast as it goes, without picture or
@@ -157,6 +182,7 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 		if m.RunFrame() == c64emu.StopJam {
 			res.Jammed = true
 			res.Profile, res.Routines = ProfileOf(m.StopLineProfile()), RoutineProfileOf(p)
+			res.Vars, res.VarsCut = VarsOf(p), p.VarsCut
 			return res, nil
 		}
 	}
@@ -191,6 +217,7 @@ func RunProfile(ctx context.Context, r ProfileRun) (ProfileResult, error) {
 	lp := m.StopLineProfile()
 	res.Profile, res.Routines = ProfileOf(lp), RoutineProfileOf(lp)
 	res.Span = SpanOf(lp.Span)
+	res.Vars, res.VarsCut = VarsOf(lp), lp.VarsCut
 	return res, cerr
 }
 

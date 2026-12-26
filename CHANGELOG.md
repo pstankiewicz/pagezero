@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `profile` on the built-in emulator counts BASIC's variable lookups (PTRGET) per variable: `variables` has each variable's lookups, search cycles, percent of the run and place in the variable table (with its `.sbas` name), and `suggested_order` lists the variables by lookups, the estimated saving in cycles if they were created in that order, and the statements that create them so at the program start. BASIC V2 searches the variable table from its first entry, so a variable made late costs more at every use. VICE does not count lookups. MCP `basic_heap` lists the simple variables in table order as `variables.table`. Manual 3.5.
+
 ## [1.10.3] - 2026-12-26
 
 ### Added
