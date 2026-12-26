@@ -751,10 +751,19 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   stopped the program, `interrupted`), the counts and the screen (rows with
   text). Your own breakpoint at one of the two addresses makes it refuse.
   After the last answer it waits (up to 3 seconds) until the program waits for
-  input again or the screen has been quiet for 0.4 seconds, so the screen
-  shows the last key's result. If the program stopped meanwhile (a breakpoint,
-  READY, an error) the reason is `stopped` with its `state`; if only the screen
-  kept changing, `message` says it may be from before the last key ran.
+  input again, so the screen shows the last key's result; a quiet screen is
+  not taken as done, since a program can compute for a while without
+  printing. If the program stopped meanwhile (a breakpoint, READY, an error)
+  the reason is `stopped` with its `state`; if it did not wait for input
+  again in time, `message` says the screen may be from before the last key
+  ran. No key the tool fed is left unread when it returns: keys of the last
+  answer that the program has not read (the time ran out, `until_text`
+  showed, the program stopped or never asked again) are taken out of the
+  keyboard buffer. `answers` counts only answers the program read in full,
+  `unfed_keys` the keys of the last answer it did not get, and `buffer_left`
+  is what is still in the keyboard buffer, in the notation of `type` (empty
+  when nothing is). The hooks are out before the program is let go, so it is
+  never left stopped at one of them.
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
