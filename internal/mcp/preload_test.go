@@ -44,6 +44,7 @@ func TestRunPreloadLoadsTargetBeforeStart(t *testing.T) {
 }
 
 func TestRunPreloadErrors(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8") // the texts follow the system language
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script emulator")
 	}
