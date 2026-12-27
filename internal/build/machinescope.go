@@ -1,6 +1,7 @@
 package build
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -135,10 +136,18 @@ func includeBases(d mcassist.Dialect, entryDir, abs string) []string {
 }
 
 // scopeFiles are the sources of a target and what they include, entry
-// sources first; whole is false when an include could not be found.
-func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs Files) (files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole bool) {
+// sources first; whole is false when an include could not be found, a file
+// could not be read or the file limit cut the scope, and why then names the
+// first such reason (key and argument of a message, see scopeNote).
+func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs Files) (files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole bool, why scopeWhy) {
 	scans = map[string]mcassist.Scan{}
 	whole = true
+	miss := func(key, arg string) {
+		whole = false
+		if why.Key == "" {
+			why = scopeWhy{key, arg}
+		}
+	}
 	fold := project.FoldCase()
 	key := func(s string) string {
 		if fold {
@@ -159,7 +168,7 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 		}
 	}
 	if len(queue) == 0 {
-		return nil, nil, mcassist.Generic, false
+		return nil, nil, mcassist.Generic, false, scopeWhy{}
 	}
 	entryDir := filepath.Dir(queue[0])
 	d = mcassist.DialectOf(t.Assembler)
@@ -168,18 +177,20 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 			d = mcassist.Detect(data)
 		}
 	}
+	cut := false
 	for len(queue) > 0 && len(files) < maxScopeFiles {
 		abs := queue[0]
 		queue = queue[1:]
 		sc, ok := m.scan(abs, d, fs)
 		if !ok {
-			whole = false
+			rel, _ := p.Rel(abs)
+			miss("mc_scope_unread", filepath.ToSlash(rel))
 			continue
 		}
 		files = append(files, abs)
 		scans[abs] = sc
 		if sc.IncludesCut {
-			whole = false // the files past the cut are unknown
+			cut = true // the files past the cut are unknown
 		}
 		for _, inc := range sc.Includes {
 			found := ""
@@ -194,7 +205,7 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 				}
 			}
 			if found == "" {
-				whole = false
+				miss("mc_scope_include", inc)
 				continue
 			}
 			if !seen[key(found)] {
@@ -204,9 +215,45 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 		}
 	}
 	if len(queue) > 0 {
-		whole = false
+		miss("mc_scope_limit", strconv.Itoa(maxScopeFiles))
 	}
-	return files, scans, d, whole
+	if cut {
+		miss("mc_scope_cut", strconv.Itoa(mcassist.MaxIncludes)) // after the others: they say more
+	}
+	return files, scans, d, whole, why
+}
+
+// scopeWhy is the reason the scope of a target is not whole: the key of the
+// message and its argument.
+type scopeWhy struct{ Key, Arg string }
+
+// scopeNote is the one information diagnostic of a build for a target whose
+// scope is not whole: the undefined-name check is off, and why.
+func scopeNote(p *project.Project, t *project.Target, why scopeWhy) (toolchain.Diagnostic, bool) {
+	if why.Key == "" || len(t.Sources) == 0 {
+		return toolchain.Diagnostic{}, false
+	}
+	abs, err := p.Resolve(t.Sources[0])
+	if err != nil {
+		return toolchain.Diagnostic{}, false
+	}
+	rel, ok := p.Rel(abs)
+	if !ok {
+		return toolchain.Diagnostic{}, false
+	}
+	var msg string
+	switch why.Key {
+	case "mc_scope_include":
+		msg = fmt.Sprintf("Names are not checked for undefined labels: the include %s was not found. Build first if a tool writes it, or fix the path.", why.Arg)
+	case "mc_scope_unread":
+		msg = fmt.Sprintf("Names are not checked for undefined labels: %s could not be read.", why.Arg)
+	case "mc_scope_cut":
+		msg = fmt.Sprintf("Names are not checked for undefined labels: a file has more than %s includes. Split it or include less per file.", why.Arg)
+	default:
+		msg = fmt.Sprintf("Names are not checked for undefined labels: the target has more than %s files. Split it into smaller targets to check them.", why.Arg)
+	}
+	return toolchain.Diagnostic{File: filepath.ToSlash(rel), Line: 1, Severity: toolchain.Info, Message: msg,
+		Tool: "assist", Key: why.Key, Arg: why.Arg}, true
 }
 
 // AsmOptions are the options for checking the assembler source abs of the
@@ -219,7 +266,7 @@ func (m *MachineScope) AsmOptions(p *project.Project, abs string, src []byte, fs
 		if !asmTarget(t) {
 			continue
 		}
-		files, scans, d, whole := m.scopeFiles(p, t, fs)
+		files, scans, d, whole, _ := m.scopeFiles(p, t, fs)
 		if opt, ok := optionsFor(abs, src, files, scans, d, whole, cartInput(p, t)); ok {
 			opt.NotC64 = !p.IsC64()
 			return opt, true
@@ -335,7 +382,10 @@ func machineDiagnostics(p *project.Project, t *project.Target, lang project.Lang
 		return out
 	}
 	var m MachineScope
-	files, scans, d, whole := m.scopeFiles(p, t, DiskFiles{})
+	files, scans, d, whole, why := m.scopeFiles(p, t, DiskFiles{})
+	if dg, ok := scopeNote(p, t, why); ok {
+		out = append(out, dg)
+	}
 	for _, abs := range files {
 		data, ok := (DiskFiles{}).Read(abs)
 		if !ok {

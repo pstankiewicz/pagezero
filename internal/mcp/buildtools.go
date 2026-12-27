@@ -114,7 +114,7 @@ func (s *Server) openWith(ctx context.Context, target string) (*cli.Workspace, *
 var profileProp = strProp("Build profile: \"debug\" or \"release\" (the project's profiles, with their defines). "+
 	"Default: the project's default_profile (a run under the debugger uses debug).", 20)
 
-// definesProp is the defines argument of build, run and listing.
+// definesProp is the defines argument of build, run, listing and export_listing.
 var definesProp = map[string]any{
 	"type": "object",
 	"description": "Numeric defines for this call only, e.g. {\"debug\": 0} for a release build in one call, without editing the source. " +

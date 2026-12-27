@@ -83,3 +83,19 @@ func TestBadDefines(t *testing.T) {
 		}
 	}
 }
+
+// basic_cost describes the program that was built: with a release default
+// profile the debug block is gone from the cost too (R76-P3).
+func TestBasicCostUsesProfileDefines(t *testing.T) {
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": "name = \"demo\"\ndefault_profile = \"release\"\n[[targets]]\nname = \"main\"\nsources = [\"src/main.sbas\"]\n" +
+			"[profiles.release.defines]\ndebug = 0\n",
+		"src/main.sbas": defSbas,
+	}})
+	r.init()
+	lines := r.ok("listing", map[string]any{"target": "main"})["lines"].([]any)
+	cost := r.ok("basic_cost", map[string]any{"target": "main"})["lines"].([]any)
+	if len(cost) != len(lines) {
+		t.Errorf("basic_cost has %d lines, the built program %d", len(cost), len(lines))
+	}
+}

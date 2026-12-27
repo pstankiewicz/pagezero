@@ -28,6 +28,9 @@ type Source struct {
 	Root  string
 	FS    sbasic.FS
 	RelOf func(file string) (string, bool)
+	// Defines are the numeric defines of the build profile; structured BASIC
+	// replaces the value of a const of the same name, as the build does.
+	Defines map[string]int64
 }
 
 // Compute is the static cost of a source. For structured BASIC it also
@@ -38,7 +41,7 @@ func Compute(src Source) (*Static, *sbasic.Result) {
 		if src.Dialect != "" {
 			d, _ = basic.DialectByID(src.Dialect)
 		}
-		res, _ := sbasic.Compile(src.Data, sbasic.Options{Dialect: d, Path: src.Path, Root: src.Root, FS: src.FS, LoadAddress: int(src.Machine.BasicStart)})
+		res, _ := sbasic.Compile(src.Data, sbasic.Options{Dialect: d, Path: src.Path, Root: src.Root, FS: src.FS, Defines: src.Defines, LoadAddress: int(src.Machine.BasicStart)})
 		rel := src.RelOf
 		if rel == nil {
 			rel = func(f string) (string, bool) { return f, true }
