@@ -696,7 +696,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   debugger stopped at a breakpoint or an error (during the boot too) ends the
   wait at once: `run` returns `started: true` with the stop in `session`;
   `stop`, `pause`, `resume`, `registers`, `read_memory`
-  (1 to 4096 bytes), `write_memory` (`address` and `bytes` as hex; spaces separate
+  (1 to 4096 bytes; `path`, a `.bin` file in the project's `build` folder as for `screen`'s `png`, writes the raw
+  bytes there and returns the path, the length and a 16 byte hex preview instead of the hex and the dump;
+  an existing file is replaced only with `overwrite`; the write checks are those of `write_file`), `write_memory` (`address` and `bytes` as hex; spaces separate
   groups of whole bytes, so `1 2` is refused, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
   the I/O area; it works on a running program, which is halted for the write
   and goes on, and on a stopped one, which stays stopped; the answer has the

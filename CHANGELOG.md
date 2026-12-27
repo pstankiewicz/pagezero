@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
+
 ## [1.10.5] - 2026-12-27
 
 ### Added
