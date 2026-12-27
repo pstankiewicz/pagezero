@@ -29,8 +29,10 @@ first. User-facing facts are in the [manual](manual.md) and the
   owner (the current work branch is `f28-int`); the repository is public.
 - **1.10.5 is released 2026-12-27** from `f28-int` (patch: MCP
   `export_listing`, slimmer `listing`, `defines` and `profile` for one-call
-  release builds, `run` `boot` and `type_after_boot`, include scope for
-  undefined-name warnings). `baseVersion` is `1.10.5`.
+  release builds, `run` `boot` and `type_after_boot`, data-only preload
+  items, implicit consts from defines in structured BASIC, `read_memory` to a
+  file, `type_in_check`, game test joystick no longer changes the RAM under
+  the CIA, include scope for undefined-name warnings). `baseVersion` is `1.10.5`.
 - **1.10.4 is released 2026-12-27** from `f28-int` (patch: MCP `run`
   `preload` and the target `preload` key, target `needs`, loop back-jump info
   and `basic_cost` back-jumps, `ram[...]` in asm tests, BASIC variable lookup

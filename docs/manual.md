@@ -1380,7 +1380,10 @@ PageZero. The full list is in `CHANGELOG.md`.
   `max_frames` and `[[screenshot]]`, and MCP fixes for sessions under load.
 - 1.10.5 (2026-12-27): MCP `export_listing`, a slimmer `listing`, `defines`
   and `profile` for one-call release builds, `run` `boot` and
-  `type_after_boot`, and no undefined-name warning for names in included files.
+  `type_after_boot`, data-only preload items, implicit consts from defines in
+  structured BASIC, `read_memory` to a file, `type_in_check`, a game test
+  joystick that no longer changes the RAM under the CIA, and no undefined-name
+  warning for names in included files.
 
 
 ## 4. A first session

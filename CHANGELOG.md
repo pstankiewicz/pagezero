@@ -10,20 +10,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
-### Added
-
-- A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). MCP address is a number or "$CF2D"; bytes as in `write_memory`. Not past $FFFF, into $D000-$DFFF, $0000-$0001, $2B-$2E, $C6 or $0277-$0280; checked like other blocks, EN and PL. Manual 3.5, 8.2.
-- MCP `type_in_check`: types a BASIC listing (own, from the PRG bytes with shifts, or a `file`) into a fresh C64 in VICE and compares each line with the build: `mismatches`, `missing`, `too_long` (80 characters or more), `untypeable`, `not_in_build`, `duplicate`, `extra`, `ok`. BASIC V2 only; `stop` ends it. Manual 3.5.
-- MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
-
-### Changed
-
-- Structured BASIC: a profile or MCP `defines` entry without `const` acts as a numeric const, so `defines = { debug = 0 }` folds `if debug`. A name the program binds (variable, array, parameter, DEF FN, label) is never replaced: a profile define is skipped with one warning, an MCP one is an error (`sb_define_clash`). LSP, editor and assistant use the default profile's defines. Manual 3.5, 8.1.
-
-### Fixed
-
-- Structured BASIC defines no longer replace SUB parameters, DEF FN names and parameters, undimensioned array reads or INPUT#/GET# targets. `read_memory` is no longer marked read only (it writes with `path`). A preload address beyond int32 in `pagezero.toml` gets a range error, and data blocks are named by address in Polish messages.
-
 ## [1.10.5] - 2026-12-27
 
 ### Added
@@ -32,10 +18,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - MCP `export_listing`: writes the BASIC listing of a BASIC or structured BASIC target to a project file with the same text as Build > Export PRG BASIC Listing as Source (shared code), `case` `list` or `upper` (for print), optional variable table, `dialect`, `path` inside the project, `overwrite`; returns the path and counts, not the text. Manual 3.5.
 - MCP `listing`: `parts` (`lines`, `source_lines`, `variables`), `from_line` and `to_line`, and `path` (writes the JSON to a project file and returns a summary) keep a big program's answer small; the default result adds `total_lines` and `profile`; `path` ends in `.json`; `stale` needs `source_lines` or `variables`. Manual 3.5.
 - MCP `run` arguments `boot` (`"autostart"` or `"attach"`) and `type_after_boot`: `attach` puts a disk image target in drive 8 and boots the C64 to READY. with nothing started; `type_after_boot` then types a start line such as `LOAD"GAME",8` (`type` key syntax, 1024 bytes, 512 keys). VICE on the C64, no debugger; `preload` is refused, and no READY. in 30 seconds is an error. Manual 3.5.
+- A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). MCP address is a number or "$CF2D"; bytes as in `write_memory`. Not past $FFFF, into $D000-$DFFF, $0000-$0001, $2B-$2E, $C6 or $0277-$0280; checked like other blocks, EN and PL. Manual 3.5, 8.2.
+- MCP `type_in_check`: types a BASIC listing (own, from the PRG bytes with shifts, or a `file`) into a fresh C64 in VICE and compares each line with the build: `mismatches`, `missing`, `too_long` (80 characters or more), `untypeable`, `not_in_build`, `duplicate`, `extra`, `ok`. BASIC V2 only; `stop` ends it. Manual 3.5.
+- MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
 
 ### Changed
 
 - Structured BASIC: the `defines` of a project profile (`[profiles.release.defines]`) now replace the numeric `const` of the same name, so `profile: "release"` with `debug = 0` builds the release program. Defines that are no const are ignored; names ignore case (`DEBUG = 0` replaces `const debug`). Manual 8.1.
+- Structured BASIC: a profile or MCP `defines` entry without `const` acts as a numeric const, so `defines = { debug = 0 }` folds `if debug`. A name the program binds (variable, array, parameter, DEF FN, label) is never replaced: a profile define is skipped with one warning, an MCP one is an error (`sb_define_clash`). LSP, editor and assistant use the default profile's defines. Manual 3.5, 8.1.
 
 ### Fixed
 
@@ -45,6 +35,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Apply Changes builds with the profile of the MCP run, not only its defines.
 - The machine code assistant says once per build, as an information message, when the undefined-name check is off because an include was not found, a file could not be read or the target has more than 256 files.
 - The machine code assistant no longer reports "is not defined in this file" for names defined in files an assembler target includes when the target has more than 64 files (it read 64 and then judged a file by its own text); the limit is 256 files, and a target that still exceeds it, or has an include that cannot be found, is not judged for undefined names.
+- Structured BASIC defines no longer replace SUB parameters, DEF FN names and parameters, undimensioned array reads or INPUT#/GET# targets.
+- `read_memory` is no longer marked read only (it writes with `path`).
+- A preload address beyond int32 in `pagezero.toml` gets a range error, and data blocks are named by address in Polish messages.
 
 ## [1.10.4] - 2026-12-27
 
