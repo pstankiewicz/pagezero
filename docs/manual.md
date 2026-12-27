@@ -917,6 +917,26 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `path` defaults to the PRG's path with `.bas` (`name.<dialect>.bas`); the
   path must stay inside the project, and an existing file is replaced only
   with `overwrite`.
+- `type_in_check`: checks that a type-in listing enters as the same program.
+  It starts its own fresh C64 in VICE (no program, no sound, warp; a running
+  program must be stopped first), types `NEW` and then each line of the
+  listing and RETURN into the KERNAL keyboard buffer (the key syntax of
+  `type`: letters are the unshifted keys, `{control codes}` by petcat name),
+  waits until BASIC has taken them, reads the program BASIC stored (`$2B` to
+  `$2D`, every link, line number and length checked) and compares each typed
+  line with the same line of the build's PRG, byte for byte. The listing is
+  the target's own (the text `export_listing` writes), or `file`, a text file
+  of the project in print form, one BASIC line a text line, such as
+  `export_listing` with `case` `upper` (a trailing `Variables:` table is
+  ignored); `lines` (`"10,20-50,100-"`) limits the lines checked. The answer
+  has `lines_checked`, `matched`, `mismatches` (`line`, `expected` and `got`
+  as hex of the bytes after the line number up to the closing 0, capped at
+  96 bytes), `missing` (typed lines BASIC did not store), `too_long` (lines of
+  more than 80 characters, the C64's logical line: reported, not typed),
+  `not_in_build` (a file line the build has no line for) and `extra` (stored
+  but not typed), each with a `_count`, and `ok`. At most 2000 lines and
+  200000 keys; `timeout_seconds` (default 120, up to 600) bounds the whole
+  check. Needs a BASIC or structured BASIC target on the C64 and VICE.
 - `basic_cost`: builds a BASIC or structured BASIC target and returns the
   cost of every stored BASIC line: `bytes` in memory (the link, the line
   number, the tokenised text and the closing zero), `list_length` with

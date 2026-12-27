@@ -12,6 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MCP `type_in_check`: starts a fresh C64 in VICE, types a BASIC listing (the target's own, or a print-form `file`, optional `lines` ranges) into the keyboard buffer, reads the program BASIC stored and compares each line with the build's PRG: `mismatches` (hex), `missing`, `too_long` (over 80 characters), `extra`, `ok`. Manual 3.5.
 - MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
 
 ## [1.10.5] - 2026-12-27
