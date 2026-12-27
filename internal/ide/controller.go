@@ -391,6 +391,13 @@ type Job struct {
 	// before the program starts, besides the targets the run target's own
 	// `preload` key names (see PreloadSpecs). Needs Run.
 	Preload []PreloadSpec
+	// Attach, with Run, attaches the target's disk image to unit 8 and boots
+	// the machine to the BASIC prompt without autostarting anything (as
+	// `x64sc -8 image`). TypeAfterBoot, PETSCII key codes, is typed once the
+	// prompt shows. VICE on the C64 only, no debugger; the target's output
+	// has to be a disk image.
+	Attach        bool
+	TypeAfterBoot string
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -989,6 +996,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		builtinWhy = builtinRefusal(res, mach)
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	if job.Attach {
+		if why := attachRefusal(job, res, mach); why != "" {
+			return fail(&RunError{Err: errors.New(why)})
+		}
+	}
 	var blocks []preload.Block // put into RAM before the program starts
 	// A chosen program (Disk tab, graphics editor) is not the target: the
 	// `preload` key of the target does not apply to it.
@@ -1146,6 +1158,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			cfg.Disk8 = res.Output
 		}
 	}
+	if job.Attach {
+		cfg.Disk8 = res.Output
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -1160,7 +1175,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.Debug = DebugStatus{} // the session of an earlier debug run is over
 	}, false)
 	sysT := sysTarget{}
-	if c.deps.SysIO != nil && (job.Run || job.Debug) {
+	if c.deps.SysIO != nil && (job.Run || job.Debug) && !job.Attach {
 		sysT = sysTargetOf(res, mach)
 	}
 	sysDone := false // the program was started by SYS in this run
@@ -1169,14 +1184,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// program starts.
 	// The watches know the C64's ROM and memory; on another machine a run
 	// is not watched.
-	watched := job.Run && !job.Debug && mach.IsC64() && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
-	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
+	watched := job.Run && !job.Debug && mach.IsC64() && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil && !job.Attach
+	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil && !job.Attach &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
 	// A plain run with a preload starts through the monitor too, so the
 	// memory is written between the launch and the program's start.
 	viaMonitor := len(blocks) > 0 && !job.Debug && !watched && !watchedMC && loader == "" && res.Guest == nil && !isCartRun(res) &&
-		job.Program == "" && c.deps.StartProgram != nil
+		job.Program == "" && c.deps.StartProgram != nil && !job.Attach
 	// A disk written by an IRQ loader runs code on the drive: true drive
 	// emulation on, and a fresh emulator (the drive keeps its state).
 	cfg.TrueDrive = res.Loader != ""
@@ -1190,7 +1205,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// A chosen file of a disk image is autostarted through the monitor, as
 	// the command line cannot name it by position.
 	entry := uint16(0)
-	if job.Program != "" && job.ProgramEntry > 0 && c.deps.StartEntry != nil && !watched && !watchedMC && loader == "" {
+	if job.Program != "" && job.ProgramEntry > 0 && c.deps.StartEntry != nil && !job.Attach && !watched && !watchedMC && loader == "" {
 		entry = job.ProgramEntry
 	}
 
@@ -1213,7 +1228,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// Only the run right after a fault starts fresh; this run, watched or
 	// not, ends that state.
 	faulted := c.takeFault()
-	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && !job.Attach && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		// The watch of the last run lets go of the monitor's events first;
 		// when it cannot, a fresh emulator is started instead.
 		if l := c.reusable(); l != nil && l.sig == sig && !faulted {
@@ -1268,6 +1283,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	for attempt := 0; reused == nil; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		switch {
+		case job.Attach:
+			prog = vice.Program{} // the disk is attached, nothing starts
 		case loader != "":
 			prog = vice.Program{Path: loader} // the program follows once the loader is done
 		case res.Guest != nil:
@@ -1450,6 +1467,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if err == nil && g.Last != "" {
 			err = c.deps.TypeGuest(ctx, sess, "", g.Last, time.Millisecond)
 		}
+		c.mon.Unlock()
+		if err != nil {
+			failStart()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if job.Attach && c.deps.TypeGuest != nil {
+		// Wait for the BASIC prompt (also with nothing to type, so the
+		// run returns with the machine at READY), then type the start line.
+		c.mon.Lock()
+		err := c.deps.TypeGuest(ctx, sess, attachReady, job.TypeAfterBoot, attachReadyWait)
 		c.mon.Unlock()
 		if err != nil {
 			failStart()
@@ -2274,4 +2305,27 @@ func resolveRunPreload(ctx context.Context, p *project.Project, target string, s
 		err = CheckPreload(blocks, output, target)
 	}
 	return blocks, err
+}
+
+// attachReady is the screen text (lower case) of the C64 at the BASIC prompt;
+// attachReadyWait bounds the wait for it before the keys are typed anyway.
+const (
+	attachReady     = "ready."
+	attachReadyWait = 30 * time.Second
+)
+
+// attachRefusal says why a job with Attach cannot run, or returns "".
+func attachRefusal(job Job, res *build.Result, mach machine.Profile) string {
+	switch {
+	case job.Debug:
+		return "boot attach runs without the debugger: no program is started to debug"
+	case !mach.IsC64() || mach.Emulator != machine.EmulatorVICE:
+		return "boot attach works on the C64 with VICE only"
+	case res.Language == project.LangCart || res.Dialect != "" || res.Guest != nil || res.Loader != "":
+		return "boot attach needs a plain disk image target"
+	}
+	if _, ok := disk.FormatForPath(res.Output); !ok {
+		return "boot attach needs a target whose output is a disk image (.d64, .d71 or .d81); " + filepath.Base(res.Output) + " is not one"
+	}
+	return ""
 }

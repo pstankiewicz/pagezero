@@ -591,6 +591,18 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
+- `run` `boot: "attach"` is for testing a start from a fresh disk image
+  without VICE's autostart: the target's output must be a disk image (`.d64`,
+  `.d71` or `.d81`; VICE on the C64, no debugger). The image is attached to
+  drive 8 as `x64sc -8 image` does, the machine boots to the BASIC prompt, and
+  the call returns once `READY.` shows (the answer has `"autostart": "none"`).
+  `type_after_boot` then types a start line at the prompt, read as the `type`
+  tool reads its text (a newline is RETURN, `{stop}`, `{clr}` and `{$xx}`
+  work; at most 1024 bytes and 512 keys), for example `LOAD"GAME",8`, RETURN,
+  `RUN`, RETURN; the answer's `typed_keys` is the count. The call does not
+  wait for the program: use `wait_for_screen` or `screen`. `type_after_boot`
+  without `boot: "attach"`, `debug: true` with it, and an output that is not a
+  disk image are errors. The built-in emulator is not used by `run`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
@@ -878,7 +890,25 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   line with the BASIC line it went into) and `variables` (every long name
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
-  sources changed after the build.
+  sources changed after the build. A big program gives a big answer (about
+  180 characters a line with the map), so `parts` (`lines`, `source_lines`,
+  `variables`; default all) picks what comes back, `from_line` and `to_line`
+  keep the BASIC line numbers in a range (also for `source_lines`;
+  `total_lines` says how many the program has), and `path` writes the JSON to
+  a project file and returns only a summary with the counts (an existing file
+  is replaced only with `overwrite`; the path is checked as for `write_file`).
+- `export_listing`: builds a BASIC or structured BASIC target and writes its
+  BASIC listing to a project file, with the same text as `Build > Export PRG
+  BASIC Listing as Source` (the code is shared), and returns the path, the
+  dialect, the line and byte counts, not the text. `case` is `list` (default,
+  the IDE's text) or `upper` (every letter outside `{control codes}` in upper
+  case, for a printed type-in listing; shifted letters are not told apart, so
+  it is for reading); `variables` adds the table of long names and their
+  two-letter names after the listing (structured BASIC; the file can no longer
+  be tokenized); `dialect` picks another dialect's listing (default BASIC V2).
+  `path` defaults to the PRG's path with `.bas` (`name.<dialect>.bas`); the
+  path must stay inside the project, and an existing file is replaced only
+  with `overwrite`.
 - `basic_cost`: builds a BASIC or structured BASIC target and returns the
   cost of every stored BASIC line: `bytes` in memory (the link, the line
   number, the tokenised text and the closing zero), `list_length` with

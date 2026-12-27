@@ -79,6 +79,7 @@ type rig struct {
 	// output is what the fake emulator prints.
 	cfgMu  sync.Mutex
 	cfgs   []vice.Config
+	typed  []string // see opts.typeGuest
 	output string
 	// attachErr makes the debugger attach fail, and exitErr is how the fake
 	// emulator then ends (set before the run).
@@ -94,6 +95,9 @@ type opts struct {
 	set func(*settings.Settings)
 	// idle is the server's idle timeout (zero: none).
 	idle time.Duration
+	// typeGuest gives the controller a TypeGuest that records what it was
+	// asked to wait for and type in rig.typed ("ready|keys").
+	typeGuest bool
 }
 
 func newRig(t *testing.T, o opts) *rig {
@@ -141,6 +145,14 @@ func newRig(t *testing.T, o opts) *rig {
 				},
 				Shutdown: func() error { return nil },
 				SetWarp:  func(_ context.Context, _ ide.Session, on bool) error { r.warps = append(r.warps, on); return nil },
+			}
+			if o.typeGuest {
+				deps.TypeGuest = func(_ context.Context, _ ide.Session, ready, keys string, _ time.Duration) error {
+					r.cfgMu.Lock()
+					r.typed = append(r.typed, ready+"|"+keys)
+					r.cfgMu.Unlock()
+					return nil
+				}
 			}
 			return ide.NewController(deps, wake)
 		},
@@ -361,7 +373,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"write_memory":   map[string]any{"address": 0, "bytes": "00"},
 		"set_breakpoint": map[string]any{"address": 1}, "clear_breakpoint": map[string]any{"address": 1},
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
-		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
+		"type": map[string]any{"text": "x"}, "listing": nil, "export_listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
 		"answer_keys": map[string]any{"keys": []string{"a"}},
 		"basic_heap":  nil, "vice_log": nil,
 	}
