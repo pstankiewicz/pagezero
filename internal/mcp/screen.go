@@ -540,15 +540,21 @@ func pngMachineRefusal(machineID string) string {
 // project, in its build folder, with the extension ext, and writable by the
 // write rules. msg is the refusal.
 func buildFilePath(root, p, ext string) (rel, abs, msg string) {
+	return buildArgPath(root, p, ext, "png", "build/screen.png")
+}
+
+// buildArgPath is buildFilePath for the argument arg, with example as the
+// sample path in the refusal.
+func buildArgPath(root, p, ext, arg, example string) (rel, abs, msg string) {
 	rel, abs, err := projectPath(root, p)
 	if err != nil {
-		return "", "", "png: " + err.Error()
+		return "", "", arg + ": " + err.Error()
 	}
 	if !hasBuildPrefix(rel) {
-		return "", "", "png must be a path in the build folder, such as build/screen.png."
+		return "", "", arg + " must be a path in the build folder, such as " + example + "."
 	}
 	if !strings.EqualFold(filepath.Ext(rel), ext) {
-		return "", "", "png must end in " + ext + "."
+		return "", "", arg + " must end in " + ext + "."
 	}
 	if m := checkWritableReal(root, abs); m != "" {
 		return "", "", m

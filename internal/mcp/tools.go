@@ -344,7 +344,7 @@ func init() {
 		toolRun, toolStop, toolPause, toolResume, toolRegisters, toolReadMemory, toolWriteMemory,
 		toolSetBreakpoint, toolClearBreakpoint, toolStep, toolWaitStop,
 		toolScreen, toolWaitForScreen, toolType, toolAnswerKeys, toolGameTest, toolListing, toolExportListing, toolBasicCost, toolProfile,
-		toolBasicHeap, toolViceLog,
+		toolBasicHeap, toolViceLog, toolTypeInCheck,
 	}
 }
 

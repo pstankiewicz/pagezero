@@ -589,15 +589,21 @@ var toolRegisters = &tool{
 var toolReadMemory = &tool{
 	name: "read_memory", title: "Read memory", readOnly: true,
 	description: "Read up to 4096 bytes of the CPU's view of memory from the stopped program (RAM, ROM and I/O as the CPU sees them now). " +
-		"The program must be stopped. Returns a hex string and a dump.",
+		"The program must be stopped. Returns a hex string and a dump. path writes the raw bytes to a .bin file in the project's " +
+		"build folder (as screen does with png) and returns the path, the length and a 16 byte hex preview instead of the hex and " +
+		"the dump, so a long read need not be copied through the chat (an existing file is replaced only with overwrite).",
 	schema: obj(map[string]any{
-		"address": addrProp("First address."),
-		"length":  intProp("Number of bytes, 1 to 4096.", 1, ide.MaxReadMemory),
+		"address":   addrProp("First address."),
+		"length":    intProp("Number of bytes, 1 to 4096.", 1, ide.MaxReadMemory),
+		"path":      strProp("Write the raw bytes to this file: a .bin path inside the build folder (build/...). Needs a trusted folder.", maxPathArg),
+		"overwrite": boolProp("Replace path when it exists. Default false."),
 	}, "address", "length"),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Address addr `json:"address"`
-			Length  int  `json:"length"`
+			Address   addr   `json:"address"`
+			Length    int    `json:"length"`
+			Path      string `json:"path"`
+			Overwrite bool   `json:"overwrite"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -610,12 +616,34 @@ var toolReadMemory = &tool{
 		if r != nil {
 			return r
 		}
+		var outRel, root string
+		if a.Path != "" {
+			ws, r := s.open("")
+			if r != nil {
+				return r
+			}
+			root = ws.Project().Root
+			var msg string
+			outRel, _, msg = buildArgPath(root, a.Path, ".bin", "path", "build/mem.bin")
+			if msg != "" {
+				return errResult(msg)
+			}
+		}
 		if a.Length < 1 || a.Length > ide.MaxReadMemory || int(v)+a.Length > 0x10000 {
 			return errResult("length must be 1 to 4096 and the range must end at $FFFF or below.")
 		}
 		data, err := d.ReadMemory(v, a.Length)
 		if err != nil {
 			return readFailed("memory", err)
+		}
+		if a.Path != "" {
+			rel, r := writeProjectText(root, outRel, data, a.Overwrite)
+			if r != nil {
+				return r
+			}
+			prev := data[:min(16, len(data))]
+			return textResult(fmt.Sprintf("Wrote %d bytes from $%04X to %s; first bytes %x.", len(data), v, rel, prev),
+				map[string]any{"address": int(v), "length": len(data), "path": rel, "preview": fmt.Sprintf("%x", prev)})
 		}
 		var dump strings.Builder
 		for i := 0; i < len(data); i += 16 {

@@ -13,6 +13,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). Address 0 to 65535, up to 4096 bytes of two hex digits, not past $FFFF or into $D000-$DFFF; checked like other blocks, EN and PL. Manual 3.5, 8.2.
+- MCP `type_in_check`: starts a fresh C64 in VICE, types a BASIC listing (the target's own, or a print-form `file`, optional `lines` ranges) into the keyboard buffer, reads the program BASIC stored and compares each line with the build's PRG: `mismatches` (hex), `missing`, `too_long` (over 80 characters), `extra`, `ok`. Manual 3.5.
+- MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
 
 ### Changed
 
