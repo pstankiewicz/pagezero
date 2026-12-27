@@ -202,8 +202,9 @@ type Test struct {
 	// Frames is the last frame played; zero means the last event or
 	// assertion.
 	Frames int `toml:"frames,omitempty"`
-	// MaxFrames is the frame limit of the test (zero: DefaultMaxFrames, at
-	// most HardMaxFrames). A longer test, such as a soak run, sets it at the
+	// MaxFrames is the frame limit of the test, at most HardMaxFrames; the
+	// settings do not change it. Zero: the cap of the settings, by default
+	// DefaultMaxFrames. A longer test, such as a soak run, sets it at the
 	// top of the file: max_frames = 120000.
 	MaxFrames int      `toml:"max_frames,omitempty"`
 	Inputs    []Input  `toml:"input,omitempty"`
@@ -257,11 +258,18 @@ func ParseMax(data []byte, max int) (*Test, error) {
 // Validate checks the values of a test.
 func (t *Test) Validate() error {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%w: %s", ErrFormat, fmt.Sprintf(f, a...)) }
+	// frameText words a bad frame number: negative, or before the one above.
+	frameText := func(f int) string {
+		if f < 0 {
+			return fmt.Sprintf("frame %d is not a valid frame number", f)
+		}
+		return fmt.Sprintf("frame %d is out of order", f)
+	}
 	if len(t.Inputs) > MaxEvents || len(t.Asserts) > MaxEvents || len(t.Pokes) > MaxEvents || len(t.Reads) > MaxEvents {
 		return bad("more than %d events", MaxEvents)
 	}
 	if t.MaxFrames < 0 || t.MaxFrames > HardMaxFrames {
-		return bad("max_frames %d must be between 1 and %d", t.MaxFrames, HardMaxFrames)
+		return bad("max_frames %d must be between 1 and %d (leave the key out for the default, %d)", t.MaxFrames, HardMaxFrames, DefaultMaxFrames)
 	}
 	if t.Frames < 0 {
 		return bad("frames %d is out of range", t.Frames)
@@ -282,7 +290,7 @@ func (t *Test) Validate() error {
 	last := 0
 	for i, in := range t.Inputs {
 		if in.Frame < 0 || in.Frame < last {
-			return bad("input %d: frame %d is out of order", i+1, in.Frame)
+			return bad("input %d: %s", i+1, frameText(in.Frame))
 		}
 		last = in.Frame
 		n := 0
@@ -307,7 +315,7 @@ func (t *Test) Validate() error {
 	last = 0
 	for i, p := range t.Pokes {
 		if p.Frame < 0 || p.Frame < last {
-			return bad("poke %d%s: frame %d is out of order", i+1, t.where("poke", i, "frame"), p.Frame)
+			return bad("poke %d%s: %s", i+1, t.where("poke", i, "frame"), frameText(p.Frame))
 		}
 		last = p.Frame
 		if err := p.check(); err != nil {
@@ -317,7 +325,7 @@ func (t *Test) Validate() error {
 	last = 0
 	for i, r := range t.Reads {
 		if r.Frame < 0 || r.Frame < last {
-			return bad("read %d%s: frame %d is out of order", i+1, t.where("read", i, "frame"), r.Frame)
+			return bad("read %d%s: %s", i+1, t.where("read", i, "frame"), frameText(r.Frame))
 		}
 		last = r.Frame
 		if err := r.check(); err != nil {
@@ -327,7 +335,7 @@ func (t *Test) Validate() error {
 	last = 0
 	for i, a := range t.Asserts {
 		if a.Frame < 0 || a.Frame < last {
-			return bad("assert %d%s: frame %d is out of order", i+1, t.where("assert", i, "frame"), a.Frame)
+			return bad("assert %d%s: %s", i+1, t.where("assert", i, "frame"), frameText(a.Frame))
 		}
 		last = a.Frame
 		if err := a.check(); err != nil {
@@ -335,35 +343,62 @@ func (t *Test) Validate() error {
 		}
 	}
 	last = 0
-	seen := map[string]bool{}
 	for i, sh := range t.Shots {
 		if sh.Frame < 0 || sh.Frame < last {
-			return bad("screenshot %d%s: frame %d is out of order", i+1, t.where("screenshot", i, "frame"), sh.Frame)
+			return bad("screenshot %d%s: %s", i+1, t.where("screenshot", i, "frame"), frameText(sh.Frame))
 		}
 		last = sh.Frame
 		if err := sh.check(); err != nil {
 			return bad("screenshot %d%s: %v", i+1, t.where("screenshot", i, keyOf(err)), err)
 		}
-		key := strings.ToLower(sh.rel(t.ShotName))
-		if seen[key] {
-			return bad("screenshot %d%s: the file %s is written twice", i+1, t.where("screenshot", i, "path"), sh.rel(t.ShotName))
-		}
-		seen[key] = true
 	}
-	if t.LastFrame() > t.frameLimit() {
-		return bad("%s", t.limitMessage())
+	// The default file names depend on the test file's name, which is only
+	// known at play time (see checkShots); here a default step is compared by
+	// its frame and an explicit path as written.
+	if i, p := t.dupShot(""); i > 0 {
+		return bad("screenshot %d%s: the file %s is written twice", i, t.where("screenshot", i-1, "path"), p)
+	}
+	if t.LastFrame() > t.fileLimit() {
+		return bad("%s", t.limitMessage(0))
 	}
 	return nil
 }
 
-// limitMessage words the error of a test that runs beyond its frame limit;
-// without a max_frames key it says how to raise the limit.
-func (t *Test) limitMessage() string {
+// fileLimit is the limit the file itself allows (at parse time the settings
+// are not known): its max_frames, else the most any test may run.
+func (t *Test) fileLimit() int {
 	if t.MaxFrames > 0 {
-		return fmt.Sprintf("frame %d is beyond the limit %d (max_frames); the most it can be is %d", t.LastFrame(), t.frameLimit(), HardMaxFrames)
+		return t.MaxFrames
+	}
+	return HardMaxFrames
+}
+
+// limitFor is the frame limit of a replay: the max_frames of the file as
+// given; without it the cap of the settings (zero: DefaultMaxFrames), at most
+// HardMaxFrames.
+func (t *Test) limitFor(setting int) int {
+	switch {
+	case t.MaxFrames > 0:
+		return t.MaxFrames
+	case setting > 0:
+		return min(setting, HardMaxFrames)
+	}
+	return DefaultMaxFrames
+}
+
+// limitMessage words the error of a test that runs beyond its frame limit
+// (limitFor of the setting); without a max_frames key it says how to raise
+// the limit.
+func (t *Test) limitMessage(setting int) string {
+	lim := t.limitFor(setting)
+	if t.MaxFrames > 0 {
+		return fmt.Sprintf("frame %d is beyond the limit %d (max_frames); the most it can be is %d", t.LastFrame(), lim, HardMaxFrames)
+	}
+	if t.LastFrame() > HardMaxFrames {
+		return fmt.Sprintf("frame %d is beyond the most a test may run, %d", t.LastFrame(), HardMaxFrames)
 	}
 	return fmt.Sprintf("frame %d is beyond the limit %d; a longer test sets max_frames = %d (at most %d) at the top of the file",
-		t.LastFrame(), t.frameLimit(), min(t.LastFrame(), HardMaxFrames), HardMaxFrames)
+		t.LastFrame(), lim, min(t.LastFrame(), HardMaxFrames), HardMaxFrames)
 }
 
 // keyErr is an error about one key of an event.

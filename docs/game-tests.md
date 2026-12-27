@@ -45,7 +45,7 @@ entry = "$080d"        # optional; default: the address after SYS in the BASIC l
 snapshot = ""          # optional VICE snapshot inside the project, instead of a boot
 video = "pal"          # optional
 frames = 60            # optional; default: the last event or assertion
-max_frames = 600       # optional limit for this test; default 60000, at most 216000
+max_frames = 600       # optional limit for this test, 1 to 216000; default: the settings value (60000)
 
 [[input]]              # joystick state, kept until the next event of that port
 frame = 5
@@ -76,10 +76,10 @@ frame = 330
 mem = "$0345"            # address or label
 length = 2               # bytes (default 1); 2 bytes also give the word value
 
-[[screenshot]]           # saves a PNG of the screen (with the border) at the frame
+[[screenshot]]           # saves a PNG of the screen (320x200, no border) at the frame
 frame = 330
 path = "build/shots/lives.png"  # optional; below build/, ends in .png;
-                                # default build/gametest/NAME-fFRAME.png
+                                # default build/gametest/NAME-fFRAME.png (NAME: see below)
 
 [[assert]]
 frame = 25
@@ -97,24 +97,31 @@ pc = "$0900-$09ff"     # the PC must be in the range
 
 Frames are in order. CRLF is accepted. Unknown keys are errors.
 
-A test may run 60000 frames (20 minutes of PAL play) unless its file raises
-the limit with `max_frames = N` at the top, at most 216000 (one hour of NTSC;
-a 30 minute soak is 90225 frames on PAL and 107687 on NTSC, so `max_frames =
-110000` covers both). A test that goes past its limit is refused with a
-message that names the key. A replay runs in warp and keeps only the events of
+The frame limit of a test is one rule. A file with `max_frames = N` at the top
+(1 to 216000, one hour of NTSC; a 30 minute soak is 90225 frames on PAL and
+107687 on NTSC, so `max_frames = 110000` covers both) runs up to N frames, and
+no setting changes that. Without the key the limit is the settings value
+(`[gametest] max_frames`, default 60000, 20 minutes of PAL play), at most
+216000: a lower value shortens such tests, a higher one lets them run longer.
+A test that goes past its limit is refused with a message that names the key. A replay runs in warp and keeps only the events of
 the file, so the ceiling bounds the run time: MCP `game_test` allows 5 ms for
 each frame past 60000 on top of its 10 minutes (at most one hour in all).
 
-A `[[screenshot]]` step saves the display (the visible area with the border, in
-the C64 colours) as a PNG when the replay reaches its frame, after the
+A `[[screenshot]]` step saves the display (the 320x200 window without the
+border, in the C64 colours) as a PNG when the replay reaches its frame, after the
 assertions of that frame. `path` is optional: a path below `build/` that ends
 in `.png` (`/` or `\` between folders; no `..`, drive letters or links that leave
-the project), else `build/gametest/NAME-fFRAME.png`. MCP `game_test` lists the
+the project), else `build/gametest/NAME-fFRAME.png`, where NAME is the path of the test file
+in the project without `.gametest.toml`, folders joined by `--` and other
+odd characters turned into `_` (`tests/a/lives.gametest.toml` gives
+`tests--a--lives`), so files in different folders do not share names. Two steps
+that end up at the same file are refused before the replay starts. MCP `game_test` lists the
 saved files per test as `screenshots` (`frame`, `path`); the IDE adds an
 information row for each to Problems. At most 100 steps a file; C64 only.
 
 Caps (settings,
-section `[gametest]`): `max_frames` (default 60000, at most 1000000; it lowers the limit of a test without its own `max_frames`) and
+section `[gametest]`): `max_frames` (default 60000, at most 216000; the limit of a test without its
+own `max_frames`; a larger value in an old settings file is lowered to 216000) and
 `max_file_kb` (default 512, at most 8192); at most 20000 inputs and 20000
 assertions per file.
 

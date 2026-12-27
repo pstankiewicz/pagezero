@@ -70,23 +70,26 @@ const MaxFailures = 16
 // Play replays t on m. At each frame, in this order: the pokes of the frame
 // are written, the reads of the frame are taken, the assertions of the frame look at the state of the boundary, the screenshots of the frame are saved, the input events of the frame are
 // applied, the joysticks are set, and the machine runs to the next
-// boundary. limit (when above zero) lowers the test's frame limit.
+// boundary. limit is the frame cap of the settings, used for a test without
+// its own max_frames.
 func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 	var res Result
 	last := t.LastFrame()
-	max := t.frameLimit()
-	// limit is the cap of the settings. It lowers the default limit; a test
-	// that sets max_frames itself opts in to its own, up to HardMaxFrames,
-	// unless the user lowered the cap below the default.
-	if limit > 0 && limit < max && (t.MaxFrames == 0 || limit < DefaultMaxFrames) {
-		max = limit
-	}
+	// limit is the cap of the settings. A test that sets max_frames keeps
+	// it as given (up to HardMaxFrames); without it the limit is the cap
+	// (zero: DefaultMaxFrames), at most HardMaxFrames.
+	max := t.limitFor(limit)
 	if last > max {
-		if max == t.frameLimit() {
-			res.Err = errors.New(t.limitMessage())
+		if t.MaxFrames == 0 && limit > 0 && limit < HardMaxFrames {
+			res.Err = fmt.Errorf("frame %d is beyond the limit %d of the settings (game tests, max_frames); set max_frames = %d at the top of the file to run it, or raise the setting",
+				last, max, min(last, HardMaxFrames))
 		} else {
-			res.Err = fmt.Errorf("frame %d is beyond the limit %d of the settings (game tests, max_frames)", last, max)
+			res.Err = errors.New(t.limitMessage(limit))
 		}
+		return res
+	}
+	if err := t.checkShots(); err != nil {
+		res.Err = err
 		return res
 	}
 	var joy [3]byte
