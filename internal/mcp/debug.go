@@ -451,6 +451,11 @@ var toolStop = &tool{
 	},
 }
 
+// controlWait bounds how long pause and resume wait for their command to
+// reach VICE. They return as soon as it has; the bound only matters on a
+// slow machine (several warp emulators), where a few seconds were too short.
+const controlWait = 15 * time.Second
+
 var toolPause = &tool{
 	name: "pause", title: "Pause the program", destructive: false, control: true,
 	description: "Stop the running program where it is and report the registers and the source line. Needs a debug session.",
@@ -464,9 +469,12 @@ var toolPause = &tool{
 		if r != nil {
 			return r
 		}
-		if !d.Status().Stopped() {
+		// A resume or step still on its way would let the program run on
+		// after a pause that found it stopped: pause unless the status is
+		// the session's own and says stopped.
+		if !d.Current() || !d.Status().Stopped() {
 			d.Pause()
-			s.wait(ctx, 5*time.Second, func() bool { return d.Status().Stopped() })
+			s.wait(ctx, controlWait, func() bool { return d.Current() && d.Status().Stopped() })
 		}
 		return okResult(s.stateJSONOpt(ctx, d, false))
 	},
@@ -488,6 +496,9 @@ var toolResume = &tool{
 		if d.Status().Stopped() {
 			prev := stopSeq(d)
 			d.Continue()
+			// On a loaded machine the command can take a while to reach
+			// VICE; until it has, the status still says stopped.
+			s.wait(ctx, controlWait, func() bool { return !d.RunPending() })
 			s.wait(ctx, 3*time.Second, func() bool { st := d.Status(); return !st.Stopped() || stopSeq(d) != prev })
 		}
 		return okResult(s.stateJSON(ctx, d))

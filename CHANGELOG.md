@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Several MCP servers at once (slow monitor answers): a monitor call that started after its deadline no longer closes the monitor connection, which made PageZero close VICE ("no emulator is running" after `pause`). `pause` waits for a `resume` or step still on its way, and `pause`/`resume` wait up to 15 s for VICE.
+
 ## [1.10.4] - 2026-12-26
 
 ### Added
