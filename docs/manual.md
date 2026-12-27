@@ -865,7 +865,25 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   line with the BASIC line it went into) and `variables` (every long name
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
-  sources changed after the build.
+  sources changed after the build. A big program gives a big answer (about
+  180 characters a line with the map), so `parts` (`lines`, `source_lines`,
+  `variables`; default all) picks what comes back, `from_line` and `to_line`
+  keep the BASIC line numbers in a range (also for `source_lines`;
+  `total_lines` says how many the program has), and `path` writes the JSON to
+  a project file and returns only a summary with the counts (an existing file
+  is replaced only with `overwrite`; the path is checked as for `write_file`).
+- `export_listing`: builds a BASIC or structured BASIC target and writes its
+  BASIC listing to a project file, with the same text as `Build > Export PRG
+  BASIC Listing as Source` (the code is shared), and returns the path, the
+  dialect, the line and byte counts, not the text. `case` is `list` (default,
+  the IDE's text) or `upper` (every letter outside `{control codes}` in upper
+  case, for a printed type-in listing; shifted letters are not told apart, so
+  it is for reading); `variables` adds the table of long names and their
+  two-letter names after the listing (structured BASIC; the file can no longer
+  be tokenized); `dialect` picks another dialect's listing (default BASIC V2).
+  `path` defaults to the PRG's path with `.bas` (`name.<dialect>.bas`); the
+  path must stay inside the project, and an existing file is replaced only
+  with `overwrite`.
 - `basic_cost`: builds a BASIC or structured BASIC target and returns the
   cost of every stored BASIC line: `bytes` in memory (the link, the line
   number, the tokenised text and the closing zero), `list_length` with
