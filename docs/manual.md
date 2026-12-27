@@ -935,24 +935,36 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   with `overwrite`.
 - `type_in_check`: checks that a type-in listing enters as the same program.
   It starts its own fresh C64 in VICE (no program, no sound, warp; a running
-  program must be stopped first), types `NEW` and then each line of the
-  listing and RETURN into the KERNAL keyboard buffer (the key syntax of
-  `type`: letters are the unshifted keys, `{control codes}` by petcat name),
-  waits until BASIC has taken them, reads the program BASIC stored (`$2B` to
-  `$2D`, every link, line number and length checked) and compares each typed
-  line with the same line of the build's PRG, byte for byte. The listing is
-  the target's own (the text `export_listing` writes), or `file`, a text file
-  of the project in print form, one BASIC line a text line, such as
-  `export_listing` with `case` `upper` (a trailing `Variables:` table is
-  ignored); `lines` (`"10,20-50,100-"`) limits the lines checked. The answer
-  has `lines_checked`, `matched`, `mismatches` (`line`, `expected` and `got`
-  as hex of the bytes after the line number up to the closing 0, capped at
-  96 bytes), `missing` (typed lines BASIC did not store), `too_long` (lines of
-  more than 80 characters, the C64's logical line: reported, not typed),
-  `not_in_build` (a file line the build has no line for) and `extra` (stored
-  but not typed), each with a `_count`, and `ok`. At most 2000 lines and
-  200000 keys; `timeout_seconds` (default 120, up to 600) bounds the whole
-  check. Needs a BASIC or structured BASIC target on the C64 and VICE.
+  program must be stopped first, and `stop` ends a check), types `NEW` and
+  then each line of the listing and RETURN into the KERNAL keyboard buffer as
+  PETSCII key codes (keywords as their full text), waits until BASIC has
+  taken them, reads the program BASIC stored (`$2B` to `$2D`, every link, line
+  number and length checked) and compares each typed line with the same line
+  of the build's PRG, byte for byte. The listing is the target's own, made
+  from the PRG's line bytes (a shifted letter or a graphic is typed with its
+  SHIFT or C= code, so nothing is lost on the way through text), or `file`,
+  a text file of the project (forward slashes or backslashes), one BASIC line
+  a text line, read by the rules of a `.bas` source: a lower case letter is
+  the unshifted letter, a capital the shifted one, `{control codes}` by petcat
+  name (UTF-8 byte order mark and CRLF are fine). One exception: a file with
+  no lower case letter outside `{codes}` is taken as an upper case print
+  listing (such as `export_listing` with `case` `upper`) and its capitals are
+  the unshifted letters. A trailing `Variables:` table is ignored; `lines`
+  (`"10,20-50,100-"`) limits the lines checked. The answer has `lines_checked`,
+  `matched`, `mismatches` (`line`, `expected` and `got` as hex of the bytes
+  after the line number up to the closing 0, capped at 96 bytes), `missing`
+  (typed lines BASIC did not store), `too_long` (lines of 80 characters or
+  more with the line number: when the 80th key is typed the screen editor
+  moves to the next line, so RETURN does not enter the line; reported, not
+  typed), `untypeable` (`line` and `reason`: a RETURN code `$0D` or `$8D`, as
+  `{return}` or `{sret}`, or a DEL code `$14` in the line; not typed, because
+  RETURN would run the rest of the line in direct mode), `not_in_build` (a file
+  line the build has no line for), `duplicate` (a file line number that comes
+  twice: the last text is checked) and `extra` (stored but not typed), each
+  with a `_count`, and `ok`. At most 2000 lines and 200000 keys;
+  `timeout_seconds` (default 120, up to 600) bounds the whole check. Needs a
+  BASIC V2 or structured BASIC target on the C64 (not Simon's BASIC, TSB or
+  TSBneo) and VICE.
 - `basic_cost`: builds a BASIC or structured BASIC target and returns the
   cost of every stored BASIC line: `bytes` in memory (the link, the line
   number, the tokenised text and the closing zero), `list_length` with
