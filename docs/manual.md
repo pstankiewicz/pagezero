@@ -610,12 +610,16 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   leaves the project is refused), each loaded at its own load address, also
   under the ROMs. It is for a game whose machine code part is loaded by another
   program: run alone, the BASIC program finds the code at `$C200` already. An
-  item can also be data only, `{address, bytes}`: `address` 0 to 65535 and
-  `bytes` as two hex digits per byte separated by spaces (at most 4096 bytes),
-  for example `{"address": 53037, "bytes": "46 32"}` writes a two byte mark at
-  `$CF2D` without a target. It follows the rules of the other items: it must
-  not run past `$FFFF`, touch `$D000`-`$DFFF` or overlap the program or
-  another item, and it counts as one of the 8 items. An item has exactly one of
+  item can also be data only, `{address, bytes}`: `address` is a number or a
+  string (`"$CF2D"`, `"0xCF2D"`, decimal) from 0 to 65535 and `bytes` is hex,
+  two digits per byte, groups separated by spaces, as in `write_memory`
+  (`"46 32"` or `"4632"`; at most 4096 bytes), for example
+  `{"address": 53037, "bytes": "46 32"}` writes a two byte mark at `$CF2D`
+  without a target. It follows the rules of the other items: it must not run
+  past `$FFFF`, touch `$D000`-`$DFFF` or overlap the program or another item,
+  and it must not write `$0000`-`$0001` (the processor port), `$2B`-`$2E` (the
+  BASIC pointers), `$C6` or `$0277`-`$0280` (the keyboard buffer): the
+  system needs them to load and start the program, and it counts as one of the 8 items. An item has exactly one of
   `target`, `file` and `address` with `bytes`. The
   targets named in the `preload` key of the target that runs ([section
   8.2](#82-targets)) are added without any argument, and that key is what
@@ -666,8 +670,10 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaces the numeric `const` of that name, or, when the program has no such
   `const`, acts as one (as if `const debug = 0` stood at the top of the
   program). A name the program does not use at all (a typo) or a string
-  const is an error in the build's problems, and so is a name the program
-  uses as a variable, array, label or procedure. In assembler and C they are
+  const is an error in the build's problems. A name the program binds (a
+  variable, array, label, SUB, PROC or FUNCTION name, a parameter, a DEF FN
+  name or parameter, an INPUT, GET or READ target) is never replaced by a
+  define: in this call's `defines` that is an error (`sb_define_clash`). In assembler and C they are
   symbols (`-D`); other languages are refused. Names are letters, digits and
   `_` (at most 64 bytes), values are within -2147483648 to 2147483647, at most
   32 names. Structured BASIC ignores case in names, so `DEBUG` replaces
@@ -3336,8 +3342,12 @@ replaces the value of the numeric `const` of the same name, and a define with
 no `const` in the program becomes one, exactly as if `const debug = 0` stood
 at the top (names ignore case, as in the rest of structured BASIC, so
 `DEBUG = 0` and `debug = 0` are the same). A define the program does not use
-is ignored, so one profile can serve several targets; a define whose name the
-program uses as a variable, array, label or procedure is an error. So
+is ignored, so one profile can serve several targets; so is a define whose
+name the program binds (a variable, array, label, SUB, PROC or FUNCTION name, a
+parameter, a DEF FN name or parameter, an INPUT, GET or READ target): it is
+skipped for that program with one warning, and the other targets still get
+it. The `defines` of an MCP call name one target, so there the same clash is
+an error (`sb_define_clash`). So
 `[profiles.release]` with `defines = { debug = 0 }` builds `const debug = 1`,
 or a bare `if debug then ...`, as 0 with no change to the source. A condition that
 is a constant false drops its block, so the debug code is not in the release
@@ -3374,7 +3384,7 @@ Other keys of a target:
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
-| `preload` | targets that run | names of targets (`.prg` output), or tables `{address = 0xCF2D, bytes = "46 32"}` (hex bytes written as they are, up to 4096, not into `$D000`-`$DFFF`), put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
+| `preload` | targets that run | names of targets (`.prg` output), or tables `{address = 0xCF2D, bytes = "46 32"}` (hex bytes written as they are, up to 4096, not into `$D000`-`$DFFF`, `$0000`-`$0001`, `$2B`-`$2E`, `$C6` or `$0277`-`$0280`), put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |

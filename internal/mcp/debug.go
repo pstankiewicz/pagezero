@@ -587,7 +587,7 @@ var toolRegisters = &tool{
 }
 
 var toolReadMemory = &tool{
-	name: "read_memory", title: "Read memory", readOnly: true,
+	name: "read_memory", title: "Read memory", readOnly: false,
 	description: "Read up to 4096 bytes of the CPU's view of memory from the stopped program (RAM, ROM and I/O as the CPU sees them now). " +
 		"The program must be stopped. Returns a hex string and a dump. path writes the raw bytes to a .bin file in the project's " +
 		"build folder (as screen does with png) and returns the path, the length and a 16 byte hex preview instead of the hex and " +

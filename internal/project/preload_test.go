@@ -40,14 +40,16 @@ func TestPreloadDataKey(t *testing.T) {
 		t.Fatalf("preload %+v", got)
 	}
 	for want, line := range map[string]string{
-		"prj_preload_item":    `preload = [{address = 1}]`,
-		"prj_preload_item ":   `preload = [{address = 1, bytes = "01", target = "b"}]`,
-		"prj_preload_item  ":  `preload = [3]`,
-		"prj_preload_address": `preload = [{address = 65536, bytes = "01"}]`,
-		"prj_preload_bytes":   `preload = [{address = 1, bytes = "1 2"}]`,
-		"prj_preload_bytes ":  `preload = [{address = 1, bytes = ""}]`,
-		"prj_preload_range":   `preload = [{address = 65535, bytes = "01 02"}]`,
-		"prj_preload_range ":  `preload = [{address = 0xD800, bytes = "01"}]`,
+		"prj_preload_item":     `preload = [{address = 1}]`,
+		"prj_preload_item ":    `preload = [{address = 1, bytes = "01", target = "b"}]`,
+		"prj_preload_item  ":   `preload = [3]`,
+		"prj_preload_address":  `preload = [{address = 65536, bytes = "01"}]`,
+		"prj_preload_bytes":    `preload = [{address = 1, bytes = "1 2"}]`,
+		"prj_preload_bytes ":   `preload = [{address = 1, bytes = ""}]`,
+		"prj_preload_range":    `preload = [{address = 65535, bytes = "01 02"}]`,
+		"prj_preload_range ":   `preload = [{address = 0xD800, bytes = "01"}]`,
+		"prj_preload_reserved": `preload = [{address = 0xC6, bytes = "00"}]`,
+		"prj_preload_address ": `preload = [{address = 99999999999, bytes = "01"}]`,
 	} {
 		_, err := Parse([]byte(head+line+"\n"+tail), root)
 		var ve *ValidationError

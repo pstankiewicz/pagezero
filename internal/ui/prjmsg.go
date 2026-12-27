@@ -361,6 +361,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_preload_bytes", args), true
 	case "prj_preload_range":
 		return s.tr.TF("prj_preload_range", args), true
+	case "prj_preload_reserved":
+		return s.tr.TF("prj_preload_reserved", args), true
 	}
 	return s.loaderMessage(key, args)
 }
@@ -371,6 +373,7 @@ var prjKeys = []string{
 	"prj_preload_address",
 	"prj_preload_bytes",
 	"prj_preload_range",
+	"prj_preload_reserved",
 	"path_empty",
 	"path_long",
 	"path_utf8",

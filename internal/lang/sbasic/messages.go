@@ -49,6 +49,7 @@ var english = map[string]string{
 	"sb_const_again":      "const %s again",
 	"sb_define_unknown":   "the define %s is not used by the program",
 	"sb_define_clash":     "the define %s would become a const, but the program uses that name as a variable, array, label or procedure: rename one of them",
+	"sb_define_skipped":   "the define %s was not applied: the program uses that name as a variable, array, label or procedure",
 	"sb_define_dup":       "the define %s is given twice, in different case",
 	"sb_define_string":    "the define %s cannot replace a string const",
 	"sb_sub_syntax":       "sub NAME(parameters)",

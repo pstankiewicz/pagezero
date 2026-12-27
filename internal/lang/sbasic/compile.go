@@ -102,6 +102,7 @@ type compiler struct {
 	consts     map[string]string
 	overridden map[string]bool // consts whose value a define or override set
 	implicit   map[string]bool // consts that a define made, with no const in the source
+	skipDefs   []string        // profile defines dropped because the program binds the name
 	dupOver    []string        // override names that fold to the same lower-case name
 	subs       map[string]*subDef
 	refs       []Ref
@@ -447,15 +448,96 @@ func (c *compiler) checkImplicit() {
 	}
 	reported := map[string]bool{}
 	clash := func(t tok) {
-		if !reported[t.text] {
-			reported[t.text] = true
-			c.problem(t, Error, CodeName, "sb_define_clash", t.text)
+		if reported[t.text] {
+			return
+		}
+		reported[t.text] = true
+		if _, strict := c.opts.Overrides[t.text]; !strict {
+			// A profile define is shared by every target: skip it for this
+			// program (Compile runs again without it) instead of failing.
+			c.skipDefs = append(c.skipDefs, t.text)
+			return
+		}
+		c.problem(t, Error, CodeName, "sb_define_clash", t.text)
+	}
+	// Clashes another check reports as an error already (var const, a PROC or
+	// FUNCTION parameter, LOCAL): only a profile define is dropped here.
+	quiet := func(t tok) {
+		if reported[t.text] {
+			return
+		}
+		reported[t.text] = true
+		if _, strict := c.opts.Overrides[t.text]; !strict {
+			c.skipDefs = append(c.skipDefs, t.text)
 		}
 	}
-	used := map[string]bool{}
 	for _, toks := range c.lines {
 		if isVarConst(toks) && len(toks) > 2 && c.implicit[toks[2].text] {
-			clash(toks[2])
+			quiet(toks[2])
+		}
+	}
+	for _, d := range c.defs {
+		if d.kind != dSub {
+			for _, list := range [][]tok{d.params, d.locals} {
+				for _, p := range list {
+					if c.implicit[p.text] {
+						quiet(p)
+					}
+				}
+			}
+		}
+	}
+	// Names the compiler binds elsewhere: SUB parameters (PROC and FUNCTION
+	// parameters and LOCAL are reported by checkLocals), DEF FN names and
+	// parameters, and the targets assignStatement knows (LET, FOR, INPUT,
+	// INPUT#, GET, GET#, READ, DIM and a plain assignment).
+	for _, d := range c.defs {
+		if d.kind == dSub {
+			for _, p := range d.params {
+				if c.implicit[p.text] {
+					clash(p)
+				}
+			}
+		}
+	}
+	bound := map[string]bool{}
+	used := map[string]bool{}
+	for _, toks := range c.lines {
+		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
+			toks = toks[2:]
+		}
+		start := 0
+		for k := 0; k <= len(toks); k++ {
+			if k < len(toks) && toks[k].kind != kColon && !isKw(toks[k], "then") && !isKw(toks[k], "else") {
+				continue
+			}
+			stmt := toks[start:k]
+			start = k + 1
+			if len(stmt) > 0 && isKw(stmt[0], "def") {
+				for _, t := range stmt {
+					if isOp(t, "=") {
+						break
+					}
+					if t.kind == kName && c.implicit[t.text] {
+						clash(t)
+					}
+				}
+				continue
+			}
+			c.assignStatement(stmt, bound, nil, nil, nil)
+			for _, t := range stmt {
+				if t.kind == kName && bound[t.text] && c.implicit[t.text] {
+					clash(t)
+				}
+			}
+		}
+	}
+	for _, toks := range c.lines {
+		for i, t := range toks {
+			if t.kind == kName && c.implicit[t.text] && i+1 < len(toks) && isOp(toks[i+1], "(") &&
+				(i == 0 || !isKw(toks[i-1], "fn")) {
+				clash(t) // an array read or written
+			}
 		}
 		start := true // the first token of a statement
 		var head string
@@ -492,7 +574,7 @@ func (c *compiler) checkImplicit() {
 					clash(t) // the loop variable
 				}
 			case head == "dim" || head == "read" || head == "input" || head == "get" ||
-				head == "local" || head == "next":
+				head == "next":
 				clash(t)
 			}
 			start = false

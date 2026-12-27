@@ -15,7 +15,7 @@ import (
 type preloadItem struct {
 	Target  string `json:"target"`
 	File    string `json:"file"`
-	Address *int   `json:"address"`
+	Address *addr  `json:"address"`
 	Bytes   string `json:"bytes"`
 }
 
@@ -24,16 +24,17 @@ var preloadProp = map[string]any{
 	"type": "array", "maxItems": preload.MaxBlocks,
 	"description": "PRGs put into RAM at their load addresses after the machine's reset and before the program starts, " +
 		"besides the targets of the run target's `preload` key in pagezero.toml. Each item is {target} (built first), " +
-		"{file} (a project-relative .prg path) or {address, bytes} (data only: address 0 to 65535 and up to 4096 bytes " +
-		"as two hex digits each, separated by spaces, such as {\"address\": 53037, \"bytes\": \"46 32\"}; it must not run past " +
-		"$FFFF or touch $D000-$DFFF). For a BASIC program whose machine code another program loads: the " +
+		"{file} (a project-relative .prg path) or {address, bytes} (data only: an address as a number or a string " +
+		"($CF2D, 0xCF2D, decimal) and up to 4096 bytes as hex, two digits per byte, groups separated by spaces, as in " +
+		"write_memory: \"46 32\" or \"4632\"; it must not run past $FFFF, touch $D000-$DFFF or write $0000-$0001, " +
+		"$2B-$2E, $C6 or $0277-$0280, which the system needs to start the program). For a BASIC program whose machine code another program loads: the " +
 		"code is in memory when the program runs alone. An item that overlaps the program, touches $D000-$DFFF, or " +
 		"is over 128 KiB in all is an error.",
 	"items": obj(map[string]any{
 		"target":  strProp("Target whose .prg output is loaded.", 100),
 		"file":    strProp("Project-relative path of a .prg file.", maxPathArg),
-		"address": intProp("Address of a data item (with bytes).", 0, 0xFFFF),
-		"bytes":   strProp("Bytes of a data item (with address): two hex digits per byte, separated by spaces, at most 4096 bytes.", 4*preload.MaxDataBytes),
+		"address": addrProp("Address of a data item (with bytes)."),
+		"bytes":   strProp("Bytes of a data item (with address): hex, two digits per byte, groups separated by spaces (\"46 32\" or \"4632\"), at most 4096 bytes.", 4*preload.MaxDataBytes),
 	}),
 }
 
@@ -58,7 +59,11 @@ func preloadSpecs(items []preloadItem) ([]ide.PreloadSpec, error) {
 			if it.Address == nil || it.Bytes == "" {
 				return nil, fmt.Errorf("preload[%d]: address and bytes go together", i)
 			}
-			out = append(out, ide.PreloadSpec{Data: true, Address: *it.Address, Bytes: it.Bytes})
+			v, r := it.Address.parse(nil)
+			if r != nil {
+				return nil, fmt.Errorf("preload[%d]: %s", i, r.text)
+			}
+			out = append(out, ide.PreloadSpec{Data: true, Address: int(v), Bytes: it.Bytes})
 			continue
 		}
 		out = append(out, ide.PreloadSpec{Target: it.Target, File: it.File})

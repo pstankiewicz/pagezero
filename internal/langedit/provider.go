@@ -125,6 +125,17 @@ type Env struct {
 	// of a hover and its I/O registers are completed by name. nil gives the
 	// default machine.
 	Machine func() machine.Profile
+	// Defines are the numeric defines of the default profile, as the build
+	// uses them (structured BASIC makes consts of them); nil gives none.
+	Defines func() map[string]int64
+}
+
+// defines are the defines of the default profile.
+func (e Env) defines() map[string]int64 {
+	if e.Defines != nil {
+		return e.Defines()
+	}
+	return nil
 }
 
 // machine is the project's machine profile.

@@ -122,31 +122,64 @@ func TestDefineUnusedName(t *testing.T) {
 
 func TestDefineClashes(t *testing.T) {
 	for name, src := range map[string]string{
-		"assigned":   "x = 1\nprint x\n",
-		"after then": "if a then x = 1\n",
-		"dim":        "dim x(3)\n",
-		"for":        "for x = 1 to 3\nnext x\n",
-		"input":      "input x\n",
-		"label":      "x:\ngoto x\n",
-		"sub":        "sub x()\nend sub\n",
-		"varconst":   "var const x = 1\n",
+		"assigned":    "x = 1\nprint x\n",
+		"after then":  "if a then x = 1\n",
+		"dim":         "dim x(3)\n",
+		"for":         "for x = 1 to 3\nnext x\n",
+		"input":       "input x\n",
+		"input#":      "open 1,8,2,\"f\"\ninput#1, x\n",
+		"get#":        "open 1,8,2,\"f\"\nget#1, x\n",
+		"read":        "read x\ndata 1\n",
+		"array read":  "print x(1)\n",
+		"sub param":   "sub show(x)\nprint x\nend sub\nshow(5)\n",
+		"def fn name": "def fn x(y) = y * 2\nprint fn x(2)\n",
+		"def fn arg":  "def fn f(x) = x * 2\nprint fn f(2)\n",
+		"label":       "x:\ngoto x\n",
+		"sub":         "sub x()\nend sub\n",
+		"varconst":    "var const x = 1\n",
+		"local":       "proc p()\nlocal x\nx = 2\nend proc\np()\n",
+		"proc param":  "proc p(x)\nprint x\nend proc\np(1)\n",
 	} {
-		for _, o := range []Options{
-			{Path: "a.sbas", Defines: map[string]int64{"x": 1}},
-			{Path: "a.sbas", Overrides: map[string]int64{"x": 1}},
-		} {
-			_, ds := Compile([]byte(src), o)
-			found := false
-			for _, k := range keysOf(ds) {
-				found = found || k == "sb_define_clash"
+		// A call define is a build error.
+		_, ds := Compile([]byte(src), Options{Path: "a.sbas", Overrides: map[string]int64{"x": 1}})
+		n := 0
+		for _, d := range ds {
+			if d.Severity == Error && d.Key != "" {
+				n++
 			}
-			if !found {
-				t.Errorf("%s: want sb_define_clash, got %v", name, keysOf(ds))
+		}
+		if got := keysOf(ds); !contains(got, "sb_define_clash") && name != "varconst" && name != "local" && name != "proc param" {
+			t.Errorf("%s: want sb_define_clash, got %v", name, got)
+		}
+		if n != 1 && name != "label" && name != "sub" {
+			t.Errorf("%s: want one error, got %v", name, keysOf(ds))
+		}
+		// A profile define is skipped with one warning, and builds.
+		out, ds := Compile([]byte(src), Options{Path: "a.sbas", Defines: map[string]int64{"x": 1}})
+		skipped := 0
+		for _, k := range keysOf(ds) {
+			if k == "sb_define_skipped" {
+				skipped++
 			}
+		}
+		if skipped != 1 || contains(keysOf(ds), "sb_define_clash") {
+			t.Errorf("%s: want one sb_define_skipped, got %v", name, keysOf(ds))
+		}
+		if _, ok := out.Consts["x"]; ok && name != "varconst" {
+			t.Errorf("%s: x must not be a const: %v", name, out.Consts)
 		}
 	}
 	// A comparison is a use as a value, not a clash.
-	if _, ds := Compile([]byte("if x = 1 then print 2\nprint x\n"), Options{Path: "a.sbas", Defines: map[string]int64{"x": 1}}); HasErrors(ds) {
+	if _, ds := Compile([]byte("if x = 1 then print 2\nprint x\n"), Options{Path: "a.sbas", Defines: map[string]int64{"x": 1}}); HasErrors(ds) || contains(keysOf(ds), "sb_define_skipped") {
 		t.Errorf("%v", keysOf(ds))
 	}
+}
+
+func contains(l []string, s string) bool {
+	for _, k := range l {
+		if k == s {
+			return true
+		}
+	}
+	return false
 }
