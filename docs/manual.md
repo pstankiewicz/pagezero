@@ -5980,7 +5980,14 @@ bytes as before. A `[[poke]]` step with `frame`, `mem` and `bytes = [0..255,
 ...]` writes memory at that frame, before the frame's assertions. A `[[read]]`
 step with `frame`, `mem` and `length` (default 1) compares nothing and returns
 the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
-`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). Use `ge`
+`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). A
+`[[screenshot]]` step with `frame` and an optional `path` (below `build/`, ends
+in `.png`; default `build/gametest/NAME-fFRAME.png`) saves a PNG of the display
+at that frame; MCP `game_test` lists them per file as `screenshots` (`frame`,
+`path`) and the IDE puts an information row in Problems. A test stops at 60000
+frames unless its file sets `max_frames = N` at the top (at most 216000, one
+hour of NTSC; a 30 minute soak is 90225 frames on PAL and 107687 on NTSC), and
+the error of a test that goes past the limit names the key. Use `ge`
 and `le` for minimum and maximum (there are no `min` and `max`). `target`
 names the target the test is for: MCP `game_test` builds and uses it; the IDE
 refuses a test whose target is not the one last built. A `type` input reads text as the MCP `type` tool does: a letter of either

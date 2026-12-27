@@ -40,7 +40,14 @@ type gameRow struct {
 	Error   string        `json:"error,omitempty"`
 	Fails   []gameFailure `json:"failures,omitempty"`
 	Reads   []gameRead    `json:"reads,omitempty"`
+	Shots   []gameShot    `json:"screenshots,omitempty"`
 	MS      int64         `json:"duration_ms"`
+}
+
+// gameShot is a picture a [[screenshot]] step saved.
+type gameShot struct {
+	Frame int    `json:"frame"`
+	Path  string `json:"path"`
 }
 
 type gameRead struct {
@@ -94,6 +101,39 @@ func snapshotPath(root, rel string) (string, error) {
 // run one after the other and the call has no timeout argument.
 var gameTestLimit = 10 * time.Minute
 
+// Longer tests (max_frames above the default) get more time: each frame past
+// gametest.DefaultMaxFrames adds gameTestPerFrame, and the whole call never
+// runs longer than gameTestCeiling. VICE in warp does far more than the 200
+// frames a second this allows for.
+const (
+	gameTestPerFrame = 5 * time.Millisecond
+	gameTestCeiling  = time.Hour
+)
+
+// gameTestDeadline is the time the call may take for these files: gameTestLimit
+// plus the extra time of the long ones (a file that does not parse adds none).
+func gameTestDeadline(root string, files []string, maxBytes int) time.Duration {
+	d := gameTestLimit
+	for _, rel := range files {
+		_, abs, err := projectPath(root, rel)
+		if err != nil {
+			continue
+		}
+		data, err := fsutil.ReadCapped(abs, int64(maxBytes))
+		if err != nil {
+			continue
+		}
+		t, err := gametest.ParseMax(data, maxBytes)
+		if err != nil {
+			continue
+		}
+		if over := t.LastFrame() - gametest.DefaultMaxFrames; over > 0 {
+			d += time.Duration(over) * gameTestPerFrame
+		}
+	}
+	return min(d, max(gameTestCeiling, gameTestLimit))
+}
+
 var toolGameTest = &tool{
 	name: "game_test", title: "Run the game tests",
 	description: "Build the target and replay the recorded-input game tests (tests/*.gametest.toml) in VICE, one after the " +
@@ -101,7 +141,10 @@ var toolGameTest = &tool{
 		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
 		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
 		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
-		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes). A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
+		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes); " +
+		"[[screenshot]] steps (frame, path) save the display as a PNG at the frame, in a path below build/ (default build/gametest/NAME-fFRAME.png) and return it as screenshots (frame, path). " +
+		"A test runs 60000 frames at most (20 minutes of PAL) unless its file sets max_frames = N at the top (up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC). " +
+		"A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes (plus 5 ms for each frame beyond 60000 in the files, at most 1 hour) with timed_out true and the rows done so far.",
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: the target each test file names with `target`, else the first target. A file that names another target is an error row.", 100),
 		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
@@ -193,7 +236,8 @@ var toolGameTest = &tool{
 		}
 		rows := make([]gameRow, 0, len(files))
 		pass, fail := 0, 0
-		tctx, cancel := context.WithTimeout(ctx, gameTestLimit)
+		deadline := gameTestDeadline(p.Root, files, caps.FileBytes())
+		tctx, cancel := context.WithTimeout(ctx, deadline)
 		defer cancel()
 		timedOut := false
 		began := time.Now()
@@ -230,7 +274,7 @@ var toolGameTest = &tool{
 		out := map[string]any{"passed": pass, "failed": fail, "tests": rows, "duration_ms": time.Since(began).Milliseconds()}
 		if timedOut || ctx.Err() == nil && tctx.Err() != nil {
 			out["timed_out"] = true
-			out["message"] = "The game tests ran out of time (" + gameTestLimit.String() + "); the rows are the files done so far."
+			out["message"] = "The game tests ran out of time (" + deadline.String() + "); the rows are the files done so far."
 		}
 		return okResult(out)
 	},
@@ -295,7 +339,11 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		t.Snapshot = sp
 	}
 	env.Preload = g.preload
+	t.ShotRoot, t.ShotName = root, strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
 	res, err := gametest.Run(ctx, env, g.prg, t, maxFrames)
+	for _, sh := range res.Shots {
+		row.Shots = append(row.Shots, gameShot{Frame: sh.Frame, Path: sh.Path})
+	}
 	if err == nil {
 		err = res.Err
 	}
