@@ -65,3 +65,88 @@ func TestDefinesIgnoreCase(t *testing.T) {
 		t.Error("two overrides folding to one name must be an error")
 	}
 }
+
+const implicitSrc = "if debug then print \"dbg\"\nconst twice = debug * 2\nprint twice\n"
+
+func keysOf(ds []Diagnostic) []string {
+	var k []string
+	for _, d := range ds {
+		k = append(k, d.Key)
+	}
+	return k
+}
+
+func TestImplicitConstFromDefine(t *testing.T) {
+	for _, o := range []Options{
+		{Path: "a.sbas", Defines: map[string]int64{"debug": 1}},
+		{Path: "a.sbas", Defines: map[string]int64{"DEBUG": 1}},
+		{Path: "a.sbas", Overrides: map[string]int64{"debug": 1}},
+	} {
+		out, ds := Compile([]byte(implicitSrc), o)
+		if len(ds) != 0 || !strings.Contains(out.Text, "dbg") || out.Consts["debug"] != "1" || out.Consts["twice"] != "2" {
+			t.Errorf("%+v: %v %v\n%s", o, ds, out.Consts, out.Text)
+		}
+	}
+	out, ds := Compile([]byte(implicitSrc), Options{Path: "a.sbas", Defines: map[string]int64{"debug": 0}})
+	if len(ds) != 0 || strings.Contains(out.Text, "dbg") || out.Consts["twice"] != "0" {
+		t.Errorf("release: %v %v\n%s", ds, out.Consts, out.Text)
+	}
+	// No define: debug is still a plain variable, with its warning.
+	if _, ds := Compile([]byte(implicitSrc), Options{Path: "a.sbas"}); len(ds) == 0 {
+		t.Error("variable warning gone without a define")
+	}
+	// An existing const is overridden as before.
+	out, ds = Compile([]byte("const debug = 1\nprint debug\n"), Options{Path: "a.sbas", Defines: map[string]int64{"debug": 0}})
+	if len(ds) != 0 || out.Consts["debug"] != "0" {
+		t.Errorf("%v %v", ds, out.Consts)
+	}
+}
+
+func TestImplicitConstNoWarning(t *testing.T) {
+	_, ds := Compile([]byte("print debug\n"), Options{Path: "a.sbas", Defines: map[string]int64{"debug": 1}})
+	if len(ds) != 0 {
+		t.Errorf("%v", keysOf(ds))
+	}
+}
+
+func TestDefineUnusedName(t *testing.T) {
+	// A profile define the program never uses is fine; an override is a typo.
+	if out, ds := Compile([]byte("print 1\n"), Options{Path: "a.sbas", Defines: map[string]int64{"nope": 1}}); len(ds) != 0 || out.Consts["nope"] != "" {
+		t.Errorf("define: %v %v", ds, out.Consts)
+	}
+	_, ds := Compile([]byte("print 1\n"), Options{Path: "a.sbas", Overrides: map[string]int64{"nope": 1}})
+	if k := keysOf(ds); len(k) != 1 || k[0] != "sb_define_unknown" {
+		t.Errorf("override: %v", k)
+	}
+}
+
+func TestDefineClashes(t *testing.T) {
+	for name, src := range map[string]string{
+		"assigned":   "x = 1\nprint x\n",
+		"after then": "if a then x = 1\n",
+		"dim":        "dim x(3)\n",
+		"for":        "for x = 1 to 3\nnext x\n",
+		"input":      "input x\n",
+		"label":      "x:\ngoto x\n",
+		"sub":        "sub x()\nend sub\n",
+		"varconst":   "var const x = 1\n",
+	} {
+		for _, o := range []Options{
+			{Path: "a.sbas", Defines: map[string]int64{"x": 1}},
+			{Path: "a.sbas", Overrides: map[string]int64{"x": 1}},
+		} {
+			_, ds := Compile([]byte(src), o)
+			found := false
+			for _, k := range keysOf(ds) {
+				found = found || k == "sb_define_clash"
+			}
+			if !found {
+				t.Errorf("%s: want sb_define_clash, got %v", name, keysOf(ds))
+			}
+		}
+	}
+	// A comparison is a use as a value, not a clash.
+	if _, ds := Compile([]byte("if x = 1 then print 2\nprint x\n"), Options{Path: "a.sbas", Defines: map[string]int64{"x": 1}}); HasErrors(ds) {
+		t.Errorf("%v", keysOf(ds))
+	}
+}

@@ -352,3 +352,14 @@ func TestBackJumpToSameLine(t *testing.T) {
 		t.Errorf("%+v", b)
 	}
 }
+
+// A define with no const in the source folds like a const: the release
+// program has no debug line.
+func TestComputeImplicitDefine(t *testing.T) {
+	data := []byte("if debug then print \"dbg\"\nprint \"hi\"\n")
+	dbg, _ := Compute(Source{Structured: true, Path: "m.sbas", Data: data, Defines: map[string]int64{"debug": 1}})
+	rel, _ := Compute(Source{Structured: true, Path: "m.sbas", Data: data, Defines: map[string]int64{"debug": 0}})
+	if dbg == nil || rel == nil || len(rel.Lines) == 0 || rel.Lines[0].Bytes >= dbg.Lines[0].Bytes {
+		t.Fatalf("debug %+v release %+v", dbg, rel)
+	}
+}

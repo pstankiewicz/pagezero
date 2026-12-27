@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Structured BASIC: a profile or MCP `defines` entry with no `const` of that name now acts as a numeric const, so `defines = { debug = 0 }` folds `if debug` blocks without `const debug` in the source. A name used as a variable, array, label or procedure is an error (`sb_define_clash`). Manual 3.5, 8.1.
+
 ## [1.10.5] - 2026-12-27
 
 ### Added

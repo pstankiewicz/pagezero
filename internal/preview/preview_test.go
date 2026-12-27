@@ -527,3 +527,25 @@ func TestServiceWithRealAsm(t *testing.T) {
 		t.Errorf("outcome %+v", o)
 	}
 }
+
+// A define with no const in the source works as a const in the preview too.
+func TestSBasicImplicitDefine(t *testing.T) {
+	src := "if debug then print \"dbg\"\nprint \"hi\"\n"
+	rows := func(d map[string]int64) string {
+		l, err := SBasic{}.Build(context.Background(), Request{Entry: "m.sbas", Files: files{"m.sbas": src}, Defines: d})
+		if err != nil || l.Errors != 0 {
+			t.Fatalf("%v %v", err, l)
+		}
+		var sb strings.Builder
+		for _, r := range l.Rows {
+			sb.WriteString(r.Text + "\n")
+		}
+		return sb.String()
+	}
+	if got := rows(map[string]int64{"debug": 1}); !strings.Contains(got, "dbg") {
+		t.Errorf("debug:\n%s", got)
+	}
+	if got := rows(map[string]int64{"debug": 0}); strings.Contains(got, "dbg") {
+		t.Errorf("release kept the debug block:\n%s", got)
+	}
+}
