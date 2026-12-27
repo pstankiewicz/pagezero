@@ -43,7 +43,7 @@ func TestNeedsScalesLinearly(t *testing.T) {
 	for i := range p.Targets {
 		p.Targets[i].Name = fmt.Sprintf("t%d", i)
 		if i+1 < n {
-			p.Targets[i].Needs = []string{fmt.Sprintf("T%d", i+1)}
+			p.Targets[i].Needs = []string{fmt.Sprintf("t%d", i+1)}
 		}
 	}
 	start := time.Now()
