@@ -266,6 +266,9 @@ var toolRun = &tool{
 			if !attach {
 				return errResult("type_after_boot needs boot \"attach\".")
 			}
+			if len(a.TypeBoot) > maxTypeText {
+				return errResult(fmt.Sprintf("type_after_boot is at most %d characters.", maxTypeText))
+			}
 			keys, err := petsciiKeys(a.TypeBoot)
 			if err != nil {
 				return errResult("type_after_boot: " + cli.OneLine(err.Error(), 200))

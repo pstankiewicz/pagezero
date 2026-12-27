@@ -178,6 +178,9 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 		}
 		files = append(files, abs)
 		scans[abs] = sc
+		if sc.IncludesCut {
+			whole = false // the files past the cut are unknown
+		}
 		for _, inc := range sc.Includes {
 			found := ""
 			for _, base := range includeBases(d, entryDir, abs) {

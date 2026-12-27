@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -146,6 +147,21 @@ func TestMachineDiagnosticsTooManyFiles(t *testing.T) {
 	files["src/f0.asm"] = "user lda late\n rts\n"
 	files["src/f"+fmt.Sprint(maxScopeFiles)+".asm"] = "late = $50\n"
 	files["src/main.asm"] = main.String()
+	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"src/main.asm\"]\n", files)
+	if m := machineKeys(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)); len(m["mc_undef_label"]) != 0 {
+		t.Errorf("undefined findings %v", m["mc_undef_label"])
+	}
+}
+
+// R76-R5: an include list cut at MaxIncludes makes the scope not whole.
+func TestMachineDiagnosticsIncludesCut(t *testing.T) {
+	var main strings.Builder
+	main.WriteString("* = $0801\n jsr user\n rts\n")
+	for i := 0; i < mcassist.MaxIncludes; i++ {
+		main.WriteString("!source \"a.asm\"\n")
+	}
+	main.WriteString("!source \"b.asm\"\n")
+	files := map[string]string{"src/main.asm": main.String(), "src/a.asm": "user lda late\n rts\n", "src/b.asm": "late = $50\n"}
 	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"src/main.asm\"]\n", files)
 	if m := machineKeys(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)); len(m["mc_undef_label"]) != 0 {
 		t.Errorf("undefined findings %v", m["mc_undef_label"])

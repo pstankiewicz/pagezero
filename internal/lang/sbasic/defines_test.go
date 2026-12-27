@@ -48,3 +48,20 @@ func TestOverridesAreChecked(t *testing.T) {
 		t.Error(ds)
 	}
 }
+
+func TestDefinesIgnoreCase(t *testing.T) {
+	for _, src := range []string{"const debug = 1\nprint debug\n", "const DEBUG = 1\nif debug then print \"d\"\nprint 1\n"} {
+		out, ds := Compile([]byte(src), Options{Path: "a.sbas", Overrides: map[string]int64{"DEBUG": 0}})
+		if HasErrors(ds) || out.Consts["debug"] != "0" {
+			t.Errorf("override: %v %v", ds, out.Consts)
+		}
+		out, ds = Compile([]byte(src), Options{Path: "a.sbas", Defines: map[string]int64{"DeBuG": 0}})
+		if HasErrors(ds) || out.Consts["debug"] != "0" {
+			t.Errorf("define: %v %v", ds, out.Consts)
+		}
+	}
+	_, ds := Compile([]byte(defSrc), Options{Path: "a.sbas", Overrides: map[string]int64{"debug": 0, "DEBUG": 1}})
+	if !HasErrors(ds) {
+		t.Error("two overrides folding to one name must be an error")
+	}
+}

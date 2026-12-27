@@ -71,14 +71,15 @@ func TestRunBootAttachErrors(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"bad boot":   {map[string]any{"target": "game", "boot": "tape"}, "autostart"},
-		"keys alone": {map[string]any{"target": "game", "type_after_boot": "x"}, "needs boot"},
-		"not a disk": {map[string]any{"target": "main", "boot": "attach"}, "disk image"},
-		"debug":      {map[string]any{"target": "game", "boot": "attach", "debug": true}, "nothing to debug"},
-		"bad key":    {map[string]any{"target": "game", "boot": "attach", "type_after_boot": "{nokey}"}, "type_after_boot"},
-		"unclosed":   {map[string]any{"target": "game", "boot": "attach", "type_after_boot": "{stop"}, "no closing"},
-		"too long":   {map[string]any{"target": "game", "boot": "attach", "type_after_boot": strings.Repeat("a", maxTypeText+1)}, "more than"},
-		"too many":   {map[string]any{"target": "game", "boot": "attach", "type_after_boot": strings.Repeat("{clr}", 600)}, "more than"},
+		"bad boot":      {map[string]any{"target": "game", "boot": "tape"}, "autostart"},
+		"keys alone":    {map[string]any{"target": "game", "type_after_boot": "x"}, "needs boot"},
+		"not a disk":    {map[string]any{"target": "main", "boot": "attach"}, "disk image"},
+		"debug":         {map[string]any{"target": "game", "boot": "attach", "debug": true}, "nothing to debug"},
+		"bad key":       {map[string]any{"target": "game", "boot": "attach", "type_after_boot": "{nokey}"}, "type_after_boot"},
+		"unclosed":      {map[string]any{"target": "game", "boot": "attach", "type_after_boot": "{stop"}, "no closing"},
+		"too long":      {map[string]any{"target": "game", "boot": "attach", "type_after_boot": strings.Repeat("a", maxTypeText+1)}, "at most"},
+		"too long keys": {map[string]any{"target": "game", "boot": "attach", "type_after_boot": strings.Repeat("{clr}", 300)}, "at most"},
+		"too many":      {map[string]any{"target": "game", "boot": "attach", "type_after_boot": strings.Repeat("a", 600)}, "more than"},
 	} {
 		_, isErr, text := r.tool("run", c.args)
 		if !isErr || !strings.Contains(text, c.want) {

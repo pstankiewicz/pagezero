@@ -101,6 +101,7 @@ type compiler struct {
 	dropped    map[string]bool   // labels inside dropped branches
 	consts     map[string]string
 	overridden map[string]bool // consts whose value a define or override set
+	dupOver    []string        // override names that fold to the same lower-case name
 	subs       map[string]*subDef
 	refs       []Ref
 	names      map[string]string
@@ -397,6 +398,9 @@ func (c *compiler) applyDefine(toks []tok) {
 
 // checkOverrides reports an override that matched no numeric const.
 func (c *compiler) checkOverrides() {
+	for _, n := range c.dupOver {
+		c.diag(0, 0, 0, 1, Error, CodeConst, "sb_define_dup", n)
+	}
 	names := make([]string, 0, len(c.opts.Overrides))
 	for n := range c.opts.Overrides {
 		if !c.overridden[n] {
