@@ -361,7 +361,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"write_memory":   map[string]any{"address": 0, "bytes": "00"},
 		"set_breakpoint": map[string]any{"address": 1}, "clear_breakpoint": map[string]any{"address": 1},
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
-		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
+		"type": map[string]any{"text": "x"}, "listing": nil, "export_listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
 		"answer_keys": map[string]any{"keys": []string{"a"}},
 		"basic_heap":  nil, "vice_log": nil,
 	}

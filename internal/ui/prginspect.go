@@ -175,11 +175,7 @@ func (s *state) prgExportListing() {
 	base := strings.TrimSuffix(filepath.Base(v.path), filepath.Ext(v.path))
 	var first string
 	for i, l := range v.info.Listings {
-		name := base
-		if i > 0 {
-			name = base + "." + l.Dialect
-		}
-		p, err := createNew(dir, name, ".bas", []byte(l.Text))
+		p, err := createNew(dir, prginfo.ExportName(base, i, l), ".bas", []byte(prginfo.ExportText(l, prginfo.ExportOptions{})))
 		if err != nil {
 			s.status = s.tr.TF("prg_export_error", map[string]any{"Err": s.osErrText(err)})
 			return
