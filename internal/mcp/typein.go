@@ -13,8 +13,8 @@ import (
 	"pagezero/internal/cli"
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ide"
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
-	"pagezero/internal/prginfo"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -98,9 +98,13 @@ type typeLine struct {
 
 // parseTypeText reads a listing in print form: one BASIC line a text line
 // ("10 print ..."). Blank lines are skipped, a line "Variables:" and what
-// follows it (the table export_listing can add) is ignored, CRLF is fine.
-func parseTypeText(text string, max int) ([]typeLine, error) {
-	var out []typeLine
+// follows it (the table export_listing can add) is ignored, CRLF and a UTF-8
+// byte order mark are fine. A line number that comes again keeps the text of
+// its last line (BASIC does the same) and is returned once in dup.
+func parseTypeText(text string, max int) (out []typeLine, dup []int, err error) {
+	text = strings.TrimPrefix(text, "\xEF\xBB\xBF")
+	at := map[int]int{}
+	dupSeen := map[int]bool{}
 	for i, l := range strings.Split(text, "\n") {
 		l = strings.TrimRight(l, "\r \t")
 		if strings.TrimSpace(l) == "" {
@@ -116,14 +120,131 @@ func parseTypeText(text string, max int) ([]typeLine, error) {
 			j++
 		}
 		if j == 0 || j == 6 || n > 63999 {
-			return out, fmt.Errorf("text line %d does not start with a BASIC line number (0 to 63999): %s", i+1, cli.OneLine(l, 40))
+			return out, dup, fmt.Errorf("text line %d does not start with a BASIC line number (0 to 63999): %s", i+1, cli.OneLine(l, 40))
+		}
+		if k, ok := at[n]; ok {
+			out[k].Text = l
+			if !dupSeen[n] {
+				dupSeen[n] = true
+				dup = append(dup, n)
+			}
+			continue
 		}
 		if len(out) >= max {
-			return out, fmt.Errorf("more than %d lines", max)
+			return out, dup, fmt.Errorf("more than %d lines", max)
 		}
+		at[n] = len(out)
 		out = append(out, typeLine{Num: n, Text: l})
 	}
-	return out, nil
+	return out, dup, nil
+}
+
+// hasLowerOutsideCodes reports whether s has a lower case ASCII letter that is
+// not inside a {control code}.
+func hasLowerOutsideCodes(s string) bool {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '{':
+			if end := strings.IndexByte(s[i:], '}'); end > 0 {
+				i += end
+			}
+		case c >= 'a' && c <= 'z':
+			return true
+		}
+	}
+	return false
+}
+
+// lowerOutsideCodes lower-cases the ASCII letters of s outside {control codes}.
+func lowerOutsideCodes(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '{' {
+			if end := strings.IndexByte(s[i:], '}'); end > 0 {
+				b.WriteString(s[i : i+end+1])
+				i += end
+				continue
+			}
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 0x20
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// fileLineBody turns one listing text line ("10 print ...") into the stored
+// body BASIC V2 would hold, by the rules of a .bas source: a lower case letter
+// is the unshifted letter, a capital the shifted one, {codes} by petcat name.
+// With upper (a listing with no lower case letter: a print listing) the
+// capitals are the unshifted letters. why is set when the line cannot be read.
+func fileLineBody(num int, text string, upper bool) (body []byte, why string) {
+	if upper {
+		text = lowerOutsideCodes(text)
+	}
+	prg, _, diags := basic.Tokenize([]byte(text), basic.Options{})
+	if prg == nil {
+		for _, d := range diags {
+			if d.Severity == basic.Error {
+				return nil, cli.OneLine(d.Message, 100)
+			}
+		}
+		return nil, "the line is not BASIC source"
+	}
+	lines, err := parseBasicLines(prg[2:], 0x0801, 2)
+	if err != nil || len(lines) != 1 || lines[0].Num != num {
+		return nil, "the line has no statement"
+	}
+	return lines[0].Body, ""
+}
+
+// bodyKeys makes the keys that type a stored BASIC line body: every byte is
+// the PETSCII code of its key (a shifted letter is $C1 to $DA, a graphic its
+// SHIFT or C= code), except the tokens, which are typed as their keyword
+// text. Inside quotes, after REM and in DATA bytes are never keywords. It
+// gives a reason instead of keys when a person cannot type the body: a RETURN
+// ($0D or $8D) would enter the line early and run the rest in direct mode, and
+// DEL ($14) would delete a character.
+func bodyKeys(body []byte) (keys []byte, why string) {
+	quote, rem, data := false, false, false
+	for _, b := range body {
+		switch {
+		case b == 0x0d || b == 0x8d && (quote || rem || data): // $8D outside text is the GOSUB token
+			return nil, "a RETURN code ($0D or $8D) in the line cannot be typed: it would enter the line early"
+		case b == 0x14:
+			return nil, "a DEL code ($14) in the line cannot be typed: it deletes a character"
+		case rem || quote:
+			keys = append(keys, b)
+			if b == '"' && !rem {
+				quote = false
+			}
+		case b == '"':
+			quote = true
+			keys = append(keys, b)
+		case data:
+			if b == ':' {
+				data = false
+			}
+			keys = append(keys, b)
+		case b >= 0x80 && int(b-0x80) < len(basic.Keywords):
+			for _, c := range []byte(basic.Keywords[b-0x80].Text) {
+				if c >= 'a' && c <= 'z' {
+					c -= 0x20
+				}
+				keys = append(keys, c)
+			}
+			rem = b == 0x8f
+			data = b == 0x83
+		case b > 0x80 && b != 0xff:
+			return nil, fmt.Sprintf("the byte $%02X is not a BASIC V2 token", b)
+		default:
+			keys = append(keys, b)
+		}
+	}
+	return keys, ""
 }
 
 // lineSet is a set of BASIC line numbers written as "10,20-50,100-" ranges.
@@ -233,7 +354,11 @@ func compareTypeIn(typed []int, want, got []basicLine) typeInReport {
 	return r
 }
 
+// capInts caps v at typeInMaxRows; an empty list is [] in JSON, never null.
 func capInts(v []int) []int {
+	if len(v) == 0 {
+		return []int{}
+	}
 	if len(v) > typeInMaxRows {
 		return v[:typeInMaxRows]
 	}
@@ -243,20 +368,25 @@ func capInts(v []int) []int {
 var toolTypeInCheck = &tool{
 	name: "type_in_check", title: "Check that a listing types in to the same program",
 	description: "Check a BASIC type-in listing the way a person would use it: start a fresh C64 in VICE (no program, VICE from the settings, no sound, " +
-		"warp), type the listing into it as keys (NEW first, then each line and RETURN, through the KERNAL keyboard buffer, the " +
-		"syntax of the type tool: letters are the unshifted keys, {control codes} by petcat name), read the BASIC program that BASIC " +
+		"warp), type the listing into it as keys (NEW first, then each line and RETURN, through the KERNAL keyboard buffer, as PETSCII " +
+		"key codes, the keywords as their full text), read the BASIC program that BASIC " +
 		"stored ($2B to $2D) and compare every typed line with the same line of the build's PRG, byte for byte. " +
-		"The listing is the target's own (as export_listing writes it), or file: a text file in the project in print form, one BASIC " +
-		"line a text line, such as the output of export_listing with case upper; lines picks line numbers (\"10,20-50,100-\"; " +
+		"The listing is the target's own (made from the PRG's line bytes, so shifted letters and graphics are typed with their " +
+		"shift), or file: a text file in the project (forward slashes or backslashes) in print form, one BASIC line a text line, " +
+		"read by the rules of a .bas source (a lower case letter is the unshifted letter, a capital the shifted one, {control codes} by " +
+		"petcat name; UTF-8 BOM and CRLF are fine), except that a file with no lower case letter outside {codes} is a print listing " +
+		"(such as export_listing with case upper) and its capitals are the unshifted letters. lines picks line numbers (\"10,20-50,100-\"; " +
 		"default all). Returns lines_checked, matched, mismatches (line, expected and got as hex, the bytes after the line number up " +
-		"to the closing 0, capped), missing (typed, not stored: it did not enter), too_long (more than 80 characters, over the C64's " +
-		"logical line: not typed), not_in_build (a file line the build has no line for) and extra (stored but not typed); ok is true when " +
-		"nothing is wrong. At most 2000 lines and 200000 keys. A program must not be running (call stop first): the check starts its own VICE " +
-		"and stops it.",
+		"to the closing 0, capped), missing (typed, not stored: it did not enter), too_long (80 characters or more with the number, " +
+		"over what the C64 screen editor enters as one line: not typed), untypeable (line and reason: a RETURN or DEL code in the line; " +
+		"not typed), not_in_build (a file line the build has no line for), duplicate (a file line number that comes twice: the last " +
+		"text is checked) and extra (stored but not typed); ok is true when nothing is wrong. Only BASIC V2 targets (not Simon's BASIC, TSB " +
+		"or TSBneo). At most 2000 lines and 200000 keys. A program must not be running (call stop first): the check starts its own VICE " +
+		"and stops it; stop also ends a check.",
 	schema: obj(map[string]any{
 		"target":          strProp("BASIC or structured BASIC target. Default: the first one.", 100),
 		"lines":           strProp("BASIC line numbers to check: numbers and ranges such as \"10,20-50,100-\". Default: all.", 400),
-		"file":            strProp("A listing text file of the project in print form (forward slashes), instead of the target's own listing.", maxPathArg),
+		"file":            strProp("A listing text file of the project in print form, instead of the target's own listing.", maxPathArg),
 		"profile":         profileProp,
 		"defines":         definesProp,
 		"timeout_seconds": intProp("How long the whole check may take, 10 to 600. Default 120.", 10, 600),
@@ -305,8 +435,26 @@ var toolTypeInCheck = &tool{
 		if err != nil {
 			return errResult("The built program is not a BASIC program PageZero can read: " + cli.OneLine(err.Error(), 200) + ".")
 		}
-		// The text to type.
-		var text string
+		if d, ok := basic.DialectByID(b.t.Dialect); b.t.Dialect != "" && ok && !d.IsV2() {
+			return errResult("type_in_check types into a plain C64: this target is " + cli.OneLine(d.Name, 40) + ", whose keywords need the extension.")
+		}
+		if len(b.t.Sources) > 0 && !basic.DialectForPath(b.t.Sources[0]).IsV2() {
+			return errResult("type_in_check types into a plain C64: the source of this target is a BASIC extension dialect.")
+		}
+		wantNum := map[int]bool{}
+		for _, l := range want {
+			wantNum[l.Num] = true
+		}
+		// The lines to type: number and body (the stored form), from the
+		// build itself or from the file.
+		type cand struct {
+			num  int
+			body []byte
+			why  string
+		}
+		var cands []cand
+		var dup []int
+		var notInBuild []int
 		if a.File != "" {
 			_, abs, err := projectPath(b.p.Root, a.File)
 			if err != nil {
@@ -319,62 +467,88 @@ var toolTypeInCheck = &tool{
 				}
 				return errResult("Cannot read the file: " + cli.OneLine(err.Error(), 200))
 			}
-			text = string(data)
-		} else {
-			info, err := prginfo.Analyze(b.prg)
-			if err != nil || len(info.Listings) == 0 {
-				return errResult("This program has no BASIC listing to type.")
+			all, d, err := parseTypeText(string(data), 1<<16)
+			if err != nil {
+				return errResult(cli.OneLine(err.Error(), 300) + ".")
 			}
-			text = prginfo.ExportText(info.Listings[0], prginfo.ExportOptions{})
-		}
-		all, err := parseTypeText(text, 1<<16)
-		if err != nil {
-			return errResult(cli.OneLine(err.Error(), 300) + ".")
-		}
-		wantNum := map[int]bool{}
-		for _, l := range want {
-			wantNum[l.Num] = true
+			dup = d
+			upper := true // a listing with no lower case letter is a print listing
+			for _, l := range all {
+				if hasLowerOutsideCodes(l.Text) {
+					upper = false
+					break
+				}
+			}
+			for _, l := range all {
+				if pick != nil && !pick.has(l.Num) {
+					continue
+				}
+				if len(cands)+len(notInBuild) >= typeInMaxLines {
+					return errResult(fmt.Sprintf("More than %d lines to check. Pick fewer with lines.", typeInMaxLines))
+				}
+				if !wantNum[l.Num] {
+					notInBuild = append(notInBuild, l.Num)
+					continue
+				}
+				body, why := fileLineBody(l.Num, l.Text, upper)
+				cands = append(cands, cand{l.Num, body, why})
+			}
+		} else {
+			for _, l := range want {
+				if pick != nil && !pick.has(l.Num) {
+					continue
+				}
+				if len(cands) >= typeInMaxLines {
+					return errResult(fmt.Sprintf("More than %d lines to check. Pick fewer with lines.", typeInMaxLines))
+				}
+				cands = append(cands, cand{l.Num, l.Body, ""})
+			}
 		}
 		var (
-			typedNums  []int
-			tooLong    []int
-			notInBuild []int
-			typedLines int
+			typedNums   []int
+			tooLong     []int
+			untypeable  = []map[string]any{}
+			nUntypeable int
+			typedLines  int
 		)
 		keys := []byte("NEW\r")
-		for _, l := range all {
-			if pick != nil && !pick.has(l.Num) {
+		for _, c := range cands {
+			k, why := c.body, c.why
+			if why == "" {
+				k, why = bodyKeys(c.body)
+			}
+			if why != "" {
+				nUntypeable++
+				if len(untypeable) < typeInMaxRows {
+					untypeable = append(untypeable, map[string]any{"line": c.num, "reason": why})
+				}
 				continue
 			}
-			if typedLines+len(tooLong)+len(notInBuild) >= typeInMaxLines {
-				return errResult(fmt.Sprintf("More than %d lines to check. Pick fewer with lines.", typeInMaxLines))
-			}
-			if !wantNum[l.Num] {
-				notInBuild = append(notInBuild, l.Num)
+			// The number, a space and the keys: a line of 80 keys or more
+			// moves the cursor to the next screen line, so RETURN enters
+			// an empty line instead of this one.
+			if len(strconv.Itoa(c.num))+1+len(k) >= typeInLogicalLine {
+				tooLong = append(tooLong, c.num)
 				continue
 			}
-			k, err := petsciiKeys(l.Text)
-			if err != nil {
-				return errResult(fmt.Sprintf("Line %d cannot be typed: %s.", l.Num, cli.OneLine(err.Error(), 200)))
-			}
-			if len(k) > typeInLogicalLine {
-				tooLong = append(tooLong, l.Num)
-				continue
-			}
-			keys = append(append(keys, k...), 0x0d)
-			typedNums = append(typedNums, l.Num)
+			keys = append(keys, strconv.Itoa(c.num)...)
+			keys = append(append(keys, ' '), k...)
+			keys = append(keys, 0x0d)
+			typedNums = append(typedNums, c.num)
 			typedLines++
 			if len(keys) > typeInMaxKeys {
 				return errResult(fmt.Sprintf("More than %d keys to type. Pick fewer lines with lines.", typeInMaxKeys))
 			}
 		}
-		if typedLines == 0 && len(tooLong) == 0 && len(notInBuild) == 0 {
+		if len(cands) == 0 && len(notInBuild) == 0 {
 			return errResult("There is no line to check: the listing has no line in lines.")
 		}
-		out := map[string]any{"target": b.ws.Target(), "output": b.doc.Output, "lines_checked": typedLines + len(tooLong) + len(notInBuild), "typed_lines": typedLines, "typed_keys": len(keys)}
+		out := map[string]any{"target": b.ws.Target(), "output": b.doc.Output, "lines_checked": len(cands) + len(notInBuild), "typed_lines": typedLines, "typed_keys": len(keys)}
 		began := time.Now()
 		tctx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Second)
 		defer cancel()
+		tctx, stopWatch := s.cancelOnStop(tctx)
+		defer stopWatch()
 		var got []basicLine
 		var memNote string
 		if typedLines > 0 {
@@ -383,6 +557,9 @@ var toolTypeInCheck = &tool{
 			if err != nil {
 				if ctx.Err() != nil {
 					return errResult("Cancelled.")
+				}
+				if errors.Is(context.Cause(tctx), errTypeInStopped) {
+					return errResult("Stopped: the check was ended by the stop tool.")
 				}
 				if errors.Is(err, context.DeadlineExceeded) {
 					return errResult(fmt.Sprintf("The check ran out of time (%d seconds). Pick fewer lines with lines, or raise timeout_seconds.", a.Timeout))
@@ -398,20 +575,27 @@ var toolTypeInCheck = &tool{
 		}
 		rep := compareTypeIn(typedNums, want, got)
 		out["matched"] = rep.Matched
+		if rep.Mismatches == nil {
+			rep.Mismatches = []typeInRow{}
+		}
 		out["mismatches"] = rep.Mismatches
 		out["mismatch_count"] = rep.NMismatch
 		out["missing"] = capInts(rep.Missing)
 		out["missing_count"] = len(rep.Missing)
 		out["too_long"] = capInts(tooLong)
 		out["too_long_count"] = len(tooLong)
+		out["untypeable"] = untypeable
+		out["untypeable_count"] = nUntypeable
 		out["not_in_build"] = capInts(notInBuild)
 		out["not_in_build_count"] = len(notInBuild)
+		out["duplicate"] = capInts(dup)
+		out["duplicate_count"] = len(dup)
 		out["extra"] = capInts(rep.Extra)
 		out["extra_count"] = len(rep.Extra)
 		if memNote != "" {
 			out["warning"] = memNote
 		}
-		out["ok"] = rep.NMismatch == 0 && len(rep.Missing) == 0 && len(tooLong) == 0 && len(notInBuild) == 0 && len(rep.Extra) == 0 && memNote == ""
+		out["ok"] = rep.NMismatch == 0 && len(rep.Missing) == 0 && len(tooLong) == 0 && nUntypeable == 0 && len(notInBuild) == 0 && len(dup) == 0 && len(rep.Extra) == 0 && memNote == ""
 		out["duration_ms"] = time.Since(began).Milliseconds()
 		return okResult(out)
 	},
@@ -423,6 +607,47 @@ type typeInResult struct {
 	Mem        []byte
 }
 
+// errTypeInStopped is the cause of a check that the stop tool ended.
+var errTypeInStopped = errors.New("type_in_check: ended by stop")
+
+// cancelOnStop returns a context that ends when a control tool (stop, pause)
+// comes while the check runs, with the cause errTypeInStopped. The returned
+// function ends the watching.
+func (s *Server) cancelOnStop(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	seen := s.intr.Load()
+	done := make(chan struct{})
+	go func() {
+		tick := time.NewTicker(50 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if s.intr.Load() != seen {
+					cancel(errTypeInStopped)
+					return
+				}
+			}
+		}
+	}()
+	return ctx, func() { close(done); cancel(nil) }
+}
+
+// typeInSession is the emulator the check types into.
+type typeInSession interface {
+	Client() *binmon.Client
+	Stop() error
+}
+
+// typeInStopTimeout is how long Stop waits for VICE to quit before it kills
+// it. It is below cancelWait, the time Serve waits for calls after the input
+// ended, so the emulator is gone before the server returns.
+const typeInStopTimeout = 1500 * time.Millisecond
+
 // typeInVICE starts a fresh C64, waits for READY., types keys and reads the
 // BASIC program from memory. The emulator is stopped on return.
 func (s *Server) typeInVICE(ctx context.Context, ctl *ide.Controller, root string, mach machine.Profile, keys []byte) (typeInResult, error) {
@@ -431,20 +656,28 @@ func (s *Server) typeInVICE(ctx context.Context, ctl *ide.Controller, root strin
 		return typeInResult{}, fmt.Errorf("cannot start VICE: %w", err)
 	}
 	cfg := vice.Config{Exe: env.Exe, SoundDevice: env.SoundDevice, WorkDir: root, ExtraArgs: env.ExtraArgs, Mute: true, Warp: true,
-		StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+		StartTimeout: 60 * time.Second, StopTimeout: typeInStopTimeout}
 	if env.NTSC {
 		cfg.Video = vice.NTSC
 	}
-	var sess interface {
-		Client() *binmon.Client
-		Stop() error
-	}
-	for try := 0; ; try++ { // a session that is still ending frees its slot soon
+	launch := func(ctx context.Context) (typeInSession, error) {
 		if env.Launch != nil {
-			sess, err = env.Launch(ctx, cfg)
-		} else {
-			sess, err = vice.Launch(ctx, cfg, vice.Program{})
+			return env.Launch(ctx, cfg)
 		}
+		return vice.Launch(ctx, cfg, vice.Program{})
+	}
+	return runTypeIn(ctx, launch, keys)
+}
+
+// runTypeIn starts the emulator with launch (again while a session that is
+// still ending holds the slot), types keys and reads the program. The
+// emulator it started is stopped, and Stop has returned, before it returns,
+// whatever happened.
+func runTypeIn(ctx context.Context, launch func(context.Context) (typeInSession, error), keys []byte) (typeInResult, error) {
+	var sess typeInSession
+	var err error
+	for try := 0; ; try++ { // a session that is still ending frees its slot soon
+		sess, err = launch(ctx)
 		if !errors.Is(err, vice.ErrAlreadyRunning) || try >= 50 {
 			break
 		}
