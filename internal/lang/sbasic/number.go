@@ -419,6 +419,9 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		opts.LoadAddress = defaultLoad
 	}
 	main := []byte(strings.TrimPrefix(string(src), "\xef\xbb\xbf"))
+	opts.Defines, _ = foldNames(opts.Defines)
+	var dupOver []string
+	opts.Overrides, dupOver = foldNames(opts.Overrides)
 	dialect := basic.ResolveDialect(main, opts.Dialect)
 	c := &compiler{
 		opts:       opts,
@@ -430,6 +433,7 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		dropped:    map[string]bool{},
 		consts:     map[string]string{},
 		overridden: map[string]bool{},
+		dupOver:    dupOver,
 		subs:       map[string]*subDef{},
 	}
 	for _, dir := range basic.Directives(main) {
@@ -461,4 +465,29 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		return a.Col < b.Col
 	})
 	return c.res, c.diags
+}
+
+// foldNames lower-cases the names of a define map, as the lexer does for
+// const names. Names that differ only in case collapse into one; those
+// names are returned sorted, and the smallest original name's value wins.
+func foldNames(m map[string]int64) (map[string]int64, []string) {
+	if len(m) == 0 {
+		return m, nil
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make(map[string]int64, len(m))
+	var dup []string
+	for _, k := range keys {
+		l := strings.ToLower(k)
+		if _, seen := out[l]; seen {
+			dup = append(dup, l)
+			continue
+		}
+		out[l] = m[k]
+	}
+	return out, dup
 }

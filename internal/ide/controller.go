@@ -123,6 +123,9 @@ type Deps struct {
 	// emulator shows its banner (ready, lower case) and types keys into it;
 	// timeout bounds the wait (0: guestReadyWait).
 	TypeGuest func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
+	// TypeAttach is TypeGuest for a boot attach: it must type nothing and
+	// fail when ready does not show. Nil uses TypeGuest.
+	TypeAttach func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
 	// SetWarp turns the warp mode of a running emulator on or off;
 	// WaitSettled waits until the screen stops changing (the program
 	// has been read), at most max.
@@ -189,6 +192,7 @@ func DefaultDeps() Deps {
 		SysIO:        monitorSysIOOf,
 		StartEntry:   startEntry,
 		TypeGuest:    typeGuest,
+		TypeAttach:   typeAttach,
 	}
 }
 
@@ -211,6 +215,22 @@ func typeGuest(ctx context.Context, s Session, ready, keys string, timeout time.
 		timeout = guestReadyWait
 	}
 	_, err := t.TypeWhenReady(ctx, ready, keys, timeout)
+	return err
+}
+
+// typeAttach is typeGuest for a boot attach: it types nothing and returns a
+// keyed error when the prompt did not show within timeout.
+func typeAttach(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error {
+	t, ok := s.(interface {
+		TypeIfReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error)
+	})
+	if !ok {
+		return errors.New("ide: the emulator session cannot type")
+	}
+	seen, err := t.TypeIfReady(ctx, ready, keys, timeout)
+	if err == nil && !seen {
+		return preload.Err("attach_not_ready", "the BASIC prompt (READY.) did not show within %s; nothing was typed", timeout.String())
+	}
 	return err
 }
 
@@ -942,6 +962,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	bopts.Defines = job.Defines
+	preloadOpts := bopts
+	preloadOpts.Defines = nil // only the target asked for gets the defines
 	res, err := buildFn(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
@@ -997,8 +1019,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
 	if job.Attach {
-		if why := attachRefusal(job, res, mach); why != "" {
-			return fail(&RunError{Err: errors.New(why)})
+		if err := attachRefusal(job, res, mach); err != nil {
+			return fail(&RunError{Err: err})
 		}
 	}
 	var blocks []preload.Block // put into RAM before the program starts
@@ -1009,8 +1031,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		preloadOf = ""
 	}
 	if specs := PreloadSpecs(job.Project, preloadOf, job.Preload); len(specs) > 0 {
+		if job.Attach {
+			return fail(&RunError{Err: preload.Err("attach_preload", "boot attach cannot write a preload: the program is not started by PageZero; remove the preload")})
+		}
 		var err error
-		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, realBuild, bopts, res.Output)
+		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, realBuild, preloadOpts, res.Output)
 		if err != nil {
 			if ctx.Err() != nil {
 				return cancelled
@@ -1476,11 +1501,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return c.crashed(err, err.Error())
 		}
 	}
-	if job.Attach && c.deps.TypeGuest != nil {
+	typeAttachFn := c.deps.TypeAttach
+	if typeAttachFn == nil {
+		typeAttachFn = c.deps.TypeGuest
+	}
+	if job.Attach && typeAttachFn != nil {
 		// Wait for the BASIC prompt (also with nothing to type, so the
 		// run returns with the machine at READY), then type the start line.
 		c.mon.Lock()
-		err := c.deps.TypeGuest(ctx, sess, attachReady, job.TypeAfterBoot, attachReadyWait)
+		err := typeAttachFn(ctx, sess, attachReady, job.TypeAfterBoot, attachReadyWait)
 		c.mon.Unlock()
 		if err != nil {
 			failStart()
@@ -2314,18 +2343,19 @@ const (
 	attachReadyWait = 30 * time.Second
 )
 
-// attachRefusal says why a job with Attach cannot run, or returns "".
-func attachRefusal(job Job, res *build.Result, mach machine.Profile) string {
+// attachRefusal says why a job with Attach cannot run, or returns nil. The
+// errors are keyed (attach_*, see internal/ui/preloadmsg.go).
+func attachRefusal(job Job, res *build.Result, mach machine.Profile) error {
 	switch {
 	case job.Debug:
-		return "boot attach runs without the debugger: no program is started to debug"
+		return preload.Err("attach_debug", "boot attach runs without the debugger: no program is started to debug")
 	case !mach.IsC64() || mach.Emulator != machine.EmulatorVICE:
-		return "boot attach works on the C64 with VICE only"
+		return preload.Err("attach_machine", "boot attach works on the C64 with VICE only")
 	case res.Language == project.LangCart || res.Dialect != "" || res.Guest != nil || res.Loader != "":
-		return "boot attach needs a plain disk image target"
+		return preload.Err("attach_plain", "boot attach needs a plain disk image target")
 	}
 	if _, ok := disk.FormatForPath(res.Output); !ok {
-		return "boot attach needs a target whose output is a disk image (.d64, .d71 or .d81); " + filepath.Base(res.Output) + " is not one"
+		return preload.Err("attach_disk", "boot attach needs a target whose output is a disk image (.d64, .d71 or .d81); %s is not one", filepath.Base(res.Output))
 	}
-	return ""
+	return nil
 }

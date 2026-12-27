@@ -177,6 +177,7 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 			d = mcassist.Detect(data)
 		}
 	}
+	cut := false
 	for len(queue) > 0 && len(files) < maxScopeFiles {
 		abs := queue[0]
 		queue = queue[1:]
@@ -188,6 +189,9 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 		}
 		files = append(files, abs)
 		scans[abs] = sc
+		if sc.IncludesCut {
+			cut = true // the files past the cut are unknown
+		}
 		for _, inc := range sc.Includes {
 			found := ""
 			for _, base := range includeBases(d, entryDir, abs) {
@@ -212,6 +216,9 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 	}
 	if len(queue) > 0 {
 		miss("mc_scope_limit", strconv.Itoa(maxScopeFiles))
+	}
+	if cut {
+		miss("mc_scope_cut", strconv.Itoa(mcassist.MaxIncludes)) // after the others: they say more
 	}
 	return files, scans, d, whole, why
 }
@@ -240,6 +247,8 @@ func scopeNote(p *project.Project, t *project.Target, why scopeWhy) (toolchain.D
 		msg = fmt.Sprintf("Names are not checked for undefined labels: the include %s was not found. Build first if a tool writes it, or fix the path.", why.Arg)
 	case "mc_scope_unread":
 		msg = fmt.Sprintf("Names are not checked for undefined labels: %s could not be read.", why.Arg)
+	case "mc_scope_cut":
+		msg = fmt.Sprintf("Names are not checked for undefined labels: a file has more than %s includes. Split it or include less per file.", why.Arg)
 	default:
 		msg = fmt.Sprintf("Names are not checked for undefined labels: the target has more than %s files. Split it into smaller targets to check them.", why.Arg)
 	}

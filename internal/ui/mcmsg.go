@@ -42,6 +42,8 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("mc_scope_unread", data), true
 	case "mc_scope_limit":
 		return s.tr.TF("mc_scope_limit", data), true
+	case "mc_scope_cut":
+		return s.tr.TF("mc_scope_cut", data), true
 	case "mc_unreachable":
 		return s.tr.TF("mc_unreachable", data), true
 	case "mc_irq_save":

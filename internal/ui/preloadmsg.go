@@ -53,6 +53,18 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("preload_not_loaded", data), true
 	case "preload_write":
 		return s.tr.TF("preload_write", data), true
+	case "attach_debug":
+		return s.tr.TF("attach_debug", data), true
+	case "attach_machine":
+		return s.tr.TF("attach_machine", data), true
+	case "attach_plain":
+		return s.tr.TF("attach_plain", data), true
+	case "attach_disk":
+		return s.tr.TF("attach_disk", data), true
+	case "attach_preload":
+		return s.tr.TF("attach_preload", data), true
+	case "attach_not_ready":
+		return s.tr.TF("attach_not_ready", data), true
 	case "preload_machine":
 		return s.tr.TF("preload_machine", data), true
 	case "preload_vice_basic":

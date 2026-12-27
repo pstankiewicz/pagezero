@@ -27,6 +27,9 @@ type Scan struct {
 	Consts   map[string]int // the constants (NAME = value) with a value the reader knows
 	Stores   []string       // distinct operands of its stores to a name or an address, at most MaxScanStores
 	Illegal  bool           // it switches undocumented opcodes on for the assembler of d
+	// IncludesCut is true when the file has more includes than MaxIncludes,
+	// so Includes is not the whole list.
+	IncludesCut bool
 }
 
 // ScanAsm reads the names, includes and CPU directive of an assembler source.
@@ -67,12 +70,15 @@ func ScanAsm(src []byte, d Dialect) Scan {
 	}
 	sc.Illegal = u.enablesIllegal()
 	for i := range u.lines {
+		p := includeOf(&u.lines[i])
+		if p == "" {
+			continue
+		}
 		if len(sc.Includes) >= MaxIncludes {
+			sc.IncludesCut = true
 			break
 		}
-		if p := includeOf(&u.lines[i]); p != "" {
-			sc.Includes = append(sc.Includes, p)
-		}
+		sc.Includes = append(sc.Includes, p)
 	}
 	return sc
 }

@@ -601,8 +601,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   work; at most 1024 bytes and 512 keys), for example `LOAD"GAME",8`, RETURN,
   `RUN`, RETURN; the answer's `typed_keys` is the count. The call does not
   wait for the program: use `wait_for_screen` or `screen`. `type_after_boot`
-  without `boot: "attach"`, `debug: true` with it, and an output that is not a
-  disk image are errors. The built-in emulator is not used by `run`.
+  without `boot: "attach"`, `debug: true` with it, `preload` with it (nothing
+  would write it) and an output that is not a disk image are errors, and so is
+  a prompt that does not show within 30 seconds: nothing is typed then. The built-in emulator is not used by `run`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
@@ -659,7 +660,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   const is an error in the build's problems); in assembler and C they are
   symbols (`-D`); other languages are refused. Names are letters, digits and
   `_` (at most 64 bytes), values are within -2147483648 to 2147483647, at most
-  32 names. Only the target asked for gets them, not the targets it needs.
+  32 names. Structured BASIC ignores case in names, so `DEBUG` replaces
+  `const debug`. Only the target asked for gets them, not the targets it needs
+  (also not the targets a `preload` names).
   The answer's `profile` is the profile built and `defines` lists the
   overrides used. The output file is the target's usual one: the next build
   without `defines` writes it again, so copy a release output away first.
@@ -3295,7 +3298,8 @@ defines = { DEBUG = 1 }       # numeric symbols given to the assembler or compil
 The debug profile asks for debug information, release does not. The defines
 of a profile are symbols for assembler and C; in structured BASIC each one
 replaces the value of the numeric `const` of the same name (a define that is
-no const there is ignored). So `[profiles.release]` with `defines = { debug = 0 }`
+no const there is ignored; names ignore case, as in the rest of structured
+BASIC, so `DEBUG = 0` replaces `const debug`). So `[profiles.release]` with `defines = { debug = 0 }`
 builds `const debug = 1` as 0 with no change to the source. A condition that
 is a constant false drops its block, so the debug code is not in the release
 program.
