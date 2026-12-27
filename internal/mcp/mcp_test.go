@@ -54,11 +54,12 @@ type fakeSession struct {
 	done chan struct{}
 	once sync.Once
 	out  string // what Output gives
+	err  error  // what ExitErr gives (set before Stop)
 }
 
 func (s *fakeSession) Stop() error             { s.once.Do(func() { close(s.done) }); return nil }
 func (s *fakeSession) Exited() <-chan struct{} { return s.done }
-func (s *fakeSession) ExitErr() error          { return nil }
+func (s *fakeSession) ExitErr() error          { return s.err }
 func (s *fakeSession) Output() string          { return s.out }
 
 // rig is a server on pipes with a fake emulator and a fake debugger.

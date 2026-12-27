@@ -15,6 +15,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Game tests: `max_frames = N` at the top of a file raises its frame limit (default 60000) up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC. The error of a test beyond its limit names the key. MCP `game_test` allows 5 ms more for each frame past 60000, at most one hour.
 - Game tests: `[[screenshot]]` steps (`frame`, optional `path` below `build/`, default `build/gametest/NAME-fFRAME.png`) save a PNG of the VICE display at a frame. MCP `game_test` returns `screenshots` per file; the IDE adds an information row per picture to Problems (EN and PL). Manual 10.1, `docs/game-tests.md`.
 
+### Fixed
+
+- MCP tools that refuse because no emulator runs (`read_memory`, `registers`, `step`, `type`, `basic_heap`, ...) now say why it ended, if it ran earlier in the session: exit code, signal (SIGKILL: macOS kills under memory pressure), lost monitor connection, or stopped by PageZero. Told in full once, then briefly until the next `run`.
+
 ## [1.10.4] - 2026-12-26
 
 ### Added

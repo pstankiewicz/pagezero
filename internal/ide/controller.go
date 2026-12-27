@@ -563,6 +563,7 @@ type live struct {
 	watch BasicWatcher // nil unless a BASIC program is watched
 	dbg   *Debug       // nil unless debugging
 	byUs  atomic.Bool  // we are stopping it on purpose
+	lost  atomic.Bool  // its monitor connection broke and we closed it
 
 	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
@@ -616,7 +617,10 @@ type Controller struct {
 	// lastOut is the VICE session whose output EmulatorOutput gives: the
 	// last one launched, kept after it ended so its error text can be read.
 	lastOut Session
-	shut    bool
+	// lastLive is the live emulator lastOut belongs to (nil when its start
+	// failed), kept to tell how it ended (EmulatorEnd).
+	lastLive *live
+	shut     bool
 	// ending is the emulator a Stop is still ending in the background; a
 	// run waits for it before it launches (audit 52, A52-P4).
 	ending Session
@@ -1293,6 +1297,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// after the process began (audit 72, R72-P2).
 	c.mu.Lock()
 	c.lastOut = sess
+	c.lastLive = nil
 	c.mu.Unlock()
 	if loader != "" {
 		wait := c.deps.WaitLoader
@@ -1475,6 +1480,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.sess = l
 	c.lastOut = l.sess
+	c.lastLive = l
 	if reused != nil {
 		l.byUs.Store(false)
 		select {
@@ -1682,6 +1688,46 @@ func (c *Controller) EmulatorOutput() (string, bool) {
 	return s.Output(), true
 }
 
+// EmulatorEnd says how the last launched emulator ended. Ended is false when
+// none was launched since the IDE started or it still runs. The record stays
+// until the next emulator is launched.
+type EmulatorEnd struct {
+	Ended       bool
+	Err         error // how the process ended (nil: a clean exit)
+	ByUs        bool  // the IDE stopped it on purpose (Stop, a new run)
+	MonitorLost bool  // the IDE closed it because its monitor connection broke
+}
+
+// EmulatorEnd reports how the last launched emulator ended.
+func (c *Controller) EmulatorEnd() EmulatorEnd {
+	c.mu.Lock()
+	s, l := c.lastOut, c.lastLive
+	c.mu.Unlock()
+	if s == nil {
+		return EmulatorEnd{}
+	}
+	select {
+	case <-s.Exited():
+	default:
+		if l == nil || !l.lost.Load() {
+			return EmulatorEnd{}
+		}
+	}
+	e := EmulatorEnd{Ended: true}
+	if l != nil {
+		e.MonitorLost = l.lost.Load()
+		e.ByUs = l.byUs.Load() && !e.MonitorLost
+	}
+	select {
+	case <-s.Exited():
+		if !e.MonitorLost && !e.ByUs {
+			e.Err = s.ExitErr()
+		}
+	default:
+	}
+	return e
+}
+
 // Debug returns the running debug session, or nil.
 func (c *Controller) Debug() *Debug {
 	c.mu.Lock()
@@ -1886,6 +1932,7 @@ func (c *Controller) monitorLost(l *live) {
 	if l.byUs.Swap(true) {
 		return
 	}
+	l.lost.Store(true)
 	c.mu.Lock()
 	if c.sess == l {
 		c.sess = nil
