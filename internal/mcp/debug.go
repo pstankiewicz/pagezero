@@ -509,7 +509,7 @@ var toolRegisters = &tool{
 		}
 		regs, err := d.Registers()
 		if err != nil {
-			return errResult("Cannot read the registers: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("the registers", err)
 		}
 		return okResult(regsJSON(regs))
 	},
@@ -544,7 +544,7 @@ var toolReadMemory = &tool{
 		}
 		data, err := d.ReadMemory(v, a.Length)
 		if err != nil {
-			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("memory", err)
 		}
 		var dump strings.Builder
 		for i := 0; i < len(data); i += 16 {

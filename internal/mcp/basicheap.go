@@ -351,7 +351,7 @@ var toolBasicHeap = &tool{
 			if errors.Is(err, errHeapRead) {
 				return errResult("The BASIC tables are larger than basic_heap reads (64 KiB).")
 			}
-			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("memory", err)
 		}
 		if sr := s.stackPart(d, a.Mark); sr != nil {
 			out["stack"] = sr

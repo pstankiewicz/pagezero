@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- MCP tools that refuse because no emulator runs (`read_memory`, `registers`, `step`, `type`, `basic_heap`, ...) now say why it ended, if it ran earlier in the session: exit code, signal (SIGKILL: macOS kills under memory pressure), lost monitor connection, or stopped by PageZero. Told in full once, then briefly until the next `run`.
+
 ## [1.10.4] - 2026-12-26
 
 ### Added
