@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -296,7 +297,7 @@ func (c *Client) CallMulti(ctx context.Context, cmd Command, body []byte, final 
 		c.forget(id)
 		return nil, err
 	}
-	if err := c.write(ctx, frame); err != nil {
+	if err := c.write(ctx, cmd, frame); err != nil {
 		c.forget(id)
 		return nil, err
 	}
@@ -360,7 +361,7 @@ func (c *Client) Call(ctx context.Context, cmd Command, body []byte) (Message, e
 		c.forget(id)
 		return Message{}, err
 	}
-	if err := c.write(ctx, frame); err != nil {
+	if err := c.write(ctx, cmd, frame); err != nil {
 		c.forget(id)
 		return Message{}, err
 	}
@@ -387,18 +388,38 @@ func (c *Client) Call(ctx context.Context, cmd Command, body []byte) (Message, e
 	}
 }
 
-func (c *Client) write(ctx context.Context, frame []byte) error {
+// write sends one frame. A call whose context has ended (or whose deadline
+// passes before a byte went out) fails without touching the connection:
+// nothing reached VICE, so the stream is intact. On a loaded machine a call
+// can easily start after its deadline (it waited for a lock or the
+// scheduler), and closing the connection then made the IDE take the monitor
+// as lost and close VICE. Only a frame cut in the middle, or a real write
+// error, gives up the connection.
+func (c *Client) write(ctx context.Context, cmd Command, frame []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("binmon: command %#02x: %w", uint8(cmd), err)
+	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.conn.SetWriteDeadline(dl)
+	} else {
+		_ = c.conn.SetWriteDeadline(time.Time{})
 	}
-	if _, err := c.conn.Write(frame); err != nil {
-		// A half-written frame corrupts the stream: give up the connection.
-		_ = c.conn.Close()
-		return fmt.Errorf("%w: write: %w", ErrClosed, err)
+	n, err := c.conn.Write(frame)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if n == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
+		cause := ctx.Err()
+		if cause == nil {
+			cause = context.DeadlineExceeded
+		}
+		return fmt.Errorf("binmon: command %#02x: %w", uint8(cmd), cause)
+	}
+	// A half-written frame corrupts the stream: give up the connection.
+	_ = c.conn.Close()
+	return fmt.Errorf("%w: write: %w", ErrClosed, err)
 }
 
 // Ping checks that VICE answers. Note that the monitor stops the emulated

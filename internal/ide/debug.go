@@ -154,6 +154,7 @@ type Debug struct {
 	sess   DebugSession
 	bps    *Breakpoints
 	gate   syncGate                       // breakpoint syncs before run commands (syncgate.go)
+	runs   syncGate                       // run commands asked for and not yet sent (doRun)
 	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by Apply Changes
 	basic  bool
 	notify func() // the controller publishes the new status
@@ -463,12 +464,20 @@ func (d *Debug) Continue() {
 	d.doRun(d.sess.Continue)
 }
 
-// Pause stops the running program; during a measurement it cancels it.
+// Pause stops the running program; during a measurement it cancels it. A
+// run command asked for before it (Continue, a step) reaches the session
+// first: otherwise the pause could find the program still stopped, do
+// nothing, and the program would run on once that command arrived.
 func (d *Debug) Pause() {
 	if d.CancelMeasure() {
 		return
 	}
-	d.do(d.sess.Pause)
+	d.do(func(ctx context.Context) error {
+		d.runs.wait(ctx)
+		pctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		return d.sess.Pause(pctx)
+	})
 }
 
 // StepOver runs one instruction (a JSR as a whole), one BASIC line, or, on a
