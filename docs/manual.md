@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.3. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.4. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -590,6 +590,40 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
+- `run` `preload` loads PRG files into RAM after the machine's reset and
+  before the program starts: a list of `{target}` (that target is built, its
+  `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
+  leaves the project is refused), each loaded at its own load address, also
+  under the ROMs. It is for a game whose machine code part is loaded by another
+  program: run alone, the BASIC program finds the code at `$C200` already. The
+  targets named in the `preload` key of the target that runs ([section
+  8.2](#82-targets)) are added without any argument, and that key is what
+  `game_test`, `basic_cost` and `profile` (built-in emulator) use too, as they
+  take no `preload` argument. The autostart's reset sets RAM to VICE's start
+  pattern, so the bytes go in after it: under the debugger at BASIC's RUN (the
+  program is loaded and has not started); in a plain run the autostart only
+  loads, the bytes are written, and RUN is typed. So on VICE the program must
+  start with BASIC's RUN (a BASIC program, a `SYS` line at `$0801`, or a disk
+  whose first file is one); a `.prg` that loads elsewhere is refused. A game
+  test writes them after its boot to the BASIC prompt; the built-in emulator
+  writes them when the program is loaded. Errors name the item: an unknown
+  target, the target itself, a target that does not build, a file that is not a
+  `.prg`, a block that overlaps the program (when it is a `.prg`; a disk has
+  no known range) or another block, that reaches `$D000` to `$DFFF` (I/O), or
+  more than 8 blocks or 128 KiB. A restart under the debugger loads them
+  again. Not for the Commander X16 or MEGA65.
+- `pause`, `step` and the other stops report the BASIC program in memory when the
+  session's own debug information does not describe it, as a disk run does
+  (the session knows the `.d64`) or a loader that LOADs and RUNs a second program:
+  the BASIC text at `$2B`/`$2C` up to `$2D`/`$2E` (a C64 program at `$0801`,
+  up to 40000 bytes) is compared with the last build output of the project's BASIC
+  targets (length first, then the bytes). When one is the same, the
+  stop has `basic_target` (its name), `basic_line` (CURLIN) and `file` and
+  `line` from that target's line table; the target is built again when its
+  sources changed, then compared again, so a stale output never matches. The
+  comparison is cached for the same text. Limit: breakpoints by `file` and
+  `line` are still resolved against the session's own target only, so for the
+  chained program stop it by running it as its own target, or use `address`.
 - `run` builds and starts the program in VICE under the debugger (`debug`
   false: a plain run; VICE keeps its normal sound like the IDE, so the SID runs.
   With `sound` false VICE gets `-sounddev dummy`: it opens no audio device and
@@ -688,17 +722,17 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   before (and `codes` always gives the exact codes). `colours` adds the colour RAM, `codes` the screen codes,
   and `png` writes a picture of the display to a `.png` file in the build
   folder (`build/...`; any other place is refused; C64 only, the VIC-20's
-  colours have no table yet). The picture of a running program is the last
-  frame VICE drew; the picture of a stopped program (a breakpoint, `pause`,
-  the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
-  colour RAM, the registers and the character set, from RAM or from the
-  character ROM of your VICE; raster effects that change things mid-frame do
-  not show), so it always matches the text. The answer has `source`
-  (`vice` for the picture of a running program, `memory` for the drawn one)
-  and, for the drawn one, a `note` that says raster splits are not shown
-  (take the picture while the program runs for those). The running picture
-  is the 320x200 display window: row 0 is raster line 51 and row 199 the
-  last text line, on PAL and NTSC.
+  colours have no table yet). The picture, of a running or of a stopped
+  program (a breakpoint, `pause`, the stop at READY), is the last frame VICE
+  drew, cut to the 320x200 display window (no border): row 0 is raster line 51
+  and row 199 the last text line, on PAL and NTSC. Raster splits show. The
+  answer has `source` `vice`; for a stopped program it also has a `note` that
+  lines around the raster line of the stop can be from the previous frame.
+  Only when VICE's frame cannot be read, the picture is drawn from the memory
+  the VIC reads now (screen RAM, colour RAM, the registers and the character
+  set, from RAM or from the character ROM of your VICE), also 320x200; then
+  `source` is `memory` and the `note` says that raster splits cannot be shown
+  (take the picture while the program runs for those).
 - `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the
@@ -842,7 +876,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   carries the 5-byte line header, the others start with their `:`, and the
   parts add up to the line. `file` keeps only the lines with code from one
   project file (an include), `max_lines` caps the list (default 300, at most
-  2000). `profile` adds a measured run:
+  2000). A line with a jump back (GOTO, GOSUB or THEN to a line at or below
+  it, which BASIC V2 finds by searching from the first line of the program)
+  has `back_jump` (`to_line`, `lines_scanned`, `cycles`, about 55 per line
+  looked at), and `back_jumps` lists the dearest `top` of them with their
+  source lines. `profile` adds a measured run:
   - `"builtin"` builds and runs the program headless on the built-in
     emulator (C64 only, the ROMs as for the emulator panel) for `seconds`
     of C64 time (default 10) or `frames`, and by default stops when the
@@ -895,6 +933,28 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   most 500). Structured BASIC targets also get `subs` as in `basic_cost`,
   and `from` and `to` time a span on the built-in emulator the same way.
 
+  BASIC V2 finds a simple variable by walking the variable table from its
+  first entry (7 bytes each), so a variable made late costs more at every
+  use. On the built-in emulator a BASIC target also gets `variables`: for
+  each variable the `lookups` (searches by PTRGET), the `cycles` of those
+  searches (exact; the search loop only, interrupt handlers left out), the `percent` of the BASIC cycles,
+  `entries_per_lookup` and its place in the table (`position`, from 0), with
+  the source name (`source_name`) when structured BASIC shortened it; the
+  most expensive first, bounded by `top`. `suggested_order` has the
+  variables by lookups (`order`), the estimated `saved_cycles` if they were
+  made in that order (lookups times the places gained times about 30 cycles
+  per entry passed; an estimate, so profile again), and `init_statements`,
+  one assignment per variable (`name = 0` or `name$ = ""`). To apply it, put
+  those statements at the very start of the program (numbered BASIC: line 10;
+  structured BASIC: the top of the main file): BASIC makes a variable at its
+  first use, so the first use decides its place. DEF FN entries are listed as
+  `FNxx` and are in `order`, but not in `init_statements` (the DEF FN
+  statement makes them, so run it early); arrays are not in this table. TI,
+  TI$, ST and names that were only read are never made by BASIC: they have
+  rows with a `note` (`position` -1) but are left out of `order` and
+  `init_statements`. VICE does not count lookups
+  (`variables_note` says so); use `emulator: "builtin"`.
+
   A `file:line` argument (`from`, `to`, and the `file` of `set_breakpoint` and
   `clear_breakpoint`) takes the path from the project root, a path from the
   folder of the target's source (`main.sbas:164` for `src/main.sbas`), or a
@@ -925,7 +985,10 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   variable table and the array table, and checks the string descriptors (a
   pointer must lie in the string area, `FRETOP` to `MEMSIZ`, or in the program
   text), the names, the array header sizes and that the chained array sizes
-  add up to `STREND`. The answer has the pointers, counts and sizes by type,
+  add up to `STREND`. `variables.table` lists the simple variables in table
+  order (`position`, `name`, `type`, `address`; at most 1000), the order that
+  sets what a lookup costs (see `profile` for the lookups per variable). The
+  answer has the pointers, counts and sizes by type,
   the string area in use, the free bytes, and the first 20 problems with
   addresses. It is meant for a program that hangs in BASIC's garbage collection.
   The answer also has a `stack` object for the 6502 stack (`$0100`-`$01FF`) of
@@ -958,7 +1021,11 @@ capped (1 MB per message; long results are cut).
 rules and the end of the emulator when the server ends are tested with a fake
 emulator and debugger. The owner used it with Claude Code and a real VICE
 (x64sc) on macOS: `project_info`, `build`, `test`, `write_file`, `run`,
-`pause`, `read_memory` and `stop` work there.
+`pause`, `read_memory` and `stop` work there. A VICE that stops reading its
+monitor socket (its buffer is full, for example on a loaded machine) no longer
+costs the connection when one write times out: the call fails and each later
+call waits for its own deadline. Nothing ends such a session by itself except
+`stop` (or the user's Stop in the IDE); this is tested with a fake socket only.
 
 ### 3.6 Other editors (language server)
 
@@ -1207,6 +1274,11 @@ PageZero. The full list is in `CHANGELOG.md`.
   steps and `target` per file (and `type` reads letters of either case as the
   plain letter keys), the first-call reason when VICE is gone, and
   `answer_keys` that stops before an answer it should not give.
+- 1.10.4 (2026-12-27): MCP `run` `preload` and the target `preload` key,
+  the target `needs` key, an info on loops whose back-jump scans many lines
+  and back-jumps in `basic_cost`, `ram[...]` in assembly tests, BASIC
+  variable lookup cost in profiles, folding of constant AND/OR, game test
+  `max_frames` and `[[screenshot]]`, and MCP fixes for sessions under load.
 
 
 ## 4. A first session
@@ -2150,7 +2222,23 @@ conditions that are constants are folded the same way, and the first one that
 is not goes back to a normal test. The one-line `if debug then print x` at
 the start of a line works too (it is dropped, or kept as the plain
 statement). A condition with a variable, a function call or `^` is a normal
-test. The dropped lines of a block are not compiled at all, so their mistakes
+test, unless a constant settles it whatever the rest is: `debug and key$ = "!"`
+with `const debug = 0` is false (BASIC's `and` with 0 is always 0) and
+`x > 1 or debug` with `const debug = 1` is true, so the block of the first is
+dropped and the second loses its test. The rest of the condition is then never
+run, so this holds only when the whole condition can never raise an error or
+change anything. The operands of `and`, `or` and `not` must be comparisons or
+whole constants within -32768 to 32767, wherever they stand in the condition
+(a bare variable may hold 40000, and the C64 then stops with ?ILLEGAL
+QUANTITY); a comparison takes two numbers or two strings; numbers are
+constants, plain numeric variables, `ti`, `st`, `abs`, `int`, `sgn` and unary
+minus; strings are constants and plain string variables. Arrays, arithmetic
+(overflow, division by zero), `sqr`, the string functions, `rnd`, `peek`, `fn`
+and `function` calls keep the test, and so does a constant that is not a whole
+number or is outside the 16-bit range. A variable that only the dropped part
+used is not created: that shows only in `fre` and the order of the variable
+table, never in a value. This works in `if`, in the first
+`elseif`s that are still folded, and in the one-line `if`. The dropped lines of a block are not compiled at all, so their mistakes
 and warnings are not reported either. The text after `then` of a dropped
 one-line `if` is checked (a label that does not exist, an `else` there) but
 not emitted. `data` is the exception: it is kept and emitted in order, because
@@ -2202,6 +2290,22 @@ once, whatever the end value. When the end value is not a constant (`for k =
 1 to died`) the compiler reports an information message at it, because the
 loop needs a test before it when the value can be too small
 (`if died > 0 then`). FOR itself is compiled as written.
+
+**Loops that jump back search the program.** `DO ... LOOP`, `WHILE ... WEND`
+and `REPEAT ... UNTIL` end in a GOTO to the loop's first line. BASIC V2 finds a
+line below the running one by following the line links from the first line of
+the program (the ROM's FNDLIN), about 55 cycles for each line looked at, on
+every turn. `FOR ... NEXT` has no such search. When the loop starts 200 or more
+BASIC lines into the program (11000 cycles, over half a PAL frame) the compiler
+reports an information message at the `LOOP`, `WEND` or `UNTIL` with the number
+of lines and the cycles. Use `FOR ... NEXT` when the count is known. When most
+of the lines in front of the loop are `SUB`, `PROC` or `FUNCTION` bodies (the
+loop is the main loop and the subroutines are written first), the message says
+so and suggests writing them after the main loop, after `END`: the compiler
+keeps them where they are written. The 55 cycles are counted from the ROM loop
+($A617-$A63E: 55 when the line number's high byte is below the target's, 65
+when equal), not measured. `basic_cost` (and the cost gutter's tooltip) gives the same figure
+for every GOTO, GOSUB or THEN that jumps back.
 
 **Names and keywords.** A name that is a BASIC keyword (`log$`, `step = 1`,
 `for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
@@ -3170,14 +3274,27 @@ Other keys of a target:
 | `compiler` | C targets; BASIC targets | C: `auto`, `cc65`, `oscar64`, `llvm-mos`. BASIC: `mospeed` |
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
+| `needs` | any target | names of targets built first, e.g. `needs = ["drive"]`; see below |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
+| `preload` | targets that run | names of targets (`.prg` output) put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
+
+**`needs`.** `needs = ["drive"]` makes every build of the target (IDE Build
+and Run, `pagezero build`, `pagezero test`, MCP `build`, `run`, `test` and
+`game_test`) build the target `drive` first. A needed target may need others:
+all are built in dependency order, each once per build, before the target
+itself. Use it when a source includes a file another target writes, such as
+`!binary "../build/drive.prg",,2`, so a changed drive source is rebuilt before
+main and a fresh copy builds from nothing. An unknown name is an error that
+lists the known targets; targets that need each other (or themselves) are an
+error that names the cycle. If a needed target fails, the build stops and the
+Problems panel names it. The `programs` of a disk are built the same way.
 
 All paths are inside the project folder; `..`, absolute paths and links
 that leave the folder are refused. Windows paths with backslashes and drive
@@ -5787,7 +5904,18 @@ the start values, `expect` and the checks:
   `i=`, `d=`, `v=`, `n=`, each 0 or 1.
 - Memory: `mem[address]=byte,byte,...`, at most 256 bytes per item. The address
   can be a label: `mem[ptr]=<buffer,>buffer` stores the low and the high byte of
-  `buffer`.
+  `buffer`. `mem[...]` reads and writes memory as the CPU sees it, through
+  the banking of `$01`: under a visible ROM (BASIC `$A000-$BFFF`, KERNAL
+  `$E000-$FFFF`, the character ROM or I/O `$D000-$DFFF`) a check reads the ROM
+  or the I/O byte, not the RAM under it, unless the test also sets `mem[$01]`
+  (for example `$35` or `$34`).
+- RAM underneath: `ram[address]=byte,byte,...` has the same forms as `mem`
+  (a label as address, up to 256 bytes) but always reads or writes the RAM,
+  whatever `$01` banks in. `expect ram[$b800]=$12` checks the RAM under the
+  BASIC ROM without switching it off, and `ram[$e000]=$60` as a start value
+  fills RAM under the KERNAL. When a `mem[...]` check fails at an address under
+  a ROM or the I/O area and the RAM underneath held the wanted byte, the message
+  adds "reads the ROM; use ram[...] for the RAM underneath".
 - Numbers: `$ff`, `0xff`, `%1010`, `255`, a label, `label+1`, `<label`,
   `>label`.
 - Checks after `expect`: the same register, flag and memory items, and
@@ -5857,7 +5985,16 @@ bytes as before. A `[[poke]]` step with `frame`, `mem` and `bytes = [0..255,
 ...]` writes memory at that frame, before the frame's assertions. A `[[read]]`
 step with `frame`, `mem` and `length` (default 1) compares nothing and returns
 the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
-`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). Use `ge`
+`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). A
+`[[screenshot]]` step with `frame` and an optional `path` (below `build/`, ends
+in `.png`; default `build/gametest/NAME-fFRAME.png`) saves a PNG of the display
+(the 320x200 window, no border) at that frame; MCP `game_test` lists them per file as `screenshots` (`frame`,
+`path`) and the IDE puts an information row in Problems. A test stops at 60000
+frames unless its file sets `max_frames = N` at the top (at most 216000, one
+hour of NTSC; a 30 minute soak is 90225 frames on PAL and 107687 on NTSC), which
+the settings do not change; without the key the limit is the settings value
+(`[gametest] max_frames`, default 60000, at most 216000). The error of a test
+that goes past the limit names the key. Use `ge`
 and `le` for minimum and maximum (there are no `min` and `max`). `target`
 names the target the test is for: MCP `game_test` builds and uses it; the IDE
 refuses a test whose target is not the one last built. A `type` input reads text as the MCP `type` tool does: a letter of either

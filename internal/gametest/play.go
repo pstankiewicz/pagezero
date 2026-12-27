@@ -3,6 +3,7 @@ package gametest
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -53,6 +54,8 @@ type Result struct {
 	Failures []Failure
 	// Reads are the values of the read steps, in order.
 	Reads []ReadResult
+	// Shots are the screenshots the replay saved, in order.
+	Shots []ShotResult
 	// Err is set when the replay could not finish (the emulator died, the
 	// context was canceled); the failures found before are kept.
 	Err error
@@ -65,22 +68,32 @@ func (r Result) OK() bool { return r.Err == nil && len(r.Failures) == 0 }
 const MaxFailures = 16
 
 // Play replays t on m. At each frame, in this order: the pokes of the frame
-// are written, the reads of the frame are taken, the assertions of the frame look at the state of the boundary, the input events of the frame are
+// are written, the reads of the frame are taken, the assertions of the frame look at the state of the boundary, the screenshots of the frame are saved, the input events of the frame are
 // applied, the joysticks are set, and the machine runs to the next
-// boundary. limit (when above zero) lowers the test's frame limit.
+// boundary. limit is the frame cap of the settings, used for a test without
+// its own max_frames.
 func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 	var res Result
 	last := t.LastFrame()
-	max := t.frameLimit()
-	if limit > 0 && limit < max {
-		max = limit
-	}
+	// limit is the cap of the settings. A test that sets max_frames keeps
+	// it as given (up to HardMaxFrames); without it the limit is the cap
+	// (zero: DefaultMaxFrames), at most HardMaxFrames.
+	max := t.limitFor(limit)
 	if last > max {
-		res.Err = fmt.Errorf("frame %d is beyond the limit %d", last, max)
+		if t.MaxFrames == 0 && limit > 0 && limit < HardMaxFrames {
+			res.Err = fmt.Errorf("frame %d is beyond the limit %d of the settings (game tests, max_frames); set max_frames = %d at the top of the file to run it, or raise the setting",
+				last, max, min(last, HardMaxFrames))
+		} else {
+			res.Err = errors.New(t.limitMessage(limit))
+		}
+		return res
+	}
+	if err := t.checkShots(); err != nil {
+		res.Err = err
 		return res
 	}
 	var joy [3]byte
-	ii, ai, pi, ri := 0, 0, 0, 0
+	ii, ai, pi, ri, si := 0, 0, 0, 0, 0
 	for f := 0; f <= last; f++ {
 		if err := ctx.Err(); err != nil {
 			res.Err = err
@@ -110,6 +123,14 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 			if fl != nil && len(res.Failures) < MaxFailures {
 				res.Failures = append(res.Failures, *fl)
 			}
+		}
+		for ; si < len(t.Shots) && t.Shots[si].Frame == f; si++ {
+			sr, err := t.take(ctx, m, t.Shots[si])
+			if err != nil {
+				res.Err = err
+				return res
+			}
+			res.Shots = append(res.Shots, sr)
 		}
 		for ; ii < len(t.Inputs) && t.Inputs[ii].Frame == f; ii++ {
 			in := t.Inputs[ii]

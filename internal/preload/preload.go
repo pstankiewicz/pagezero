@@ -1,0 +1,97 @@
+// Package preload holds the memory blocks a run puts into RAM after the
+// machine's reset and before the program starts (the machine code part of a
+// program that BASIC loads later, a data table, a font).
+package preload
+
+import (
+	"fmt"
+	"strconv"
+
+	"pagezero/internal/toolchain"
+)
+
+// Limits of one run.
+const (
+	MaxBlocks = 8       // blocks in one run
+	MaxBytes  = 1 << 17 // bytes of all blocks together
+	// IOStart and IOEnd bound the I/O area; a block never touches it (a
+	// write there would hit the chips, not memory).
+	IOStart = 0xD000
+	IOEnd   = 0xDFFF
+)
+
+// Err makes an error that PageZero words itself: key is the ID of its
+// localized message and args are its values ({{.Arg1}}, {{.Arg2}} and so on);
+// format is the English text, which Error returns (every arg is a string).
+func Err(key, format string, args ...string) error {
+	a := make([]any, len(args))
+	for i, s := range args {
+		a[i] = s
+	}
+	return &toolchain.Keyed{Key: key, Arg: toolchain.PackArgs(args), Msg: fmt.Sprintf(format, a...)}
+}
+
+func hex(v int) string { return fmt.Sprintf("$%04X", v) }
+
+// Block is bytes at an address of the C64's 64 KiB.
+type Block struct {
+	// Name says where the block comes from (a target or a file), for messages.
+	Name string
+	Addr uint16
+	Data []byte
+}
+
+// End is the first address after the block.
+func (b Block) End() int { return int(b.Addr) + len(b.Data) }
+
+// FromPRG makes a block of the bytes of a PRG file: two load address bytes
+// and the data.
+func FromPRG(name string, prg []byte) (Block, error) {
+	if len(prg) < 3 {
+		return Block{}, Err("preload_no_data", "preload %s has no data (a PRG file is a load address and at least one byte)", name)
+	}
+	b := Block{Name: name, Addr: uint16(prg[0]) | uint16(prg[1])<<8, Data: prg[2:]}
+	if b.End() > 0x10000 {
+		return Block{}, Err("preload_past", "preload %s runs past $FFFF (loads at %s, %s bytes)", name, hex(int(b.Addr)), strconv.Itoa(len(b.Data)))
+	}
+	if int(b.Addr) <= IOEnd && b.End() > IOStart {
+		return Block{}, Err("preload_io", "preload %s (%s to %s) touches the I/O area $D000 to $DFFF", name, hex(int(b.Addr)), hex(b.End()-1))
+	}
+	return b, nil
+}
+
+// Check validates blocks that go together: the count, the total size, and no
+// two overlapping. mainStart and mainEnd (the first address after the
+// program) are the range of the main program; mainEnd <= mainStart means its
+// range is not known (a disk), and nothing is compared with it.
+func Check(blocks []Block, mainStart, mainEnd int, mainName string) error {
+	if len(blocks) > MaxBlocks {
+		return Err("preload_too_many", "too many preload blocks (%s, the limit is %s)", strconv.Itoa(len(blocks)), strconv.Itoa(MaxBlocks))
+	}
+	total := 0
+	for i, b := range blocks {
+		total += len(b.Data)
+		if total > MaxBytes {
+			return Err("preload_too_big", "the preload blocks are over %s bytes together", strconv.Itoa(MaxBytes))
+		}
+		if mainEnd > mainStart && int(b.Addr) < mainEnd && mainStart < b.End() {
+			return Err("preload_overlap_main", "preload %s (%s to %s) overlaps the program %s (%s to %s); move one of them", b.Name, hex(int(b.Addr)), hex(b.End()-1), mainName, hex(mainStart), hex(mainEnd-1))
+		}
+		for _, o := range blocks[:i] {
+			if int(b.Addr) < o.End() && int(o.Addr) < b.End() {
+				return Err("preload_overlap", "preload %s (%s to %s) overlaps preload %s (%s to %s)", b.Name, hex(int(b.Addr)), hex(b.End()-1), o.Name, hex(int(o.Addr)), hex(o.End()-1))
+			}
+		}
+	}
+	return nil
+}
+
+// PRGRange is the memory a PRG file covers: its load address and the first
+// address after its data. ok is false for a file that is not a PRG.
+func PRGRange(prg []byte) (start, end int, ok bool) {
+	if len(prg) < 3 {
+		return 0, 0, false
+	}
+	start = int(prg[0]) | int(prg[1])<<8
+	return start, start + len(prg) - 2, true
+}

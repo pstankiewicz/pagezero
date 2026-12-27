@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/basiccost"
 	"pagezero/internal/cli"
+	"pagezero/internal/emu"
 	"pagezero/internal/ide"
 	"pagezero/internal/profiler"
 	"pagezero/internal/project"
@@ -48,7 +49,11 @@ var toolProfile = &tool{
 		"builds and runs the target headless on the built-in emulator (C64, needs the ROMs) for seconds or frames or until " +
 		"it ends at READY: exact. emulator \"vice\" measures the program running under the debugger (call run first): " +
 		"action \"measure\" (default) counts for seconds, \"start\" resets the counts and returns, \"stop\" returns what was " +
-		"counted since; VICE's profiler counts every cycle, the BASIC lines are sampled (approximate). top bounds both lists.",
+		"counted since; VICE's profiler counts every cycle, the BASIC lines are sampled (approximate). top bounds both lists. " +
+		"A BASIC target on the built-in emulator also gets variables (the cycles BASIC's variable lookup PTRGET spends per variable, " +
+		"with lookups and table position, hottest first) and suggested_order (the variables by lookups, the estimated saving in cycles " +
+		"and the statements that create them in that order): BASIC searches the variable table from its start, so the variables " +
+		"used most should be created first. VICE does not count lookups.",
 	schema: obj(map[string]any{
 		"target":      strProp("Target name. Default: the first target; the first BASIC target when a span is given or basic_lines is true.", 100),
 		"emulator":    enumProp("builtin (default) or vice.", "builtin", "vice"),
@@ -202,7 +207,7 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 			return r
 		}
 	}
-	pr, r := s.costRunBuiltin(ctx, p, doc.Output, seconds, frames, untilReady, typed, span)
+	pr, r := s.costRunBuiltin(ctx, p, ws.Target(), doc.Output, seconds, frames, untilReady, typed, span)
 	if r != nil {
 		return r
 	}
@@ -226,6 +231,7 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 		out["basic_lines"] = costHot(&sb, st, pr.Profile, top)
 		out["basic_total_cycles"] = pr.Profile.Total
 		costSubsOut(&sb, out, st, pr.Profile, top)
+		varsOut(&sb, out, pr, st, top)
 	}
 	if span != nil {
 		sp := costSpanOut(span, pr)
@@ -234,6 +240,34 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 	}
 	b, _ := marshal(out)
 	return textResult(sb.String()+"\n"+string(b), out)
+}
+
+// varsOut adds the variable lookups: "variables" (the most expensive first)
+// and "suggested_order".
+func varsOut(sb *strings.Builder, out map[string]any, pr emu.ProfileResult, st *basiccost.Static, top int) {
+	if pr.Profile == nil {
+		return
+	}
+	rows, order := varsReport(pr.Vars, pr.VarsCut, pr.Profile.Total, top, st)
+	if rows == nil {
+		out["variables_note"] = "No variable lookups were counted: the BASIC ROM is not the known C64 one, or the program used no variables."
+		return
+	}
+	out["variables"] = rows
+	out["suggested_order"] = order
+	sb.WriteString("Variable lookups (PTRGET, hottest first):\n")
+	for _, r := range rows {
+		name := r.Name
+		if r.Source != "" {
+			name += " (" + r.Source + ")"
+		}
+		if r.Note != "" {
+			fmt.Fprintf(sb, "%-24s %6.2f%% %10d cycles %8d lookups, not in the table (read only)\n", cli.OneLine(name, 40), r.Percent, r.Cycles, r.Lookups)
+			continue
+		}
+		fmt.Fprintf(sb, "%-24s %6.2f%% %10d cycles %8d lookups, table position %d, suggested %d\n", cli.OneLine(name, 40), r.Percent, r.Cycles, r.Lookups, r.Position, r.Suggested)
+	}
+	fmt.Fprintf(sb, "Creating them in the suggested order saves about %v cycles (estimate).\n", order["saved_cycles"])
 }
 
 func endedText(ended bool) string {
@@ -254,11 +288,11 @@ func (s *Server) profileVICE(ctx context.Context, target, action string, seconds
 	}
 	// The BASIC lines are sampled for a BASIC target (or when asked).
 	var st *basiccost.Static
-	if target == "" && s.ranTarget != "" {
+	if ran := s.ranTargetNow(); target == "" && ran != "" {
 		// the profile measures the program run started
 		if ws, r := s.openWith(ctx, ""); r == nil {
-			if _, ok := ws.Project().Target(s.ranTarget); ok {
-				target = s.ranTarget
+			if _, ok := ws.Project().Target(ran); ok {
+				target = ran
 			}
 		}
 	}
@@ -404,6 +438,7 @@ func (s *Server) viceProfStop(ctx context.Context, d *ide.Debug, st *basiccost.S
 		sb.WriteString("BASIC lines (sampled, approximate):\n")
 		out["basic_lines"] = costHot(&sb, st, bp, top)
 		out["basic_samples"] = vp.sampler.Samples()
+		out["variables_note"] = "VICE does not count variable lookups: use emulator \"builtin\" for variables (cycles per variable) and suggested_order."
 		out["basic_note"] = "Approximate: CURLIN ($39/$3A) sampled about every 20 ms; percent of samples. At READY after the program ended CURLIN still names its last line."
 		costSubsOut(&sb, out, st, bp, top)
 	}

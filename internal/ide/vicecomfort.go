@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/build"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/vice"
@@ -225,8 +226,23 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 	if gone {
 		return fail(ErrNoReload)
 	}
+	// The preloaded targets are built again too, so a restart never writes
+	// blocks of an older build.
+	var blocks []preload.Block
+	if specs := PreloadSpecs(job.Project, job.Target, job.Preload); len(specs) > 0 {
+		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, c.deps.Build, bopts, res.Output)
+		if err != nil {
+			if ctx.Err() != nil {
+				return func(st *Status) { st.Kind = KindCancelled }
+			}
+			return fail(&RunError{Err: err})
+		}
+	}
+	c.mu.Lock()
+	l.preload = blocks
+	c.mu.Unlock()
 	d.reloaded(ctx, res)
-	err = c.restartDebug(ctx, d, res, inject, l.sess.Exited())
+	err = c.restartDebug(ctx, d, res, inject, blocks, l.sess.Exited())
 	c.mu.Lock()
 	gone = c.sess != l
 	c.mu.Unlock()
@@ -252,7 +268,7 @@ func (c *Controller) rebuildDebug(ctx context.Context, l *live, d *Debug, job Jo
 }
 
 // restartDebug starts the program again inside the running debug session.
-func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, gone <-chan struct{}) error {
+func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.Result, inject bool, blocks []preload.Block, gone <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(jobCtx, callTimeout)
 	defer cancel()
 	var err error
@@ -263,6 +279,7 @@ func (c *Controller) restartDebug(jobCtx context.Context, d *Debug, res *build.R
 	} else {
 		so := startOptions(res, d.mach)
 		so.Inject = inject
+		so.Preload = blocks
 		if t = sysTargetOf(res, d.mach); t.Need && !inject && c.deps.SysIO != nil && !d.builtin {
 			so.StartAddr, so.HasStartAddr = t.Addr, true
 			// The wait for the load has its own budget (sysLoadWait), not

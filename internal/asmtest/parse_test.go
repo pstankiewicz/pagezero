@@ -216,3 +216,21 @@ func TestParseValue(t *testing.T) {
 		}
 	}
 }
+
+// ram[...] reads like mem[...], in setup and in expect, and is marked.
+func TestParseRAMItems(t *testing.T) {
+	tests, errs := Parse("a.asm", `; @test "t" call x ram[$b800]=$12,<buf mem[$fb]=1 expect RAM[ $b800 ] = 1, 2 mem[$fb]=1`+"\n")
+	if len(errs) != 0 || len(tests) != 1 {
+		t.Fatalf("%+v %+v", tests, errs)
+	}
+	s, e := tests[0].Setup, tests[0].Expect
+	if len(s) != 2 || len(e) != 2 || !s[0].RAM || s[1].RAM || !e[0].RAM || e[1].RAM ||
+		s[0].Kind != KindMem || len(s[0].Values) != 2 || len(e[0].Values) != 2 || e[0].Addr.Num != 0xB800 {
+		t.Fatalf("items %+v %+v", s, e)
+	}
+	for _, src := range []string{`ram[$fb]`, `ram[$10000]=1`, `ram[$fb]=`, `ram[$fb]=1,`, `ram[$fb]=256`} {
+		if _, errs := Parse("a.asm", `; @test "t" call x `+src+"\n"); len(errs) != 1 {
+			t.Errorf("%s: %+v", src, errs)
+		}
+	}
+}

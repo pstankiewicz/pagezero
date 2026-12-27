@@ -230,7 +230,9 @@ func (c *compiler) repeatEnd(toks []tok) {
 		return
 	}
 	c.popBlock()
+	before := len(c.items)
 	c.condJump(toks[1:], b.top, head, true)
+	c.noteBack(before, b.top, "REPEAT", head)
 	c.place(b.end)
 }
 

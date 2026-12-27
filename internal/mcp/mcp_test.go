@@ -54,11 +54,12 @@ type fakeSession struct {
 	done chan struct{}
 	once sync.Once
 	out  string // what Output gives
+	err  error  // what ExitErr gives (set before Stop)
 }
 
 func (s *fakeSession) Stop() error             { s.once.Do(func() { close(s.done) }); return nil }
 func (s *fakeSession) Exited() <-chan struct{} { return s.done }
-func (s *fakeSession) ExitErr() error          { return nil }
+func (s *fakeSession) ExitErr() error          { return s.err }
 func (s *fakeSession) Output() string          { return s.out }
 
 // rig is a server on pipes with a fake emulator and a fake debugger.
@@ -79,6 +80,9 @@ type rig struct {
 	cfgMu  sync.Mutex
 	cfgs   []vice.Config
 	output string
+	// attachErr makes the debugger attach fail, and exitErr is how the fake
+	// emulator then ends (set before the run).
+	attachErr, exitErr error
 	// slow is how long a call may take before the test gives up (default 20 s).
 	slow time.Duration
 }
@@ -124,12 +128,17 @@ func newRig(t *testing.T, o opts) *rig {
 				Launch: func(_ context.Context, cfg vice.Config, _ vice.Program) (ide.Session, error) {
 					r.cfgMu.Lock()
 					r.cfgs = append(r.cfgs, cfg)
-					s := &fakeSession{done: make(chan struct{}), out: r.output}
+					s := &fakeSession{done: make(chan struct{}), out: r.output, err: r.exitErr}
 					r.cfgMu.Unlock()
 					r.sessions <- s
 					return s, nil
 				},
-				Attach:   func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) { return r.dbg, nil },
+				Attach: func(context.Context, ide.Session, debugger.Options) (ide.DebugSession, error) {
+					if r.attachErr != nil {
+						return nil, r.attachErr
+					}
+					return r.dbg, nil
+				},
 				Shutdown: func() error { return nil },
 				SetWarp:  func(_ context.Context, _ ide.Session, on bool) error { r.warps = append(r.warps, on); return nil },
 			}

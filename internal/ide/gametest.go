@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"pagezero/internal/build"
 	"pagezero/internal/gametest"
 	"pagezero/internal/machine"
+	"pagezero/internal/preload"
+	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/vice"
 )
@@ -52,4 +55,21 @@ func (c *Controller) GameTestEnv(mach machine.Profile) (gametest.Env, settings.G
 		}
 	}
 	return env, set.GameTest, nil
+}
+
+// GamePreload builds what the `preload` key of target names and returns the
+// blocks a game test of target puts into RAM before its program loads; output
+// is the program of target (checked for overlap). It returns nil for a
+// target without the key.
+func (c *Controller) GamePreload(ctx context.Context, p *project.Project, target, output string) ([]preload.Block, error) {
+	specs := PreloadSpecs(p, target, nil)
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return nil, err
+	}
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Incremental: true}
+	return resolveRunPreload(ctx, p, target, specs, c.deps.Build, bopts, output)
 }

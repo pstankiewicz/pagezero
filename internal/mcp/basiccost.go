@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -45,7 +46,9 @@ var toolBasicCost = &tool{
 		"seconds or frames, or until it ends at READY, and adds per line the CPU cycles spent there (ROM routines and " +
 		"interrupts included), the starts and the percent of the time: exact. profile \"vice\" samples the BASIC line of " +
 		"the program running under the debugger (call run first) for seconds: approximate, percent of samples only. " +
-		"hot lists the top lines by time.",
+		"hot lists the top lines by time. Every line with a jump back (GOTO, GOSUB or THEN to a line at or below it, which BASIC V2 " +
+		"finds by searching from the first line of the program) carries back_jump (to_line, lines_scanned, cycles), and back_jumps " +
+		"lists the dearest ones: the cost of a DO, WHILE or REPEAT loop a FOR ... NEXT does not have.",
 	schema: obj(map[string]any{
 		"target":      strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
 		"file":        strProp("Only the BASIC lines with code from this project file (structured BASIC includes).", 400),
@@ -140,7 +143,7 @@ var toolBasicCost = &tool{
 			if !mach.IsC64() {
 				return errResult("The built-in emulator runs C64 programs only; use profile \"vice\" with a running program.")
 			}
-			pr, r := s.costRunBuiltin(ctx, p, doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, span)
+			pr, r := s.costRunBuiltin(ctx, p, ws.Target(), doc.Output, a.Seconds, a.Frames, a.UntilReady == nil || *a.UntilReady, a.Type, span)
 			if r != nil {
 				return r
 			}
@@ -179,6 +182,7 @@ var toolBasicCost = &tool{
 		fmt.Fprintf(&sb, "%d BASIC lines, %d bytes ($%04X-$%04X), %d tokens, %d over the screen line.\n",
 			st.Total.Lines, st.Total.Bytes, st.Total.Start, st.Total.End-1, st.Total.Tokens, st.Total.ListOver)
 		costLinesOut(out, st, prof, a.File, a.MaxLines)
+		costBackJumps(&sb, out, st, a.Top)
 		if prof != nil {
 			out["hot"] = costHot(&sb, st, prof, a.Top)
 			costSubsOut(&sb, out, st, prof, a.Top)
@@ -247,6 +251,46 @@ func costLinesOut(out map[string]any, st *basiccost.Static, prof *basiccost.Prof
 	}
 }
 
+// costBackJump is a line that jumps back, with its source line.
+type costBackJump struct {
+	Line int `json:"basic_line"`
+	basiccost.BackJump
+	File       string `json:"file,omitempty"`
+	SourceLine int    `json:"line,omitempty"`
+}
+
+// costBackJumps lists the lines whose jump back searches the most lines of
+// the program (at most top), also as text into sb, and the total of the
+// jumps into out as back_jumps and back_jump_count.
+func costBackJumps(sb *strings.Builder, out map[string]any, st *basiccost.Static, top int) {
+	var all []costBackJump
+	for _, l := range st.Lines {
+		if l.Back == nil {
+			continue
+		}
+		f, ln, _ := st.SourceOf(l.Number)
+		all = append(all, costBackJump{Line: l.Number, BackJump: *l.Back, File: f, SourceLine: ln})
+	}
+	if len(all) == 0 {
+		return
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Cycles > all[j].Cycles })
+	out["back_jump_count"] = len(all)
+	if len(all) > top {
+		all = all[:top]
+	}
+	out["back_jumps"] = all
+	out["back_jump_note"] = "A GOTO, GOSUB or THEN to a line at or below its own makes BASIC V2 search from the first line of the program (FNDLIN), about 55 cycles for each line looked at, target included, on every jump (counted from the ROM loop, not measured). FOR ... NEXT has no such search. Each line carries back_jump too. A jump forward searches from the running line and is not counted."
+	fmt.Fprintf(sb, "jumps back: %d; the dearest:\n", out["back_jump_count"])
+	for _, b := range all {
+		where := ""
+		if b.File != "" {
+			where = " (" + b.File + ":" + strconv.Itoa(b.SourceLine) + ")"
+		}
+		fmt.Fprintf(sb, "line %d%s jumps back to %d: %d lines searched, ~%d cycles per jump\n", b.Line, where, b.To, b.Lines, b.Cycles)
+	}
+}
+
 // costHotLine is one of the hottest BASIC lines, with its source line.
 type costHotLine struct {
 	basiccost.Stat
@@ -285,7 +329,7 @@ func hasPart(l basiccost.Line, file string) bool {
 }
 
 // costRunBuiltin runs the built program headless on the built-in emulator.
-func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output string, seconds, frames int, untilReady bool, typed string, span *spanReq) (emu.ProfileResult, *toolResult) {
+func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, target, output string, seconds, frames int, untilReady bool, typed string, span *spanReq) (emu.ProfileResult, *toolResult) {
 	if !strings.EqualFold(filepath.Ext(output), ".prg") {
 		return emu.ProfileResult{}, errResult("The built-in run needs a PRG; this target builds " + filepath.Ext(output) + ".")
 	}
@@ -317,11 +361,15 @@ func (s *Server) costRunBuiltin(ctx context.Context, p *project.Project, output 
 		frames = min(seconds, costSecondsMax) * rate
 	}
 	frames = min(frames, costFramesMax)
+	blocks, r := s.targetPreload(ctx, p, target, output)
+	if r != nil {
+		return emu.ProfileResult{}, r
+	}
 	cbm, _ := disk.FromHostName(filepath.Base(prgAbs))
 	rctx, cancel := context.WithTimeout(ctx, costRunWall)
 	defer cancel()
 	run := emu.ProfileRun{ROMs: roms, PRG: prg, Dir: filepath.Dir(prgAbs), Name: cbm, Frames: frames,
-		UntilReady: untilReady, Type: typed, NTSC: ntsc}
+		UntilReady: untilReady, Type: typed, NTSC: ntsc, Preload: blocks}
 	if span != nil {
 		run.Spans, run.SpanFrom, run.SpanTo, run.SpanFromEntry = true, span.from, span.to, span.fromEntry
 	}

@@ -39,8 +39,12 @@ type runState struct {
 	vprof *viceProfile
 	// stackMark is the stack fill of basic_heap's mark (stackcheck.go).
 	stackMark *stackMark
-	// ranTarget is the target the last run started (empty: none yet).
+	// ranTarget is the target the last run started (empty: none yet),
+	// guarded by cmu (setRanTarget, ranTargetNow).
 	ranTarget string
+	// chain is the last comparison of the BASIC text in memory with the
+	// targets' outputs (basicchain.go), guarded by cmu.
+	chain *chainMatch
 	// cartRun says that the last run started a cartridge target, whose
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
@@ -155,6 +159,13 @@ func regsJSON(r debugger.Registers) map[string]any {
 
 // stateJSON describes the debug session: running or stopped, and where.
 func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
+	return s.stateJSONOpt(ctx, d, true)
+}
+
+// stateJSONOpt is stateJSON; build says whether the BASIC chain match may
+// build targets (a control tool runs beside the tool in the slot and must
+// not start a build of its own).
+func (s *Server) stateJSONOpt(ctx context.Context, d *ide.Debug, build bool) map[string]any {
 	st := d.Status()
 	m := map[string]any{"state": strings.ToLower(st.State.String())}
 	if st.Err != "" {
@@ -170,6 +181,9 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		}
 		m["registers"] = regsJSON(sp.Registers)
 		heapROMStop(ctx, d, m, sp.PC, s.cartRun)
+		if !sp.HasLine {
+			s.basicChain(ctx, d, m, build)
+		}
 	}
 	return m
 }
@@ -204,6 +218,7 @@ var toolRun = &tool{
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
 		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"profile": profileProp,
+		"preload": preloadProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -217,6 +232,7 @@ var toolRun = &tool{
 			Video       string          `json:"video"`
 			Profile     string          `json:"profile"`
 			TI          json.RawMessage `json:"ti"`
+			Preload     []preloadItem   `json:"preload"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -278,6 +294,13 @@ var toolRun = &tool{
 		}
 		defer func() { tiHook() }()
 		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
+		if len(a.Preload) > 0 {
+			specs, err := preloadSpecs(a.Preload)
+			if err != nil {
+				return errResult(err.Error())
+			}
+			job.Preload = specs
+		}
 		if a.Sound != nil && !*a.Sound {
 			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
 		}
@@ -294,7 +317,7 @@ var toolRun = &tool{
 			return errResult("Stopped by a stop or pause call while building and starting.")
 		}
 		st := ctl.Status()
-		s.ranTarget = ws.Target()
+		s.setRanTarget(ws.Target())
 		s.cartRun = false
 		if t, ok := ws.Project().Target(ws.Target()); ok {
 			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
@@ -428,6 +451,11 @@ var toolStop = &tool{
 	},
 }
 
+// controlWait bounds how long pause and resume wait for their command to
+// reach VICE. They return as soon as it has; the bound only matters on a
+// slow machine (several warp emulators), where a few seconds were too short.
+const controlWait = 15 * time.Second
+
 var toolPause = &tool{
 	name: "pause", title: "Pause the program", destructive: false, control: true,
 	description: "Stop the running program where it is and report the registers and the source line. Needs a debug session.",
@@ -441,11 +469,22 @@ var toolPause = &tool{
 		if r != nil {
 			return r
 		}
-		if !d.Status().Stopped() {
+		// A resume or step still on its way would let the program run on
+		// after a pause that found it stopped: pause unless the status is
+		// the session's own and says stopped.
+		if !d.Current() || !d.Status().Stopped() {
 			d.Pause()
-			s.wait(ctx, 5*time.Second, func() bool { return d.Status().Stopped() })
+			ended := func() bool {
+				st := d.Status()
+				return !st.Active || st.State == debugger.Exited
+			}
+			s.wait(ctx, controlWait, func() bool { return ended() || d.Current() && d.Status().Stopped() })
+			if ended() {
+				// The session ended while pausing: nothing to wait for.
+				return errResult(s.withGone("The debug session ended while pausing. Call run to start the program again."))
+			}
 		}
-		return okResult(s.stateJSON(ctx, d))
+		return okResult(s.stateJSONOpt(ctx, d, false))
 	},
 }
 
@@ -465,6 +504,9 @@ var toolResume = &tool{
 		if d.Status().Stopped() {
 			prev := stopSeq(d)
 			d.Continue()
+			// On a loaded machine the command can take a while to reach
+			// VICE; until it has, the status still says stopped.
+			s.wait(ctx, controlWait, func() bool { return !d.RunPending() })
 			s.wait(ctx, 3*time.Second, func() bool { st := d.Status(); return !st.Stopped() || stopSeq(d) != prev })
 		}
 		return okResult(s.stateJSON(ctx, d))
@@ -486,7 +528,7 @@ var toolRegisters = &tool{
 		}
 		regs, err := d.Registers()
 		if err != nil {
-			return errResult("Cannot read the registers: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("the registers", err)
 		}
 		return okResult(regsJSON(regs))
 	},
@@ -521,7 +563,7 @@ var toolReadMemory = &tool{
 		}
 		data, err := d.ReadMemory(v, a.Length)
 		if err != nil {
-			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("memory", err)
 		}
 		var dump strings.Builder
 		for i := 0; i < len(data); i += 16 {

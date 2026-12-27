@@ -44,6 +44,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pagezero/internal/preload"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -154,7 +155,9 @@ type Session struct {
 	basicErr   *basicErrState
 	startAddr  uint16
 	startCP    uint32
-	startWait  bool        // watchpoints wait for the program start
+	startWait  bool   // watchpoints wait for the program start
+	preloadCP  uint32 // the checkpoint at BASIC's RUN that writes preload (0: none)
+	preload    []preload.Block
 	wc         *writeCount // the exact write count, or nil
 	cache      memCache
 	exitErr    error

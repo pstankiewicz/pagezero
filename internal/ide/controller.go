@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/fsutil"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/secret"
 	"pagezero/internal/settings"
@@ -104,6 +105,10 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// StartPreloaded starts the program like StartProgram, with memory blocks
+	// put into RAM after the reset and before RUN (nil: through the binary
+	// monitor, see startPreloaded).
+	StartPreloaded func(ctx context.Context, s Session, path string, blocks []preload.Block) error
 	// SysIO gives the memory and keyboard of a launched emulator, to start a
 	// machine code program that has no BASIC SYS line (see sysstart.go). Nil
 	// means such a program is not started for the user.
@@ -379,6 +384,10 @@ type Job struct {
 	// machine cannot (BASIC, extensions, disk images) instead of refusing:
 	// Debug follows the run target "builtin" only where it can.
 	BuiltinFallback bool
+	// Preload lists what is put into RAM after the machine's reset and
+	// before the program starts, besides the targets the run target's own
+	// `preload` key names (see PreloadSpecs). Needs Run.
+	Preload []PreloadSpec
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -554,6 +563,7 @@ type live struct {
 	watch BasicWatcher // nil unless a BASIC program is watched
 	dbg   *Debug       // nil unless debugging
 	byUs  atomic.Bool  // we are stopping it on purpose
+	lost  atomic.Bool  // its monitor connection broke and we closed it
 
 	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
@@ -562,6 +572,9 @@ type live struct {
 	img    *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why    ReloadReason // then why
 	inject bool         // the program is injected after a loader (Restart under the debugger)
+	// preload is what the run put into RAM before the program started; a
+	// restart under the debugger puts it there again.
+	preload []preload.Block
 	// stamp fingerprints the build output the emulator was started (or last
 	// patched) with, taken then; a later Build rewrites the file but does
 	// not change what the emulator runs.
@@ -604,7 +617,10 @@ type Controller struct {
 	// lastOut is the VICE session whose output EmulatorOutput gives: the
 	// last one launched, kept after it ended so its error text can be read.
 	lastOut Session
-	shut    bool
+	// lastLive is the live emulator lastOut belongs to (nil after a run that
+	// launched none), kept to tell how it ended (EmulatorEnd).
+	lastLive *live
+	shut     bool
 	// ending is the emulator a Stop is still ending in the background; a
 	// run waits for it before it launches (audit 52, A52-P4).
 	ending Session
@@ -858,6 +874,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		set.Emulator.Video = job.Video
 	}
 	buildFn := c.deps.Build
+	realBuild := c.deps.Build // builds the targets a preload names, also when Program replaces buildFn
 	if job.Restart {
 		// Restart Program builds first (an incremental build, cheap when no
 		// source changed) so it never starts a stale program, for example
@@ -880,6 +897,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// (that is decided once the build and the options are known).
 	if job.Run && !job.Restart && !(set.Emulator.Reuse && !job.Debug && !job.Ultimate) {
 		c.endSession()
+		c.forgetLast()
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
 	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
@@ -967,8 +985,35 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		builtinWhy = builtinRefusal(res, mach)
 	}
 	c.publish(func(st *Status) { st.BuiltinWhy = builtinWhy }, false)
+	var blocks []preload.Block // put into RAM before the program starts
+	// A chosen program (Disk tab, graphics editor) is not the target: the
+	// `preload` key of the target does not apply to it.
+	preloadOf := job.Target
+	if job.Program != "" {
+		preloadOf = ""
+	}
+	if specs := PreloadSpecs(job.Project, preloadOf, job.Preload); len(specs) > 0 {
+		var err error
+		blocks, err = resolveRunPreload(ctx, job.Project, job.Target, specs, realBuild, bopts, res.Output)
+		if err != nil {
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(&RunError{Err: err})
+		}
+		if mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 || !mach.IsC64() {
+			return fail(&RunError{Err: preload.Err("preload_machine", "preload runs on the C64, on VICE or the built-in emulator; this machine cannot do it")})
+		}
+		if !(job.Debug && job.Builtin != nil && builtinWhy == nil) {
+			// VICE puts the blocks in at BASIC's RUN: the program has to start there.
+			if s, _, ok := outputRange(res.Output); ok && s != int(mach.BasicStart) {
+				return fail(&RunError{Err: preload.Err("preload_vice_basic", "preload on VICE needs a program that starts with BASIC's RUN; %s loads at %s, not %s", job.Target, fmt.Sprintf("$%04X", s), fmt.Sprintf("$%04X", mach.BasicStart))})
+			}
+		}
+	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
-		return c.runBuiltin(ctx, job, set, res, mach)
+		c.forgetLast()
+		return c.runBuiltin(ctx, job, set, res, mach, blocks)
 	}
 	if !mach.IsC64() {
 		// Only the C64 has the BASIC extensions and the BASIC debugger's
@@ -1002,8 +1047,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	switch mach.Emulator {
 	case machine.EmulatorMEGA65:
+		c.forgetLast()
 		return c.runMEGA65(ctx, job, set, res, mach, exe)
 	case machine.EmulatorX16:
+		c.forgetLast()
 		return c.runX16(ctx, job, set, res, mach, exe)
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
@@ -1122,6 +1169,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A plain run with a preload starts through the monitor too, so the
+	// memory is written between the launch and the program's start.
+	viaMonitor := len(blocks) > 0 && !job.Debug && !watched && !watchedMC && loader == "" && res.Guest == nil && !isCartRun(res) &&
+		job.Program == "" && c.deps.StartProgram != nil
 	// A disk written by an IRQ loader runs code on the drive: true drive
 	// emulation on, and a fresh emulator (the drive keeps its state).
 	cfg.TrueDrive = res.Loader != ""
@@ -1141,6 +1192,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	var watch BasicWatcher
+	// started is the live of a fresh launch, known to lastLive from the
+	// launch on; a start that fails stops the process through failStart.
+	var started *live
+	failStart := func() {
+		if started != nil {
+			started.byUs.Store(true)
+		}
+		_ = sess.Stop()
+	}
 	// The emulator of the last run is reused when it is still there and was
 	// started with the same options: the program is loaded and started
 	// through the monitor instead.
@@ -1188,7 +1248,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if entry > 0 {
 				err = c.deps.StartEntry(ctx, sess, res.Output, entry)
 			} else {
-				err = c.deps.StartProgram(ctx, sess, res.Output)
+				err = c.startProg(ctx, sess, res.Output, blocks)
 			}
 		}
 		c.mon.Unlock()
@@ -1214,11 +1274,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{} // the watch sets its checkpoints first
 		case entry > 0:
 			prog = vice.Program{} // the chosen file starts through the monitor
+		case viaMonitor:
+			prog = vice.Program{} // the preload goes in first
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
 		if attempt == 0 {
 			c.endSession() // the emulator that could not be reused
+			c.forgetLast()
 			// A Stop may still be ending the last emulator (a hung VICE
 			// takes its StopTimeout and the kill): wait for it, as long as
 			// that can take, rather than fail (audit 52, A52-P4).
@@ -1247,7 +1310,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// vice_log shows this emulator from now on, also when the start fails
 	// after the process began (audit 72, R72-P2).
 	c.mu.Lock()
+	started = &live{sess: sess, sig: sig}
 	c.lastOut = sess
+	c.lastLive = started
 	c.mu.Unlock()
 	if loader != "" {
 		wait := c.deps.WaitLoader
@@ -1272,7 +1337,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1284,7 +1349,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		err := c.deps.StartEntry(ctx, sess, res.Output, entry)
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1294,13 +1359,25 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if watched && loader == "" {
 		c.mon.Lock()
 		watch = c.startWatch(ctx, sess, res, set)
-		err := c.deps.StartProgram(ctx, sess, res.Output)
+		err := c.startProg(ctx, sess, res.Output, blocks)
 		c.mon.Unlock()
 		if err != nil {
 			if watch != nil {
 				watch.Close()
 			}
-			_ = sess.Stop()
+			failStart()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if viaMonitor && reused == nil {
+		c.mon.Lock()
+		err := c.startProg(ctx, sess, res.Output, blocks)
+		c.mon.Unlock()
+		if err != nil {
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1314,7 +1391,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if sysT.Need && c.deps.SysIO != nil {
 			// The wait for the load runs without c.mon, each monitor call
 			// taking it on its own.
-			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.deps.StartProgram(ctx, sess, res.Output) })
+			sysDone, err = c.startWithSys(ctx, sess, sysT, func() error { return c.startProg(ctx, sess, res.Output, blocks) })
 			if errors.Is(err, errSysGone) {
 				if mwatch != nil {
 					mwatch.Close()
@@ -1322,14 +1399,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return c.goneStatus(sess)
 			}
 		} else {
-			err = c.deps.StartProgram(ctx, sess, res.Output)
+			err = c.startProg(ctx, sess, res.Output, blocks)
 			c.mon.Unlock()
 		}
 		if err != nil {
 			if mwatch != nil {
 				mwatch.Close()
 			}
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1371,7 +1448,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1382,7 +1459,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	img, why := imageOf(res)
 	l := reused
 	if l == nil {
-		l = &live{sess: sess, sig: sig}
+		l = started
 		if trackWindow {
 			l.machine = mach.ID
 		}
@@ -1390,14 +1467,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	stamp := stampOfResult(res)
 	c.mu.Lock()
 	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	l.preload = blocks
 	l.stamp = stamp
 	l.inject = loader != ""
 	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
-			l.byUs.Store(true)
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1411,12 +1488,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
-		l.byUs.Store(true)
-		_ = sess.Stop()
+		failStart()
 		return cancelled
 	}
 	c.sess = l
 	c.lastOut = l.sess
+	c.lastLive = l
 	if reused != nil {
 		l.byUs.Store(false)
 		select {
@@ -1454,6 +1531,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// Now the program starts: the points are in place.
 		so := startOptions(res, mach)
 		so.Inject = loader != ""
+		so.Preload = blocks
 		var err error
 		if res.Language == project.LangCart {
 			actx, acancel := context.WithTimeout(ctx, callTimeout)
@@ -1490,6 +1568,19 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// startProg starts the program through the monitor; with preload blocks they
+// are put into RAM after the autostart's reset and before RUN.
+func (c *Controller) startProg(ctx context.Context, sess Session, path string, blocks []preload.Block) error {
+	if len(blocks) > 0 {
+		w := c.deps.StartPreloaded
+		if w == nil {
+			w = startPreloaded
+		}
+		return w(ctx, sess, path, blocks)
+	}
+	return c.deps.StartProgram(ctx, sess, path)
 }
 
 // startWithSys starts a machine code program that has no BASIC SYS line:
@@ -1608,6 +1699,54 @@ func (c *Controller) EmulatorOutput() (string, bool) {
 		return "", false
 	}
 	return s.Output(), true
+}
+
+// forgetLast drops the record of the last emulator when a run replaces it, so
+// a note never describes an older emulator than the one of this run.
+func (c *Controller) forgetLast() {
+	c.mu.Lock()
+	c.lastOut, c.lastLive = nil, nil
+	c.mu.Unlock()
+}
+
+// EmulatorEnd says how the last launched emulator ended. Ended is false when
+// none was launched since the IDE started or it still runs. The record stays
+// until the next emulator is launched.
+type EmulatorEnd struct {
+	Ended       bool
+	Err         error // how the process ended (nil: a clean exit)
+	ByUs        bool  // the IDE stopped it on purpose (Stop, a new run)
+	MonitorLost bool  // the IDE closed it because its monitor connection broke
+}
+
+// EmulatorEnd reports how the last launched emulator ended.
+func (c *Controller) EmulatorEnd() EmulatorEnd {
+	c.mu.Lock()
+	s, l := c.lastOut, c.lastLive
+	c.mu.Unlock()
+	if s == nil {
+		return EmulatorEnd{}
+	}
+	select {
+	case <-s.Exited():
+	default:
+		if l == nil || !l.lost.Load() {
+			return EmulatorEnd{}
+		}
+	}
+	e := EmulatorEnd{Ended: true}
+	if l != nil {
+		e.MonitorLost = l.lost.Load()
+		e.ByUs = l.byUs.Load() && !e.MonitorLost
+	}
+	select {
+	case <-s.Exited():
+		if !e.MonitorLost && !e.ByUs {
+			e.Err = s.ExitErr()
+		}
+	default:
+	}
+	return e
 }
 
 // Debug returns the running debug session, or nil.
@@ -1814,6 +1953,7 @@ func (c *Controller) monitorLost(l *live) {
 	if l.byUs.Swap(true) {
 		return
 	}
+	l.lost.Store(true)
 	c.mu.Lock()
 	if c.sess == l {
 		c.sess = nil
@@ -2110,4 +2250,24 @@ func (c *Controller) endGuestBoot(ctx context.Context, sess Session, settle bool
 	}
 	c.resume(ctx, sess)
 	return nil
+}
+
+// resolveRunPreload builds what specs name (with build, which builds a
+// target) and checks the blocks against the program output of the run.
+func resolveRunPreload(ctx context.Context, p *project.Project, target string, specs []PreloadSpec, builder func(context.Context, *project.Project, string, build.Options) (*build.Result, error), bopts build.Options, output string) ([]preload.Block, error) {
+	blocks, err := ResolvePreload(ctx, p, target, specs, func(name string) (string, error) {
+		r, err := builder(ctx, p, name, bopts)
+		if err != nil {
+			return "", err
+		}
+		if !r.OK {
+			e, _ := count(r.Diagnostics)
+			return "", fmt.Errorf("it does not build (%d errors)", e)
+		}
+		return r.Output, nil
+	})
+	if err == nil {
+		err = CheckPreload(blocks, output, target)
+	}
+	return blocks, err
 }

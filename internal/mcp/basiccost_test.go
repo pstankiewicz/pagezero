@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/profiler"
 	"pagezero/internal/settings"
 )
@@ -366,5 +367,45 @@ func TestClearBreakpointAsGiven(t *testing.T) {
 	got = r.ok("clear_breakpoint", map[string]any{"file": "util.asm", "line": 4})
 	if got["set"] != false || got["breakpoints"].(float64) != 0 {
 		t.Errorf("clear %v", got)
+	}
+}
+
+func TestBasicCostBackJumps(t *testing.T) {
+	var sb strings.Builder
+	for n := 10; n <= 600; n += 10 {
+		switch n {
+		case 600:
+			sb.WriteString("600 k=k+1:ifk<9then500\n")
+		case 590:
+			sb.WriteString("590 goto 600\n")
+		default:
+			sb.WriteString(strings.Replace("N x=x+1\n", "N", itoa(n), 1))
+		}
+	}
+	r := newRig(t, opts{files: costFiles(map[string]string{"src/game.bas": sb.String()})})
+	r.init()
+	got := r.ok("basic_cost", map[string]any{"target": "bas", "max_lines": 1000})
+	if got["back_jump_count"].(float64) != 1 {
+		t.Fatalf("back_jump_count: %v", got["back_jump_count"])
+	}
+	bj := got["back_jumps"].([]any)[0].(map[string]any)
+	if bj["basic_line"].(float64) != 600 || bj["to_line"].(float64) != 500 || bj["lines_scanned"].(float64) != 50 ||
+		bj["cycles"].(float64) != float64(50*basic.ScanLineCycles) || bj["file"] != "src/game.bas" || bj["line"].(float64) != 60 {
+		t.Errorf("back jump %v", bj)
+	}
+	// The same figure is on the line itself.
+	for _, l := range got["lines"].([]any) {
+		m := l.(map[string]any)
+		has := m["back_jump"] != nil
+		if has != (m["basic_line"].(float64) == 600) {
+			t.Errorf("line %v back_jump %v", m["basic_line"], m["back_jump"])
+		}
+	}
+	// costBas only goes forward (GOSUB 100) and NEXT: no list.
+	r2 := newRig(t, opts{files: costFiles(nil)})
+	r2.init()
+	got = r2.ok("basic_cost", map[string]any{"target": "bas"})
+	if _, ok := got["back_jumps"]; ok {
+		t.Errorf("back_jumps for a program with none: %v", got["back_jumps"])
 	}
 }

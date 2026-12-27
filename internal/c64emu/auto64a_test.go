@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"pagezero/internal/preload"
 )
 
 // R64A-B4: an autostart from the mounted drive leaves the zero page as
@@ -73,5 +75,27 @@ func TestRealAutostartDeviceForNextPart(t *testing.T) {
 	}
 	if m.ram[0xC200] != 0x55 {
 		t.Errorf("the next part was not loaded from the same device (%s)", m.Drive().Status())
+	}
+}
+
+// The preload of an autostart is in RAM, under the ROMs too, when the
+// program is loaded.
+func TestAutostartPreload(t *testing.T) {
+	m := newSynth(t, Config{})
+	if err := m.Autostart([]byte{0x00, 0xC0, 0x60}, StartAuto, 0); err != nil {
+		t.Fatal(err)
+	}
+	m.AutostartPreload([]preload.Block{
+		{Name: "a", Addr: 0xC200, Data: []byte{1, 2, 3}},
+		{Name: "b", Addr: 0xA000, Data: []byte{9}},
+	})
+	m.autoInject()
+	if !bytes.Equal(m.ram[0xC200:0xC203], []byte{1, 2, 3}) || m.ram[0xA000] != 9 {
+		t.Errorf("RAM %v %d", m.ram[0xC200:0xC203], m.ram[0xA000])
+	}
+	// no autostart pending: nothing happens
+	m.AutostartPreload([]preload.Block{{Addr: 0xC300, Data: []byte{7}}})
+	if m.ram[0xC300] == 7 {
+		t.Error("written without an autostart")
 	}
 }

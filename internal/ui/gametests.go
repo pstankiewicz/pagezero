@@ -133,8 +133,24 @@ func (s *state) runGameTests() {
 	root := p.Root
 	// The job runs off the UI goroutine; it gets a copy that only knows the
 	// language of this moment.
-	errText := (&state{tr: s.tr}).osErrText
+	cp := &state{tr: s.tr}
+	errText := cp.preloadErrText
+	ctl := s.ctl
 	s.bg(func() func() {
+		// The `preload` key of the target applies to its game tests too.
+		blocks, err := ctl.GamePreload(ctx, p, built.target, prgPath)
+		if err != nil {
+			return func() {
+				cancel()
+				s.gt.running, s.gt.cancel = false, nil
+				s.gt.probs = []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", errText(err))}
+				s.tut.testFails++
+				s.lspRefreshDiags()
+				s.panel.visible = true
+				s.status = s.tr.TF("gt_done", map[string]any{"Pass": 0, "Fail": 1})
+			}
+		}
+		env.Preload = blocks
 		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes(), errText, built)
 		return func() {
 			cancel()
@@ -205,7 +221,11 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 			t.Snapshot = sp
 		}
 		start := time.Now()
+		t.ShotRoot, t.ShotName = root, gametest.ShotNameOf(rel)
 		res, err := gametest.Run(ctx, env, prg, t, maxFrames)
+		for _, sh := range res.Shots {
+			probs = append(probs, gameProblem(rel, toolchain.Info, "gt_shot", name, strconv.Itoa(sh.Frame), sh.Path))
+		}
 		if err == nil {
 			err = res.Err
 		}
@@ -267,6 +287,8 @@ func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
 		return s.tr.TF("gt_fail", map[string]any{"Name": arg(0), "Frame": arg(1), "What": arg(2), "Got": arg(3), "Want": arg(4)}), true
 	case "gt_err":
 		return s.tr.TF("gt_err", map[string]any{"Name": arg(0), "Err": arg(1)}), true
+	case "gt_shot":
+		return s.tr.TF("gt_shot", map[string]any{"Name": arg(0), "Frame": arg(1), "Path": arg(2)}), true
 	case "gt_target":
 		return s.tr.TF("gt_target", map[string]any{"Name": arg(0), "Target": arg(1), "Built": arg(2)}), true
 	}
@@ -373,9 +395,16 @@ func (s *state) startRecording() {
 	s.gt.rec = rec
 	s.status = s.tr.T("gt_recording")
 	root, target := p.Root, s.ctl.Status().Target
+	ctl, cp := s.ctl, &state{tr: s.tr}
 	s.bg(func() func() {
 		ctx := context.Background()
-		t, err := gametest.RecordSession(ctx, env, prg, gametest.Test{Target: target}, caps.Frames(), rec.stop, rec.capture, nil)
+		// Record on what a replay has: the target's `preload` key too.
+		blocks, err := ctl.GamePreload(ctx, p, target, prgPath)
+		var t *gametest.Test
+		if err == nil {
+			env.Preload = blocks
+			t, err = gametest.RecordSession(ctx, env, prg, gametest.Test{Target: target}, caps.Frames(), rec.stop, rec.capture, nil)
+		}
 		rec.end()
 		var rel string
 		if t != nil && (err == nil || len(t.Inputs) > 0) {
@@ -388,7 +417,7 @@ func (s *state) startRecording() {
 			s.gt.rec = nil
 			switch {
 			case rel == "":
-				s.status = s.tr.TF("gt_cannot", map[string]any{"Err": s.osErrText(err)})
+				s.status = s.tr.TF("gt_cannot", map[string]any{"Err": cp.preloadErrText(err)})
 			default:
 				s.status = s.tr.TF("gt_recorded", map[string]any{"Path": rel, "Frames": t.Frames})
 				s.openPath(filepath.Join(root, filepath.FromSlash(rel)))
@@ -429,4 +458,16 @@ func writeRecordedTest(root string, t *gametest.Test) (string, error) {
 		return gameTestDir + "/" + name + gametest.Suffix, werr
 	}
 	return "", errors.New("too many recorded tests")
+}
+
+// preloadErrText is the reason a game test could not run, in the UI's
+// language: a preload error of the target is worded by PageZero.
+func (s *state) preloadErrText(err error) string {
+	var k *toolchain.Keyed
+	if errors.As(err, &k) {
+		if m, ok := s.preloadMessage(k.Key, strings.Split(k.Arg, toolchain.ArgSep)); ok {
+			return m
+		}
+	}
+	return s.osErrText(err)
 }

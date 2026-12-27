@@ -285,6 +285,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_keyword_name", data), true
 	case "sb_for_once":
 		return s.tr.TF("sb_for_once", data), true
+	case "sb_loop_jump":
+		s.loopJumpCounts(data, args)
+		return s.tr.TF("sb_loop_jump", data), true
+	case "sb_loop_jump_subs":
+		s.loopJumpCounts(data, args)
+		return s.tr.TF("sb_loop_jump_subs", data), true
 	case "sb_varconst_type":
 		return s.tr.TF("sb_varconst_type", data), true
 	case "sb_const_expr":
@@ -402,4 +408,18 @@ func reloadInfoOf(args []string) ide.ReloadInfo {
 		return uint16(v)
 	}
 	return ide.ReloadInfo{Reason: ide.ReloadReasonByID(arg(0)), Detail: arg(1), At: hex(arg(2)), To: hex(arg(3))}
+}
+
+// loopJumpCounts adds the line and cycle counts of a loop-jump message to
+// data with the right plural form (Arg3 is the lines, Arg4 the cycles).
+func (s *state) loopJumpCounts(data map[string]any, args []string) {
+	n := func(i int) int {
+		if i >= len(args) {
+			return 0
+		}
+		v, _ := strconv.Atoi(args[i])
+		return v
+	}
+	data["LinesText"] = s.plural("bc_lines", n(2))
+	data["CyclesText"] = s.plural("cycles", n(3))
 }

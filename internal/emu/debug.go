@@ -485,6 +485,7 @@ func (d *Debugger) Autostart(ctx context.Context, path string, opt debugger.Auto
 		if aerr = m.AutostartNamed(name, prg, c64emu.StartAuto, startSys(load, start, has)); aerr != nil {
 			return
 		}
+		m.AutostartPreload(opt.Preload)
 		d.h.base = m.Cycles()
 		d.h.startAddr, d.h.startWait, d.h.stopAtStart = start, has, has && opt.StopAtStart
 		if d.s.held.Load() {

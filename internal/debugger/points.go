@@ -109,6 +109,7 @@ const (
 	tagBasicStep
 	tagBasicErr
 	tagWriteCount // the non-stopping checkpoints of the exact write count
+	tagPreload    // BASIC's RUN: the preload goes into RAM, then the program goes on
 )
 
 type cpOwner struct {
@@ -576,6 +577,7 @@ func (s *Session) forgetInstalledLocked() {
 		p.nums, p.installed = nil, false
 	}
 	s.startCP = 0
+	s.preloadCP, s.preload = 0, nil
 	s.op = nil
 	s.irq = interruptState{want: s.irq.want}
 	if s.basicErr != nil {

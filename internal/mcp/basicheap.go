@@ -25,6 +25,7 @@ const (
 	heapProblemsMax = 20      // problems listed
 	heapReadMax     = 1 << 16 // bytes read at most
 	heapDimsMax     = 255
+	heapTableMax    = 1000 // variables listed in order
 )
 
 // heapReader reads memory in pages of ide.MaxReadMemory and keeps them.
@@ -188,6 +189,7 @@ func analyzeBasicHeap(read func(addr uint16, n int) ([]byte, error)) (map[string
 	if (c.arytab-c.vartab)%7 != 0 {
 		c.problem("the variable table $%04X-$%04X is %d bytes, not a multiple of 7", c.vartab, c.arytab, c.arytab-c.vartab)
 	}
+	var table []map[string]any
 	for a := c.vartab; a+7 <= c.arytab; a += 7 {
 		b0, err := h.at(a)
 		if err != nil {
@@ -199,6 +201,13 @@ func analyzeBasicHeap(read func(addr uint16, n int) ([]byte, error)) (map[string
 		}
 		name, kind := basicName(b0, b1)
 		vars[kind]++
+		if len(table) < heapTableMax && printable(b0) && (b1&0x7F == 0 || printable(b1)) {
+			shown := name
+			if kind == "function" {
+				shown = "FN" + name
+			}
+			table = append(table, map[string]any{"position": (a - c.vartab) / 7, "name": shown, "type": kind, "address": fmt.Sprintf("$%04X", a)})
+		}
 		if !printable(b0) || b1&0x7F != 0 && !printable(b1) {
 			c.problem("variable at $%04X has the name bytes $%02X $%02X, which are no BASIC name", a, b0, b1)
 			continue
@@ -209,7 +218,11 @@ func analyzeBasicHeap(read func(addr uint16, n int) ([]byte, error)) (map[string
 			}
 		}
 	}
-	out["variables"] = map[string]any{"count": (c.arytab - c.vartab) / 7, "by_type": vars, "bytes": c.arytab - c.vartab}
+	out["variables"] = map[string]any{"count": (c.arytab - c.vartab) / 7, "by_type": vars, "bytes": c.arytab - c.vartab,
+		"table": table}
+	if n := (c.arytab - c.vartab) / 7; n > len(table) {
+		out["variables"].(map[string]any)["table_cut"] = n - len(table)
+	}
 
 	// arrays
 	arrays := map[string]int{}
@@ -315,7 +328,7 @@ var toolBasicHeap = &tool{
 		"array sizes that do not chain up to STREND. Useful for a program that hangs in garbage collection. Pause first. " +
 		"The answer also has a stack object: the 6502 stack pointer, bytes used and free, and the FOR and GOSUB frames BASIC keeps there " +
 		"(with line numbers), and a note when the stack is nearly full: ?OUT OF MEMORY with free heap then comes from the stack. " +
-		"With mark true the unused stack is filled with a pattern; a later call reports the lowest stack pointer reached since (an estimate).",
+		"variables.table lists the simple variables in table order (BASIC searches it from the first entry, so the order sets the lookup cost; profile with the built-in emulator counts the lookups per variable). With mark true the unused stack is filled with a pattern; a later call reports the lowest stack pointer reached since (an estimate).",
 	schema: obj(map[string]any{
 		"mark": boolProp("Fill the unused stack ($0110 up to 8 bytes below SP) with $55 now, so that a later basic_heap reports the lowest stack pointer the program reached (an estimate). Needs a stopped BASIC program (refused for machine code, which may keep data in the low stack page)."),
 	}),
@@ -338,7 +351,7 @@ var toolBasicHeap = &tool{
 			if errors.Is(err, errHeapRead) {
 				return errResult("The BASIC tables are larger than basic_heap reads (64 KiB).")
 			}
-			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
+			return readFailed("memory", err)
 		}
 		if sr := s.stackPart(d, a.Mark); sr != nil {
 			out["stack"] = sr

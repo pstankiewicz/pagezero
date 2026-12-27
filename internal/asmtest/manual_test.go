@@ -16,7 +16,7 @@ func TestRunManualExample(t *testing.T) {
 			t.Fatalf("%s: %+v", r.Test.Name, r)
 		}
 	}
-	if m := res[2].Mismatches; res[2].Status != Fail || len(m) != 1 || m[0] != (Mismatch{"cycles", "26", "<= 20"}) {
+	if m := res[2].Mismatches; res[2].Status != Fail || len(m) != 1 || m[0] != (Mismatch{"cycles", "26", "<= 20", ""}) {
 		t.Fatalf("too slow: %+v", res[2])
 	}
 }
