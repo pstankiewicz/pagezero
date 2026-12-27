@@ -465,8 +465,8 @@ func (d *Debug) Continue() {
 }
 
 // Pause stops the running program; during a measurement it cancels it. A
-// run command asked for before it (Continue, a step) reaches the session
-// first: otherwise the pause could find the program still stopped, do
+// run command outstanding when the pause goroutine looks (Continue, a step;
+// also one asked for just after Pause) reaches the session first: otherwise the pause could find the program still stopped, do
 // nothing, and the program would run on once that command arrived.
 func (d *Debug) Pause() {
 	if d.CancelMeasure() {

@@ -39,7 +39,9 @@ func (g *syncGate) end() {
 	g.mu.Unlock()
 }
 
-// wait returns when no sync is outstanding, or when ctx ends.
+// wait returns when no sync is outstanding, or when ctx ends. It waits for
+// every counted job, also one begun after the caller asked: a run command
+// asked for right after a Pause may be sent before it.
 func (g *syncGate) wait(ctx context.Context) {
 	g.mu.Lock()
 	n, ch := g.n, g.done

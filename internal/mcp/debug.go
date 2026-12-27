@@ -474,7 +474,15 @@ var toolPause = &tool{
 		// the session's own and says stopped.
 		if !d.Current() || !d.Status().Stopped() {
 			d.Pause()
-			s.wait(ctx, controlWait, func() bool { return d.Current() && d.Status().Stopped() })
+			ended := func() bool {
+				st := d.Status()
+				return !st.Active || st.State == debugger.Exited
+			}
+			s.wait(ctx, controlWait, func() bool { return ended() || d.Current() && d.Status().Stopped() })
+			if ended() {
+				// The session ended while pausing: nothing to wait for.
+				return errResult(s.withGone("The debug session ended while pausing. Call run to start the program again."))
+			}
 		}
 		return okResult(s.stateJSONOpt(ctx, d, false))
 	},
