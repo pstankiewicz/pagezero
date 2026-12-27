@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `run` arguments `boot` (`"autostart"` or `"attach"`) and `type_after_boot`: `attach` puts a disk image target in drive 8 and boots the C64 to READY. with nothing started; `type_after_boot` then types a start line such as `LOAD"GAME",8` (`type` key syntax, 1024 bytes, 512 keys). VICE on the C64, no debugger. Manual 3.5.
+
 ## [1.10.4] - 2026-12-27
 
 ### Added
