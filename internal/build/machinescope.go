@@ -21,7 +21,7 @@ import (
 
 const (
 	// maxScopeFiles bounds the files of one target the scope reads.
-	maxScopeFiles = 64
+	maxScopeFiles = 256
 	// maxScopeBytes bounds the size of a file it reads.
 	maxScopeBytes = mcassist.MaxBytes
 )
@@ -255,7 +255,8 @@ func optionsFor(abs string, src []byte, files []string, scans map[string]mcassis
 	if !in {
 		return mcassist.AsmOptions{}, false
 	}
-	opt := mcassist.AsmOptions{Dialect: d, Complete: true, ROM: rom}
+	// a target the reader could not follow whole is not judged for names
+	opt := mcassist.AsmOptions{Dialect: d, Complete: whole, ROM: rom}
 	if opt.Dialect == mcassist.Generic {
 		opt.Dialect = mcassist.Detect(src)
 	}

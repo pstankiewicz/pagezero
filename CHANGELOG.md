@@ -16,6 +16,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - MCP `listing`: `parts` (`lines`, `source_lines`, `variables`), `from_line` and `to_line`, and `path` (writes the JSON to a project file and returns a summary) keep a big program's answer small; the default result is the same as before plus `total_lines`. Manual 3.5.
 - MCP `run` arguments `boot` (`"autostart"` or `"attach"`) and `type_after_boot`: `attach` puts a disk image target in drive 8 and boots the C64 to READY. with nothing started; `type_after_boot` then types a start line such as `LOAD"GAME",8` (`type` key syntax, 1024 bytes, 512 keys). VICE on the C64, no debugger. Manual 3.5.
 
+### Fixed
+
+- The machine code assistant no longer reports "is not defined in this file" for names defined in files an assembler target includes when the target has more than 64 files (it read 64 and then judged a file by its own text); the limit is 256 files, and a target that still exceeds it, or has an include that cannot be found, is not judged for undefined names.
+
 ## [1.10.4] - 2026-12-27
 
 ### Added

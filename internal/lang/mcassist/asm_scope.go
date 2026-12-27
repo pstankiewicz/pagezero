@@ -18,7 +18,7 @@ const MaxScanNames = 20000
 const MaxScanStores = 256
 
 // MaxIncludes bounds the files one Scan names.
-const MaxIncludes = 64
+const MaxIncludes = 256
 
 // Scan is what the target-wide checks need from one source file.
 type Scan struct {
