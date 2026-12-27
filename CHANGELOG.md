@@ -14,6 +14,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - MCP `export_listing`: writes the BASIC listing of a BASIC or structured BASIC target to a project file with the same text as Build > Export PRG BASIC Listing as Source (shared code), `case` `list` or `upper` (for print), optional variable table, `dialect`, `path` inside the project, `overwrite`; returns the path and counts, not the text. Manual 3.5.
 - MCP `listing`: `parts` (`lines`, `source_lines`, `variables`), `from_line` and `to_line`, and `path` (writes the JSON to a project file and returns a summary) keep a big program's answer small; the default result is the same as before plus `total_lines`. Manual 3.5.
+- MCP `run` arguments `boot` (`"autostart"` or `"attach"`) and `type_after_boot`: `attach` puts a disk image target in drive 8 and boots the C64 to READY. with nothing started; `type_after_boot` then types a start line such as `LOAD"GAME",8` (`type` key syntax, 1024 bytes, 512 keys). VICE on the C64, no debugger. Manual 3.5.
 
 ## [1.10.4] - 2026-12-27
 

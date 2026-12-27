@@ -590,6 +590,18 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
+- `run` `boot: "attach"` is for testing a start from a fresh disk image
+  without VICE's autostart: the target's output must be a disk image (`.d64`,
+  `.d71` or `.d81`; VICE on the C64, no debugger). The image is attached to
+  drive 8 as `x64sc -8 image` does, the machine boots to the BASIC prompt, and
+  the call returns once `READY.` shows (the answer has `"autostart": "none"`).
+  `type_after_boot` then types a start line at the prompt, read as the `type`
+  tool reads its text (a newline is RETURN, `{stop}`, `{clr}` and `{$xx}`
+  work; at most 1024 bytes and 512 keys), for example `LOAD"GAME",8`, RETURN,
+  `RUN`, RETURN; the answer's `typed_keys` is the count. The call does not
+  wait for the program: use `wait_for_screen` or `screen`. `type_after_boot`
+  without `boot: "attach"`, `debug: true` with it, and an output that is not a
+  disk image are errors. The built-in emulator is not used by `run`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
