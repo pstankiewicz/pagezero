@@ -371,25 +371,38 @@ func TestWaitForScreenGate(t *testing.T) {
 	}
 }
 
-// A stopped program's screenshot is drawn from memory (the picture of the
-// last VICE frame can be older than the text), a running one's is VICE's.
+// A stopped program's screenshot is VICE's last frame, cut to the visible
+// 320x200 like a running one's, with a note; when VICE's frame cannot be
+// read it is drawn from memory (also 320x200), with source and note saying so.
 func TestScreenPNGStopped(t *testing.T) {
-	r := liveRig(t)
-	r.dbg.Display = binmon.Display{DebugWidth: 4, DebugHeight: 2, InnerWidth: 4, InnerHeight: 2, BitsPerPixel: 8, Pixels: []byte{0, 1, 2, 3, 4, 5, 6, 7}}
-	r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
-	r.ok("wait_stop", map[string]any{"timeout_seconds": 5})
-	sc := r.ok("screen", map[string]any{"png": "build/stopped.png"})
-	if sc["png"] != "build/stopped.png" {
-		t.Fatalf("png %v", sc)
-	}
-	f, err := os.Open(filepath.Join(r.root, "build", "stopped.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(f)
-	f.Close()
-	if err != nil || img.Bounds().Dx() != 384 || img.Bounds().Dy() != 272 {
-		t.Fatalf("png %v %v", err, img)
+	for _, c := range []struct {
+		name   string
+		d      binmon.Display
+		source string
+		note   string
+	}{
+		{"vice", fakeDisplay(312, 2), "vice", "raster split"},
+		{"memory", binmon.Display{DebugWidth: 4, DebugHeight: 2, InnerWidth: 4, InnerHeight: 2, BitsPerPixel: 16, Pixels: make([]byte, 16)}, "memory", "cannot show raster splits"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := liveRig(t)
+			r.dbg.Display = c.d
+			r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+			r.ok("wait_stop", map[string]any{"timeout_seconds": 5})
+			sc := r.ok("screen", map[string]any{"png": "build/stopped.png"})
+			if sc["png"] != "build/stopped.png" || sc["source"] != c.source || !strings.Contains(sc["note"].(string), c.note) {
+				t.Fatalf("png %v", sc)
+			}
+			f, err := os.Open(filepath.Join(r.root, "build", "stopped.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(f)
+			f.Close()
+			if err != nil || img.Bounds().Dx() != 320 || img.Bounds().Dy() != 200 {
+				t.Fatalf("png %v %v", err, img.Bounds())
+			}
+		})
 	}
 }
 
