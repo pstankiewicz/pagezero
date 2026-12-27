@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/vice"
+	"pagezero/internal/vice/binmon"
 	"pagezero/internal/zpasm"
 )
 
@@ -57,6 +58,12 @@ jmp frame
 // realSession builds the mini game and starts it in VICE, stopped at frame 0.
 func realSession(t *testing.T) (*Driver, func()) {
 	t.Helper()
+	return realSessionSrc(t, miniGame)
+}
+
+// realSessionSrc is [realSession] for another program.
+func realSessionSrc(t *testing.T, src string) (*Driver, func()) {
+	t.Helper()
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
 		t.Skip("set PAGEZERO_VICE_TESTS=1 to run tests against a real VICE")
 	}
@@ -65,7 +72,7 @@ func realSession(t *testing.T) (*Driver, func()) {
 		t.Skipf("%s is not on PATH", vice.DefaultExeName())
 	}
 	exe, _ = filepath.Abs(exe)
-	r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "g.asm", Files: zpasm.MapSource{"g.asm": miniGame}})
+	r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "g.asm", Files: zpasm.MapSource{"g.asm": src}})
 	if !r.OK() {
 		t.Fatal(r.Diagnostics)
 	}
@@ -236,4 +243,46 @@ func (s *stopFrame) NextFrame(ctx context.Context) error {
 		close(s.stop)
 	}
 	return err
+}
+
+// bankedGame banks the I/O area out ($01 = $34) with the interrupts off.
+const bankedGame = `* = $0801
+!byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00
+sei
+lda #$34
+sta $01
+loop
+inc $02
+jmp loop
+`
+
+// The joystick must not change the RAM under $DC00-$DC03 when the program
+// has banked the I/O area out.
+func TestRealJoyKeepsRAMUnderIO(t *testing.T) {
+	d, done := realSessionSrc(t, bankedGame)
+	defer done()
+	ctx := context.Background()
+	ram, err := d.bankID(ctx, "ram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{0xE5, 0xAD, 0xCB, 0x03}
+	if err := d.c.MemorySet(ctx, binmon.MemMain, ram, 0xDC00, want, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []byte{Left, Left, 0, 0} {
+		if err := d.SetJoy(ctx, 2, st); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.NextFrame(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := d.ReadBank(ctx, "ram", 0xDC00, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("RAM under $DC00 = % x, want % x", got, want)
+	}
 }
