@@ -10,18 +10,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
-### Added
-
-- Game tests: `max_frames = N` at the top of a file raises its frame limit (default 60000) up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC. The error of a test beyond its limit names the key. MCP `game_test` allows 5 ms more for each frame past 60000, at most one hour.
-- Game tests: `[[screenshot]]` steps (`frame`, optional `path` below `build/`, default `build/gametest/NAME-fFRAME.png`) save a PNG of the VICE display at a frame. MCP `game_test` returns `screenshots` per file; the IDE adds an information row per picture to Problems (EN and PL). Manual 10.1, `docs/game-tests.md`.
-
-### Fixed
-
-- MCP tools that refuse because no emulator runs (`read_memory`, `registers`, `step`, `type`, `basic_heap`, ...) now say why it ended, if it ran earlier in the session: exit code, signal (SIGKILL: macOS kills under memory pressure), lost monitor connection, or stopped by PageZero. Told in full once, then briefly until the next `run`.
-- MCP `screen` with `png` on a paused program is now VICE's own last frame cut to the visible 320x200 area, as for a running program (it was drawn from the VIC registers of the stop: 384x272 with border, and a multicolour bitmap above a raster split came out black). The answer carries `source` and a `note` that lines around the raster line of the stop can be from the previous frame; only when VICE's frame cannot be read does it fall back to a picture from memory (`source` "memory", note that raster splits do not show), also 320x200.
-- Several MCP servers at once (slow monitor answers): a monitor call that started after its deadline no longer closes the monitor connection, which made PageZero close VICE ("no emulator is running" after `pause`). `pause` waits for a `resume` or step still on its way, and `pause`/`resume` wait up to 15 s for VICE.
-
-## [1.10.4] - 2026-12-26
+## [1.10.4] - 2026-12-27
 
 ### Added
 
@@ -32,10 +21,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Structured BASIC: an information message on a `DO ... LOOP`, `WHILE ... WEND` or `REPEAT ... UNTIL` that starts 200 or more BASIC lines into the program. Its jump back is a GOTO to a lower line, which BASIC V2 finds by searching from the first line (about 55 cycles per line, every turn); the message gives lines and cycles and suggests `FOR ... NEXT`, or, when most lines in front of the loop are SUB bodies, writing the SUBs after the main loop. EN and PL. Manual 7.
 - MCP `basic_cost` and the cost gutter's tooltip: every BASIC line with a jump back (GOTO, GOSUB or THEN to a line at or below it) carries `back_jump` (`to_line`, `lines_scanned`, `cycles`), and `back_jumps` lists the dearest ones with their source lines. Manual 3.5.
 - Unit tests (`; @test`): `ram[address]=bytes` sets or checks the RAM underneath whatever `$01` banks in (under BASIC, KERNAL, character ROM or I/O), in every form of `mem[...]`, which reads as the CPU does, through `$01`. A failed `mem[...]` check whose RAM would have matched says "reads the ROM; use ram[...] for the RAM underneath". Manual 10.1.
+- Game tests: `max_frames = N` at the top of a file raises its frame limit (default 60000) up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC. The error of a test beyond its limit names the key. MCP `game_test` allows 5 ms more for each frame past 60000, at most one hour.
+- Game tests: `[[screenshot]]` steps (`frame`, optional `path` below `build/`, default `build/gametest/NAME-fFRAME.png`) save a PNG of the VICE display at a frame. MCP `game_test` returns `screenshots` per file; the IDE adds an information row per picture to Problems (EN and PL). Manual 10.1, `docs/game-tests.md`.
 
 ### Changed
 
 - Structured BASIC: an `if` whose condition has a constant that settles it drops its block (or keeps only the `then` part): `if debug and key$ = "!" then` with `const debug = 0` leaves no code in a release build, `x or debug` with `const debug = 1` loses its test. Only when the whole condition cannot raise an error or change anything: the operands of AND, OR and NOT are comparisons or 16-bit constants (a bare variable or a string may stop the C64 with an error), and there are no arrays, arithmetic, `sqr`, string functions, `rnd`, `peek`, `fn` or `function` calls; `abs`, `int` and `sgn` are fine. The result does not depend on the order of the operands. Manual 7.
+
+### Fixed
+
+- MCP tools that refuse because no emulator runs (`read_memory`, `registers`, `step`, `type`, `basic_heap`, ...) now say why it ended, if it ran earlier in the session: exit code, signal (SIGKILL: macOS kills under memory pressure), lost monitor connection, or stopped by PageZero. Told in full once, then briefly until the next `run`.
+- MCP `screen` with `png` on a paused program is now VICE's own last frame cut to the visible 320x200 area, as for a running program (it was drawn from the VIC registers of the stop: 384x272 with border, and a multicolour bitmap above a raster split came out black). The answer carries `source` and a `note` that lines around the raster line of the stop can be from the previous frame; only when VICE's frame cannot be read does it fall back to a picture from memory (`source` "memory", note that raster splits do not show), also 320x200.
+- Several MCP servers at once (slow monitor answers): a monitor call that started after its deadline no longer closes the monitor connection, which made PageZero close VICE ("no emulator is running" after `pause`). `pause` waits for a `resume` or step still on its way, and `pause`/`resume` wait up to 15 s for VICE.
 
 ## [1.10.3] - 2026-12-26
 

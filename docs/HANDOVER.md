@@ -24,13 +24,15 @@ first. User-facing facts are in the [manual](manual.md) and the
 - **1.0.0 to 1.10.4 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25, `v1.10.2`, `v1.10.3` and `v1.10.4` 2026-12-26,
+  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25, `v1.10.2` and `v1.10.3` 2026-12-26, `v1.10.4` 2026-12-27,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
-- **1.10.4 is released 2026-12-26** from `f28-int` (patch: MCP `run`
+- **1.10.4 is released 2026-12-27** from `f28-int` (patch: MCP `run`
   `preload` and the target `preload` key, target `needs`, loop back-jump info
   and `basic_cost` back-jumps, `ram[...]` in asm tests, BASIC variable lookup
-  cost in profiles, constant AND/OR folding). `baseVersion` is `1.10.4`.
+  cost in profiles, constant AND/OR folding, game test `max_frames` and
+  `[[screenshot]]`, MCP emulator end reasons, paused `screen` png from VICE,
+  monitor connection kept on late calls). `baseVersion` is `1.10.4`.
 - **1.10.3 is released 2026-12-26** from `f28-int` (patch: structured BASIC
   no long variable name next to a same-named SUB, BASIC memory estimate at
   build, LIST over 80 characters is a warning, MCP `vice_log`, sound device

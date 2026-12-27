@@ -97,7 +97,7 @@ The full list, with every menu and setting, is in the [user manual](docs/manual.
 - 1.10.1: MCP `run` never leaves VICE stopped after `warp` or `ti` and keeps your breakpoints; answers from a stopped emulator are clear; profiles carry file names and SUB spans.
 - 1.10.2: MCP `write_memory` and `basic_heap`; stops show the ROM routine and BASIC line; BASIC-only calls pick the BASIC target; long VICE monitor lines work in profiles; `answer_keys` waits for the last key.
 - 1.10.3: structured BASIC no longer writes a long variable name next to a SUB of the same name; the BASIC memory estimate shows at build; a LIST line over 80 characters is a warning; MCP gets `vice_log`, a sound device setting with `sound`, and an idle timeout.
-- 1.10.4: MCP `run` takes `preload` and targets a `preload` key; a target `needs` other targets; loops whose back-jump scans many lines get an info and show in `basic_cost`; asm tests get `ram[...]`; profiles count BASIC variable lookups; structured BASIC folds constant AND/OR.
+- 1.10.4: MCP `run` takes `preload` and targets a `preload` key; a target `needs` other targets; loops whose back-jump scans many lines get an info and show in `basic_cost`; asm tests get `ram[...]`; profiles count BASIC variable lookups; structured BASIC folds constant AND/OR. Game tests take `max_frames` and `[[screenshot]]`; MCP keeps the emulator when monitor answers are slow, says why an emulator ended, and a paused `screen` png is the real frame.
 
 The full list is in the [changelog](CHANGELOG.md).
 
@@ -235,8 +235,8 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.10.4** (2026-12-26); see the
-[changelog](CHANGELOG.md). 1.10.4 adds target `needs`, `preload` for runs, a loop back-jump cost info and `ram[...]` in asm tests. 1.10.3 adds a BASIC memory estimate at build, a LIST line-length warning, and MCP `vice_log`, `sound` and an idle timeout. 1.10.2 adds MCP `write_memory` and `basic_heap` and fixes several MCP stop, profile and key issues. 1.10.1 fixes MCP `run` with `warp` and `ti`. 1.10 shows the cost of every BASIC line in the
+Version **1.10.4** (2026-12-27); see the
+[changelog](CHANGELOG.md). 1.10.4 adds target `needs`, `preload` for runs, a loop back-jump cost info, `ram[...]` in asm tests, longer game tests with screenshots, and fixes MCP sessions lost under load. 1.10.3 adds a BASIC memory estimate at build, a LIST line-length warning, and MCP `vice_log`, `sound` and an idle timeout. 1.10.2 adds MCP `write_memory` and `basic_heap` and fixes several MCP stop, profile and key issues. 1.10.1 fixes MCP `run` with `warp` and `ti`. 1.10 shows the cost of every BASIC line in the
 editor and profiles BASIC programs (exactly on the built-in emulator), gives
 agents `basic_cost`, `profile` and `answer_keys`, and makes structured BASIC
 fold constants and produce shorter code. 1.9 gives AI agents screen, typing and listing
