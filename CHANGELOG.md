@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- MCP `screen` with `png` on a paused program is now VICE's own last frame cut to the visible 320x200 area, as for a running program (it was drawn from the VIC registers of the stop: 384x272 with border, and a multicolour bitmap above a raster split came out black). The answer carries `source` and a `note` that lines around the raster line of the stop can be from the previous frame; only when VICE's frame cannot be read does it fall back to a picture from memory (`source` "memory", note that raster splits do not show), also 320x200.
+
 ## [1.10.4] - 2026-12-26
 
 ### Added

@@ -441,7 +441,7 @@ var toolScreen = &tool{
 		"(upper case set: capitals; lower case set: both cases); a PETSCII graphics character is its Unicode look-alike (box " +
 		"drawing, suits, blocks, ╱╲╳ ● ○ π; the dither patterns stay ▒), or ▒ for every one with graphics \"shade\". reverse marks reverse cells with #. " +
 		"Works while the program runs (it pauses for the read) or is stopped. colours adds the colour RAM (0-15 a cell); " +
-		"png writes a picture of the whole display to a .png file in the project's build folder (C64 only).",
+		"png writes a picture of the visible display (320x200, no border; the last frame VICE drew, also when stopped) to a .png file in the project's build folder (C64 only).",
 	schema: obj(map[string]any{
 		"colours":  boolProp("Also return the colour RAM, one row of hex digits a screen row."),
 		"codes":    boolProp("Also return the screen codes, one row of hex bytes a screen row."),
@@ -498,14 +498,13 @@ var toolScreen = &tool{
 			out["codes"] = hexRows(sh.codes, sh.layout.cols, "%02x")
 		}
 		if a.PNG != "" {
-			src, err := s.writeScreenshot(pngAbs)
+			src, note, err := s.writeScreenshot(pngAbs)
 			if err != nil {
 				return errResult("The text was read, but the screenshot failed: " + cli.OneLine(err.Error(), 200))
 			}
 			out["png"], out["source"] = pngRel, src
-			if src == "memory" {
-				out["note"] = "The picture is drawn from memory with the VIC registers at the stop; raster splits (register changes during the frame) " +
-					"are not shown, and it is the 384x272 display with border. Take the picture while the program runs for those."
+			if note != "" {
+				out["note"] = note
 			}
 		}
 		b, _ := marshal(out)
@@ -600,30 +599,66 @@ func (s *Server) memoryPicture() (pix []byte, w, h int, err error) {
 	return append([]byte(nil), idx...), screen.Width, screen.Height, nil
 }
 
-// writeScreenshot writes the display as a PNG with the VIC colours. A running
-// program is the last frame VICE drew (the visible area); a stopped one is
-// drawn from memory, so the picture matches the text the screen tool reads.
+// cropMemory cuts the visible display window out of the full-size picture
+// that memoryPicture draws, so it has the size of VICE's visible area.
+func cropMemory(pix []byte, w, h int) ([]byte, int, int, bool) {
+	r := screen.DisplayRect
+	if w != screen.Width || h != screen.Height || len(pix) < w*h {
+		return nil, 0, 0, false
+	}
+	out := make([]byte, 0, r.Dx()*r.Dy())
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		out = append(out, pix[y*w+r.Min.X:y*w+r.Max.X]...)
+	}
+	return out, r.Dx(), r.Dy(), true
+}
+
+// Notes of a screenshot taken while the program is stopped.
+const (
+	pausedViceNote = "The picture is VICE's own last drawn frame, which shows both sides of a raster split. The program stopped " +
+		"in the middle of a frame, so the lines below the raster line of the stop (and the ones above it, if VICE had not drawn " +
+		"them yet) can still be from the previous frame."
+	memoryNote = "VICE's frame could not be read, so the picture is built from memory and the VIC registers of the moment of the stop; " +
+		"it cannot show raster splits (register changes during the frame)."
+)
+
+// writeScreenshot writes the display as a PNG with the VIC colours: the
+// visible area (320x200) of the last frame VICE drew, whether the program
+// runs or is stopped.
 //
-// source says where the picture came from: "vice" (the last frame of the
-// running emulator) or "memory" (drawn from the registers at the stop).
-func (s *Server) writeScreenshot(abs string) (source string, err error) {
+// source says where the picture came from: "vice" (VICE's frame) or
+// "memory" (drawn from the registers at the stop, only when VICE's frame
+// cannot be read of a stopped program). note explains a stopped picture.
+func (s *Server) writeScreenshot(abs string) (source, note string, err error) {
+	stopped := false
+	if d := s.controller().Debug(); d != nil && d.Status().Stopped() {
+		stopped = true
+	}
+	source = "vice"
 	var pix []byte
 	var w, h int
-	if d := s.controller().Debug(); d != nil && d.Status().Stopped() {
-		pix, w, h, err = s.memoryPicture()
-	}
-	source = "memory"
-	if pix == nil {
-		source = "vice"
-		var d binmon.Display
-		d, err = s.controller().ScreenPicture()
-		if err != nil {
-			return source, err
-		}
+	var d binmon.Display
+	d, err = s.controller().ScreenPicture()
+	if err == nil {
 		pix, w, h, err = animcap.Picture(d, true, nil)
 	}
+	if err == nil && stopped {
+		note = pausedViceNote
+	}
+	if err != nil && stopped {
+		var mw, mh int
+		var mp []byte
+		mp, mw, mh, err = s.memoryPicture()
+		if err == nil {
+			var ok bool
+			if pix, w, h, ok = cropMemory(mp, mw, mh); !ok {
+				err = errors.New("bad memory picture")
+			}
+		}
+		source, note = "memory", memoryNote
+	}
 	if err != nil {
-		return source, err
+		return source, "", err
 	}
 	pal := make(color.Palette, 16)
 	for i := range pal {
@@ -631,9 +666,9 @@ func (s *Server) writeScreenshot(abs string) (source string, err error) {
 	}
 	img := &image.Paletted{Pix: pix, Stride: w, Rect: image.Rect(0, 0, w, h), Palette: pal}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return source, err
+		return source, "", err
 	}
-	return source, fsutil.WriteAtomic(abs, 0o644, func(wr io.Writer) error {
+	return source, note, fsutil.WriteAtomic(abs, 0o644, func(wr io.Writer) error {
 		return png.Encode(wr, img)
 	})
 }

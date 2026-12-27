@@ -116,19 +116,19 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	if !strings.Contains(text, "GOT ABC") || !strings.Contains(text, "READY.") || sc["address"] != "$0400" {
 		t.Fatalf("screen\n%s%v", text, sc)
 	}
-	if sc["source"] != "memory" || !strings.Contains(sc["note"].(string), "raster splits") {
+	if sc["source"] != "vice" || !strings.Contains(sc["note"].(string), "raster") {
 		t.Fatalf("stopped picture source %v note %v", sc["source"], sc["note"])
 	}
 	if st, err := os.Stat(filepath.Join(r.root, "build", "shot.png")); err != nil || st.Size() < 100 {
 		t.Fatalf("png %v", err)
 	}
-	// stopped at READY: the picture is drawn from memory, full display size
+	// stopped at READY: VICE's frame, the visible 320x200 area like a running one
 	if f, err := os.Open(filepath.Join(r.root, "build", "shot.png")); err != nil {
 		t.Fatal(err)
 	} else {
 		img, err := png.Decode(f)
 		f.Close()
-		if err != nil || img.Bounds().Dx() != 384 || img.Bounds().Dy() != 272 {
+		if err != nil || img.Bounds().Dx() != 320 || img.Bounds().Dy() != 200 {
 			t.Fatalf("stopped png %v %v", err, img.Bounds())
 		}
 	}
