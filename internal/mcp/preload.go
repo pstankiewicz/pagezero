@@ -13,21 +13,27 @@ import (
 
 // preloadItem is one entry of run's preload argument.
 type preloadItem struct {
-	Target string `json:"target"`
-	File   string `json:"file"`
+	Target  string `json:"target"`
+	File    string `json:"file"`
+	Address *int   `json:"address"`
+	Bytes   string `json:"bytes"`
 }
 
 // preloadProp is the schema of run's preload argument.
 var preloadProp = map[string]any{
 	"type": "array", "maxItems": preload.MaxBlocks,
 	"description": "PRGs put into RAM at their load addresses after the machine's reset and before the program starts, " +
-		"besides the targets of the run target's `preload` key in pagezero.toml. Each item is {target} (built first) or " +
-		"{file} (a project-relative .prg path). For a BASIC program whose machine code another program loads: the " +
+		"besides the targets of the run target's `preload` key in pagezero.toml. Each item is {target} (built first), " +
+		"{file} (a project-relative .prg path) or {address, bytes} (data only: address 0 to 65535 and up to 4096 bytes " +
+		"as two hex digits each, separated by spaces, such as {\"address\": 53037, \"bytes\": \"46 32\"}; it must not run past " +
+		"$FFFF or touch $D000-$DFFF). For a BASIC program whose machine code another program loads: the " +
 		"code is in memory when the program runs alone. An item that overlaps the program, touches $D000-$DFFF, or " +
 		"is over 128 KiB in all is an error.",
 	"items": obj(map[string]any{
-		"target": strProp("Target whose .prg output is loaded.", 100),
-		"file":   strProp("Project-relative path of a .prg file.", maxPathArg),
+		"target":  strProp("Target whose .prg output is loaded.", 100),
+		"file":    strProp("Project-relative path of a .prg file.", maxPathArg),
+		"address": intProp("Address of a data item (with bytes).", 0, 0xFFFF),
+		"bytes":   strProp("Bytes of a data item (with address): two hex digits per byte, separated by spaces, at most 4096 bytes.", 4*preload.MaxDataBytes),
 	}),
 }
 
@@ -38,8 +44,22 @@ func preloadSpecs(items []preloadItem) ([]ide.PreloadSpec, error) {
 	}
 	out := make([]ide.PreloadSpec, 0, len(items))
 	for i, it := range items {
-		if (it.Target == "") == (it.File == "") {
-			return nil, fmt.Errorf("preload[%d] needs exactly one of target and file", i)
+		data := it.Address != nil || it.Bytes != ""
+		n := 0
+		for _, set := range []bool{it.Target != "", it.File != "", data} {
+			if set {
+				n++
+			}
+		}
+		if n != 1 {
+			return nil, fmt.Errorf("preload[%d] needs exactly one of target, file and address with bytes", i)
+		}
+		if data {
+			if it.Address == nil || it.Bytes == "" {
+				return nil, fmt.Errorf("preload[%d]: address and bytes go together", i)
+			}
+			out = append(out, ide.PreloadSpec{Data: true, Address: *it.Address, Bytes: it.Bytes})
+			continue
 		}
 		out = append(out, ide.PreloadSpec{Target: it.Target, File: it.File})
 	}

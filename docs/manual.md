@@ -609,7 +609,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
   leaves the project is refused), each loaded at its own load address, also
   under the ROMs. It is for a game whose machine code part is loaded by another
-  program: run alone, the BASIC program finds the code at `$C200` already. The
+  program: run alone, the BASIC program finds the code at `$C200` already. An
+  item can also be data only, `{address, bytes}`: `address` 0 to 65535 and
+  `bytes` as two hex digits per byte separated by spaces (at most 4096 bytes),
+  for example `{"address": 53037, "bytes": "46 32"}` writes a two byte mark at
+  `$CF2D` without a target. It follows the rules of the other items: it must
+  not run past `$FFFF`, touch `$D000`-`$DFFF` or overlap the program or
+  another item, and it counts as one of the 8 items. An item has exactly one of
+  `target`, `file` and `address` with `bytes`. The
   targets named in the `preload` key of the target that runs ([section
   8.2](#82-targets)) are added without any argument, and that key is what
   `game_test`, `basic_cost` and `profile` (built-in emulator) use too, as they
@@ -3338,7 +3345,7 @@ Other keys of a target:
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
-| `preload` | targets that run | names of targets (`.prg` output) put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
+| `preload` | targets that run | names of targets (`.prg` output), or tables `{address = 0xCF2D, bytes = "46 32"}` (hex bytes written as they are, up to 4096, not into `$D000`-`$DFFF`), put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |
