@@ -221,7 +221,7 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 			t.Snapshot = sp
 		}
 		start := time.Now()
-		t.ShotRoot, t.ShotName = root, strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
+		t.ShotRoot, t.ShotName = root, gametest.ShotNameOf(rel)
 		res, err := gametest.Run(ctx, env, prg, t, maxFrames)
 		for _, sh := range res.Shots {
 			probs = append(probs, gameProblem(rel, toolchain.Info, "gt_shot", name, strconv.Itoa(sh.Frame), sh.Path))

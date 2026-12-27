@@ -339,7 +339,7 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		t.Snapshot = sp
 	}
 	env.Preload = g.preload
-	t.ShotRoot, t.ShotName = root, strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
+	t.ShotRoot, t.ShotName = root, gametest.ShotNameOf(rel)
 	res, err := gametest.Run(ctx, env, g.prg, t, maxFrames)
 	for _, sh := range res.Shots {
 		row.Shots = append(row.Shots, gameShot{Frame: sh.Frame, Path: sh.Path})

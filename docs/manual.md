@@ -722,17 +722,17 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   before (and `codes` always gives the exact codes). `colours` adds the colour RAM, `codes` the screen codes,
   and `png` writes a picture of the display to a `.png` file in the build
   folder (`build/...`; any other place is refused; C64 only, the VIC-20's
-  colours have no table yet). The picture of a running program is the last
-  frame VICE drew; the picture of a stopped program (a breakpoint, `pause`,
-  the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
-  colour RAM, the registers and the character set, from RAM or from the
-  character ROM of your VICE; raster effects that change things mid-frame do
-  not show), so it always matches the text. The answer has `source`
-  (`vice` for the picture of a running program, `memory` for the drawn one)
-  and, for the drawn one, a `note` that says raster splits are not shown
-  (take the picture while the program runs for those). The running picture
-  is the 320x200 display window: row 0 is raster line 51 and row 199 the
-  last text line, on PAL and NTSC.
+  colours have no table yet). The picture, of a running or of a stopped
+  program (a breakpoint, `pause`, the stop at READY), is the last frame VICE
+  drew, cut to the 320x200 display window (no border): row 0 is raster line 51
+  and row 199 the last text line, on PAL and NTSC. Raster splits show. The
+  answer has `source` `vice`; for a stopped program it also has a `note` that
+  lines around the raster line of the stop can be from the previous frame.
+  Only when VICE's frame cannot be read, the picture is drawn from the memory
+  the VIC reads now (screen RAM, colour RAM, the registers and the character
+  set, from RAM or from the character ROM of your VICE), also 320x200; then
+  `source` is `memory` and the `note` says that raster splits cannot be shown
+  (take the picture while the program runs for those).
 - `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the
@@ -1021,7 +1021,11 @@ capped (1 MB per message; long results are cut).
 rules and the end of the emulator when the server ends are tested with a fake
 emulator and debugger. The owner used it with Claude Code and a real VICE
 (x64sc) on macOS: `project_info`, `build`, `test`, `write_file`, `run`,
-`pause`, `read_memory` and `stop` work there.
+`pause`, `read_memory` and `stop` work there. A VICE that stops reading its
+monitor socket (its buffer is full, for example on a loaded machine) no longer
+costs the connection when one write times out: the call fails and each later
+call waits for its own deadline. Nothing ends such a session by itself except
+`stop` (or the user's Stop in the IDE); this is tested with a fake socket only.
 
 ### 3.6 Other editors (language server)
 
@@ -5984,11 +5988,13 @@ the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
 `mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). A
 `[[screenshot]]` step with `frame` and an optional `path` (below `build/`, ends
 in `.png`; default `build/gametest/NAME-fFRAME.png`) saves a PNG of the display
-at that frame; MCP `game_test` lists them per file as `screenshots` (`frame`,
+(the 320x200 window, no border) at that frame; MCP `game_test` lists them per file as `screenshots` (`frame`,
 `path`) and the IDE puts an information row in Problems. A test stops at 60000
 frames unless its file sets `max_frames = N` at the top (at most 216000, one
-hour of NTSC; a 30 minute soak is 90225 frames on PAL and 107687 on NTSC), and
-the error of a test that goes past the limit names the key. Use `ge`
+hour of NTSC; a 30 minute soak is 90225 frames on PAL and 107687 on NTSC), which
+the settings do not change; without the key the limit is the settings value
+(`[gametest] max_frames`, default 60000, at most 216000). The error of a test
+that goes past the limit names the key. Use `ge`
 and `le` for minimum and maximum (there are no `min` and `max`). `target`
 names the target the test is for: MCP `game_test` builds and uses it; the IDE
 refuses a test whose target is not the one last built. A `type` input reads text as the MCP `type` tool does: a letter of either

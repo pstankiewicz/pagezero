@@ -18,10 +18,13 @@ func TestMaxFramesKey(t *testing.T) {
 	if tst.frameLimit() != 120000 {
 		t.Fatalf("limit %d", tst.frameLimit())
 	}
-	// Without the key the error names it.
-	_, err = Parse([]byte("[[assert]]\nframe = 91765\nmem = \"$02\"\neq = \"1\"\n"))
-	if err == nil || !strings.Contains(err.Error(), "frame 91765 is beyond the limit 60000") || !strings.Contains(err.Error(), "max_frames") {
-		t.Fatalf("error %v", err)
+	// Without the key the settings decide (Play); the error names the key.
+	short, err := Parse([]byte("[[assert]]\nframe = 91765\nmem = \"$02\"\neq = \"1\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := Play(context.Background(), &fake{}, short, 0); r.Err == nil || !strings.Contains(r.Err.Error(), "frame 91765 is beyond the limit 60000") || !strings.Contains(r.Err.Error(), "max_frames") {
+		t.Fatalf("error %v", r.Err)
 	}
 	// Range of the key.
 	for src, ok := range map[string]bool{
@@ -44,24 +47,110 @@ func TestMaxFramesKey(t *testing.T) {
 	}
 }
 
-func TestPlayLimitWithKey(t *testing.T) {
+func TestPlayLimitRule(t *testing.T) {
+	ctx := context.Background()
+	// A file's max_frames is used as given: no setting lowers or raises it.
 	tst := &Test{MaxFrames: 90000, Frames: 70000}
 	if err := tst.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	// The default settings cap (60000) does not lower a test that opted in.
-	if r := Play(context.Background(), &fake{}, tst, DefaultMaxFrames); r.Err != nil || r.Frames != 70000 {
+	for _, setting := range []int{0, 1000, DefaultMaxFrames, 216000} {
+		if r := Play(ctx, &fake{}, tst, setting); r.Err != nil || r.Frames != 70000 {
+			t.Fatalf("setting %d: %+v", setting, r)
+		}
+	}
+	// Without the key the limit is the setting (default 60000), at most 216000.
+	long := &Test{Frames: 100000}
+	if err := long.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if r := Play(ctx, &fake{}, long, 0); r.Err == nil || !strings.Contains(r.Err.Error(), "limit 60000") || !strings.Contains(r.Err.Error(), "max_frames = 100000") {
+		t.Fatalf("default: %+v", r)
+	}
+	r := Play(ctx, &fake{}, long, 1000)
+	if r.Err == nil || !strings.Contains(r.Err.Error(), "limit 1000 of the settings") {
+		t.Fatalf("lower: %+v", r)
+	}
+	if r := Play(ctx, &fake{}, long, 120000); r.Err != nil || r.Frames != 100000 {
+		t.Fatalf("raised: %+v", r)
+	}
+	if r := Play(ctx, &fake{}, long, 5_000_000); r.Err != nil {
+		t.Fatalf("clamped: %+v", r)
+	}
+	over := &Test{Frames: 216001}
+	if r := Play(ctx, &fake{}, over, 5_000_000); r.Err == nil || !strings.Contains(r.Err.Error(), "216000") {
+		t.Fatalf("hard limit: %+v", r)
+	}
+	if _, err := Parse([]byte("frames = 216001\n")); err == nil || !strings.Contains(err.Error(), "216000") {
+		t.Fatalf("parse: %v", err)
+	}
+	if _, err := Parse([]byte("frames = 100000\n")); err != nil {
+		t.Fatalf("a long file without the key parses, the settings decide: %v", err)
+	}
+}
+
+func TestValidateWording(t *testing.T) {
+	_, err := Parse([]byte("max_frames = -1\n"))
+	if err == nil || !strings.Contains(err.Error(), "between 1 and 216000") || !strings.Contains(err.Error(), "leave the key out") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := Parse([]byte("max_frames = 0\n")); err != nil {
+		t.Fatalf("0 is the default: %v", err)
+	}
+	for name, src := range map[string]string{
+		"input":      "[[input]]\nframe = -3\njoy2 = \"up\"\n",
+		"poke":       "[[poke]]\nframe = -3\nmem = \"$02\"\nbytes = [1]\n",
+		"assert":     "[[assert]]\nframe = -3\nmem = \"$02\"\neq = \"1\"\n",
+		"screenshot": "[[screenshot]]\nframe = -3\n",
+	} {
+		_, err := Parse([]byte(src))
+		if err == nil || !strings.Contains(err.Error(), "frame -3 is not a valid frame number") || strings.Contains(err.Error(), "order") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := Parse([]byte("[[screenshot]]\nframe = 5\n[[screenshot]]\nframe = 2\n")); err == nil || !strings.Contains(err.Error(), "out of order") {
+		t.Errorf("order: %v", err)
+	}
+}
+
+func TestShotDuplicateResolved(t *testing.T) {
+	// An explicit path equal to another step's default name passes the parse
+	// (the name is not known) and is refused before the replay.
+	src := "[[screenshot]]\nframe = 5\npath = \"build/gametest/lives-f5.png\"\n[[screenshot]]\nframe = 5\n"
+	tst, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	tst.ShotRoot, tst.ShotName = root, "lives"
+	f := &shotFake{pic: Picture{Pix: make([]byte, 4), W: 2, H: 2}}
+	r := Play(context.Background(), f, tst, 0)
+	if r.Err == nil || !strings.Contains(r.Err.Error(), "written twice") || len(r.Shots) != 0 || f.frame != 0 {
+		t.Fatalf("%+v frame %d", r, f.frame)
+	}
+	if _, err := os.Stat(filepath.Join(root, "build")); err == nil {
+		t.Error("a file was written")
+	}
+	// Another name: no clash.
+	tst.ShotName = "other"
+	if r := Play(context.Background(), f, tst, 0); r.Err != nil || len(r.Shots) != 2 {
 		t.Fatalf("%+v", r)
 	}
-	// A cap the user set lower does.
-	r := Play(context.Background(), &fake{}, tst, 1000)
-	if r.Err == nil || !strings.Contains(r.Err.Error(), "limit 1000") {
-		t.Fatalf("%+v", r)
+}
+
+func TestShotNameOf(t *testing.T) {
+	a, b := ShotNameOf("tests/a/lives.gametest.toml"), ShotNameOf("tests/b/lives.gametest.toml")
+	if a == b || a != "tests--a--lives" {
+		t.Errorf("%q %q", a, b)
 	}
-	// Without the key the error names it.
-	r = Play(context.Background(), &fake{}, &Test{Frames: 100}, 50)
-	if r.Err == nil || !strings.Contains(r.Err.Error(), "settings") {
-		t.Fatalf("%+v", r)
+	if got := ShotNameOf("lives.gametest.toml"); got != "lives" {
+		t.Errorf("%q", got)
+	}
+	if got := ShotNameOf(`x\my game!.gametest.toml`); got != "x--my_game_" {
+		t.Errorf("%q", got)
+	}
+	if got := ShotNameOf(strings.Repeat("d/", 100) + "z.gametest.toml"); len(got) != 100 || !strings.HasSuffix(got, "z") {
+		t.Errorf("%d %q", len(got), got)
 	}
 }
 

@@ -363,15 +363,17 @@ func (p Profiler) Captures() int {
 // Limits of the game tests (package gametest).
 const (
 	DefaultGameTestFrames = 60000
-	MaxGameTestFrames     = 1000000
+	MaxGameTestFrames     = 216000 // gametest.HardMaxFrames
 	DefaultGameTestKB     = 512
 	MaxGameTestKB         = 8192
 )
 
 // GameTest holds the caps of the recorded-input game tests.
 type GameTest struct {
-	// MaxFrames is the longest a recording or a replay may run, in frames
-	// (50 a second on PAL): 0 for the default, at most [MaxGameTestFrames].
+	// MaxFrames is the frame limit of a game test without its own max_frames
+	// (50 a second on PAL): 0 for the default, at most [MaxGameTestFrames];
+	// a larger value in an old file is lowered to it. A test that sets
+	// max_frames keeps its own, whatever this is.
 	MaxFrames int `toml:"max_frames"`
 	// MaxFileKB is the largest test file read, in KiB: 0 for the default,
 	// at most [MaxGameTestKB].
@@ -764,7 +766,9 @@ func (s Settings) Validate() error {
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
 		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
 	}
-	if n := s.GameTest.MaxFrames; n < 0 || n > MaxGameTestFrames {
+	// Above MaxGameTestFrames is not an error: Frames lowers it, so a file
+	// written when the cap was 1000000 still loads.
+	if n := s.GameTest.MaxFrames; n < 0 {
 		return fmt.Errorf("settings: gametest.max_frames %d must be between 0 and %d", n, MaxGameTestFrames)
 	}
 	if n := s.GameTest.MaxFileKB; n < 0 || n > MaxGameTestKB {

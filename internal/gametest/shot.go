@@ -26,8 +26,8 @@ const ShotDir = "build/"
 // maxShotPath bounds the path of a screenshot.
 const maxShotPath = 200
 
-// Shot saves a picture of the screen (the VIC's display with the border, as
-// the MCP screen tool's png does) as a PNG file at a frame.
+// Shot saves a picture of the screen (the 320x200 display window without the
+// border, as the MCP screen tool's png does) as a PNG file at a frame.
 type Shot struct {
 	Frame int `toml:"frame"`
 	// Path is a .png path below build/ in the project, with "/" or "\"
@@ -51,6 +51,63 @@ func (s Shot) rel(name string) string {
 		return fmt.Sprintf("%sgametest/%s-f%d.png", ShotDir, name, s.Frame)
 	}
 	return strings.ReplaceAll(s.Path, `\`, "/")
+}
+
+// ShotNameOf is the name the default screenshot files of a test file start
+// with: the file's path in the project without the suffix, folders joined by
+// "--" and anything but letters, digits, "." and "-" turned into "_", so that
+// test files of different folders do not share names. The result is at most
+// 100 bytes (the end of the path is kept).
+func ShotNameOf(rel string) string {
+	rel = strings.TrimSuffix(strings.ReplaceAll(rel, `\`, "/"), Suffix)
+	var b strings.Builder
+	for _, r := range rel {
+		switch {
+		case r == '/':
+			b.WriteString("--")
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	n := b.String()
+	if len(n) > 100 {
+		n = n[len(n)-100:]
+	}
+	return n
+}
+
+// dupShot finds the first screenshot step that writes a file an earlier step
+// writes: its 1-based number and the file. With name "" (parse time, the file's
+// name is not known) default steps are told apart by frame only and explicit
+// paths as written; with the name, every step is compared by the file it
+// resolves to. Paths are compared without case.
+func (t *Test) dupShot(name string) (int, string) {
+	seen := map[string]bool{}
+	for i, sh := range t.Shots {
+		var p string
+		if name == "" && sh.Path == "" {
+			p = fmt.Sprintf("%sgametest/NAME-f%d.png", ShotDir, sh.Frame)
+		} else {
+			p = sh.rel(name)
+		}
+		key := strings.ToLower(p)
+		if seen[key] {
+			return i + 1, p
+		}
+		seen[key] = true
+	}
+	return 0, ""
+}
+
+// checkShots refuses a test whose screenshot steps write one file twice, now
+// that the default names are known.
+func (t *Test) checkShots() error {
+	if i, p := t.dupShot(t.ShotName); i > 0 {
+		return fmt.Errorf("screenshot %d: the file %s is written twice", i, p)
+	}
+	return nil
 }
 
 func (s Shot) check() error {
@@ -105,7 +162,7 @@ func (d *Driver) Screenshot(ctx context.Context) (Picture, error) {
 	return pictureOf(disp)
 }
 
-// pictureOf cuts the visible area out of a grab and checks it: VICE is an
+// pictureOf cuts the 320x200 display window (no border) out of a grab and checks it: VICE is an
 // external process, so every index must be a palette colour.
 func pictureOf(disp binmon.Display) (Picture, error) {
 	pix, w, h, err := animcap.Picture(disp, true, nil)

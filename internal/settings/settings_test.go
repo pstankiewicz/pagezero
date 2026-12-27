@@ -304,3 +304,24 @@ func TestEmulatorROMPaths(t *testing.T) {
 		t.Fatal("control character accepted")
 	}
 }
+
+func TestGameTestFramesCap(t *testing.T) {
+	for _, c := range []struct{ in, want int }{
+		{0, 60000}, {-5, 60000}, {1000, 1000}, {216000, 216000}, {1000000, 216000},
+	} {
+		if got := (GameTest{MaxFrames: c.in}).Frames(); got != c.want {
+			t.Errorf("Frames(%d) = %d, want %d", c.in, got, c.want)
+		}
+	}
+	// A file written when the cap was 1000000 still loads, lowered.
+	s, _, err := Parse([]byte("[gametest]\nmax_frames = 1000000\n"))
+	if err != nil {
+		t.Fatalf("old file: %v", err)
+	}
+	if s.GameTest.Frames() != MaxGameTestFrames {
+		t.Errorf("Frames %d", s.GameTest.Frames())
+	}
+	if _, _, err := Parse([]byte("[gametest]\nmax_frames = -1\n")); err == nil {
+		t.Error("negative accepted")
+	}
+}
