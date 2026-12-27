@@ -433,6 +433,7 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		dropped:    map[string]bool{},
 		consts:     map[string]string{},
 		overridden: map[string]bool{},
+		implicit:   map[string]bool{},
 		dupOver:    dupOver,
 		subs:       map[string]*subDef{},
 	}

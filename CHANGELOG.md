@@ -14,6 +14,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). Address 0 to 65535, up to 4096 bytes of two hex digits, not past $FFFF or into $D000-$DFFF; checked like other blocks, EN and PL. Manual 3.5, 8.2.
 
+### Changed
+
+- Structured BASIC: a profile or MCP `defines` entry with no `const` of that name now acts as a numeric const, so `defines = { debug = 0 }` folds `if debug` blocks without `const debug` in the source. A name used as a variable, array, label or procedure is an error (`sb_define_clash`). Manual 3.5, 8.1.
+
 ## [1.10.5] - 2026-12-27
 
 ### Added

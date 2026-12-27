@@ -662,9 +662,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `defines` (`build`, `run`, `listing` and `export_listing`, an object of name to whole number)
   gives numeric defines for that call only, on top of the profile's, so a
   release build is one call without editing the source:
-  `{"profile": "release", "defines": {"debug": 0}}`. In structured BASIC every
-  name must be a numeric `const` of the program (an unknown name or a string
-  const is an error in the build's problems); in assembler and C they are
+  `{"profile": "release", "defines": {"debug": 0}}`. In structured BASIC a define
+  replaces the numeric `const` of that name, or, when the program has no such
+  `const`, acts as one (as if `const debug = 0` stood at the top of the
+  program). A name the program does not use at all (a typo) or a string
+  const is an error in the build's problems, and so is a name the program
+  uses as a variable, array, label or procedure. In assembler and C they are
   symbols (`-D`); other languages are refused. Names are letters, digits and
   `_` (at most 64 bytes), values are within -2147483648 to 2147483647, at most
   32 names. Structured BASIC ignores case in names, so `DEBUG` replaces
@@ -3307,10 +3310,14 @@ defines = { DEBUG = 1 }       # numeric symbols given to the assembler or compil
 
 The debug profile asks for debug information, release does not. The defines
 of a profile are symbols for assembler and C; in structured BASIC each one
-replaces the value of the numeric `const` of the same name (a define that is
-no const there is ignored; names ignore case, as in the rest of structured
-BASIC, so `DEBUG = 0` replaces `const debug`). So `[profiles.release]` with `defines = { debug = 0 }`
-builds `const debug = 1` as 0 with no change to the source. A condition that
+replaces the value of the numeric `const` of the same name, and a define with
+no `const` in the program becomes one, exactly as if `const debug = 0` stood
+at the top (names ignore case, as in the rest of structured BASIC, so
+`DEBUG = 0` and `debug = 0` are the same). A define the program does not use
+is ignored, so one profile can serve several targets; a define whose name the
+program uses as a variable, array, label or procedure is an error. So
+`[profiles.release]` with `defines = { debug = 0 }` builds `const debug = 1`,
+or a bare `if debug then ...`, as 0 with no change to the source. A condition that
 is a constant false drops its block, so the debug code is not in the release
 program.
 

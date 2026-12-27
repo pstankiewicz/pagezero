@@ -99,3 +99,33 @@ func TestBasicCostUsesProfileDefines(t *testing.T) {
 		t.Errorf("basic_cost has %d lines, the built program %d", len(cost), len(lines))
 	}
 }
+
+// A define with no const in the source is a const: the profile's defines
+// fold the debug blocks, and basic_cost sees the same program.
+func TestProfileDefinesWithoutConst(t *testing.T) {
+	toml := func(def string) string {
+		return "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/main.sbas\"]\n" +
+			"[profiles.debug.defines]\ndebug = 1\n[profiles.release.defines]\ndebug = 0\n" + def
+	}
+	r := newRig(t, opts{files: map[string]string{
+		"pagezero.toml": toml(""),
+		"src/main.sbas": "if debug then print \"dbg\"\nprint \"hi\"\n",
+	}})
+	r.init()
+	dbg := listingText(t, r, map[string]any{"profile": "debug"})
+	rel := listingText(t, r, map[string]any{"profile": "release"})
+	if !strings.Contains(dbg, "dbg") || strings.Contains(rel, "dbg") {
+		t.Errorf("debug:\n%s\nrelease:\n%s", dbg, rel)
+	}
+	if strings.Contains(dbg, "before it gets a value") {
+		t.Errorf("warning kept:\n%s", dbg)
+	}
+	// A call define of a name the program uses works; a typo is an error.
+	if got := listingText(t, r, map[string]any{"defines": map[string]any{"debug": 0}}); strings.Contains(got, "dbg") {
+		t.Errorf("call define:\n%s", got)
+	}
+	res, _, text := r.tool("build", map[string]any{"target": "main", "defines": map[string]any{"debgu": 1}})
+	if res["ok"] != false {
+		t.Errorf("typo accepted: %v %s", res, text)
+	}
+}

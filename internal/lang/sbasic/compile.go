@@ -101,6 +101,7 @@ type compiler struct {
 	dropped    map[string]bool   // labels inside dropped branches
 	consts     map[string]string
 	overridden map[string]bool // consts whose value a define or override set
+	implicit   map[string]bool // consts that a define made, with no const in the source
 	dupOver    []string        // override names that fold to the same lower-case name
 	subs       map[string]*subDef
 	refs       []Ref
@@ -265,6 +266,7 @@ func (c *compiler) lexUnits() {
 // locals, and the call graph.
 func (c *compiler) collect() {
 	var cur *subDef
+	c.implicitConsts()
 	for _, toks := range c.lines {
 		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
 			name := toks[0].text
@@ -306,9 +308,10 @@ func (c *compiler) collect() {
 			}
 		}
 	}
+	c.checkImplicit()
 	for name, v := range c.consts {
 		_ = v
-		if lt, ok := c.labelTok[name]; ok {
+		if lt, ok := c.labelTok[name]; ok && !c.implicit[name] {
 			c.problem(lt, Error, CodeName, "sb_const_label", name)
 		}
 	}
@@ -394,6 +397,122 @@ func (c *compiler) applyDefine(toks []tok) {
 	}
 	c.consts[name] = strconv.FormatInt(val, 10)
 	c.overridden[name] = true
+}
+
+// implicitConsts makes a numeric const of every define or override whose name
+// the source does not declare with const, as if `const name = value` stood at
+// the top of the program. A name that is no plain identifier is left out.
+func (c *compiler) implicitConsts() {
+	declared := map[string]bool{}
+	for _, toks := range c.lines {
+		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
+			toks = toks[2:]
+		}
+		if len(toks) >= 2 && isWord(toks[0], "const") && toks[1].kind == kName {
+			declared[toks[1].text] = true
+		}
+	}
+	add := func(m map[string]int64) {
+		for name, val := range m {
+			if declared[name] || c.implicit[name] || !plainName(name) {
+				continue
+			}
+			c.consts[name] = strconv.FormatInt(val, 10)
+			c.overridden[name] = true
+			c.implicit[name] = true
+		}
+	}
+	add(c.opts.Overrides)
+	add(c.opts.Defines)
+}
+
+// plainName reports whether s is a lower-case identifier without a type suffix.
+func plainName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if !(b >= 'a' && b <= 'z' || i > 0 && (b >= '0' && b <= '9' || b == '_')) {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// checkImplicit reports a define that made a const of a name the program uses
+// as a variable, an array, a label or a procedure: the define would change what
+// the program means. An override whose name the program never uses is the
+// typo sb_define_unknown; a define that is not used leaves no const.
+func (c *compiler) checkImplicit() {
+	if len(c.implicit) == 0 {
+		return
+	}
+	reported := map[string]bool{}
+	clash := func(t tok) {
+		if !reported[t.text] {
+			reported[t.text] = true
+			c.problem(t, Error, CodeName, "sb_define_clash", t.text)
+		}
+	}
+	used := map[string]bool{}
+	for _, toks := range c.lines {
+		if isVarConst(toks) && len(toks) > 2 && c.implicit[toks[2].text] {
+			clash(toks[2])
+		}
+		start := true // the first token of a statement
+		var head string
+		for i, t := range toks {
+			if t.kind == kColon || isKw(t, "then") || isKw(t, "else") {
+				start, head = true, ""
+				continue
+			}
+			if t.kind != kName {
+				if start && (t.kind == kKw || t.kind == kWord) {
+					head = t.text
+					if head != "let" {
+						start = false
+					}
+				} else {
+					start = false
+				}
+				continue
+			}
+			used[t.text] = true
+			if !c.implicit[t.text] {
+				start = false
+				continue
+			}
+			next := tok{}
+			if i+1 < len(toks) {
+				next = toks[i+1]
+			}
+			switch {
+			case start && (isOp(next, "=") || isOp(next, "(")):
+				clash(t) // an assignment to a variable or an array element
+			case head == "for":
+				if i > 0 && isKw(toks[i-1], "for") {
+					clash(t) // the loop variable
+				}
+			case head == "dim" || head == "read" || head == "input" || head == "get" ||
+				head == "local" || head == "next":
+				clash(t)
+			}
+			start = false
+		}
+	}
+	for name := range c.implicit {
+		if _, ok := c.labelTok[name]; ok {
+			clash(c.labelTok[name])
+		}
+		if d := c.subs[name]; d != nil {
+			clash(d.name)
+		}
+	}
+	for name := range c.implicit {
+		if !used[name] {
+			delete(c.implicit, name)
+			delete(c.consts, name)
+			delete(c.overridden, name)
+		}
+	}
 }
 
 // checkOverrides reports an override that matched no numeric const.
