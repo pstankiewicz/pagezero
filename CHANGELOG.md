@@ -12,13 +12,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). Address 0 to 65535, up to 4096 bytes of two hex digits, not past $FFFF or into $D000-$DFFF; checked like other blocks, EN and PL. Manual 3.5, 8.2.
+- A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). MCP address is a number or "$CF2D"; bytes as in `write_memory`. Not past $FFFF, into $D000-$DFFF, $0000-$0001, $2B-$2E, $C6 or $0277-$0280; checked like other blocks, EN and PL. Manual 3.5, 8.2.
 - MCP `type_in_check`: starts a fresh C64 in VICE, types a BASIC listing (the target's own, or a print-form `file`, optional `lines` ranges) into the keyboard buffer, reads the program BASIC stored and compares each line with the build's PRG: `mismatches` (hex), `missing`, `too_long` (over 80 characters), `extra`, `ok`. Manual 3.5.
 - MCP `read_memory` argument `path` (with `overwrite`): writes the raw bytes to a `.bin` file in the project's `build` folder, as `screen` does with `png`, and returns the path, the length and a 16 byte hex preview instead of the hex and the dump. Same write checks as `write_file`. Manual 3.5.
 
 ### Changed
 
-- Structured BASIC: a profile or MCP `defines` entry with no `const` of that name now acts as a numeric const, so `defines = { debug = 0 }` folds `if debug` blocks without `const debug` in the source. A name used as a variable, array, label or procedure is an error (`sb_define_clash`). Manual 3.5, 8.1.
+- Structured BASIC: a profile or MCP `defines` entry without `const` acts as a numeric const, so `defines = { debug = 0 }` folds `if debug`. A name the program binds (variable, array, parameter, DEF FN, label) is never replaced: a profile define is skipped with one warning, an MCP one is an error (`sb_define_clash`). LSP, editor and assistant use the default profile's defines. Manual 3.5, 8.1.
+
+### Fixed
+
+- Structured BASIC defines no longer replace SUB parameters, DEF FN names and parameters, undimensioned array reads or INPUT#/GET# targets. `read_memory` is no longer marked read only (it writes with `path`). A preload address beyond int32 in `pagezero.toml` gets a range error, and data blocks are named by address in Polish messages.
 
 ## [1.10.5] - 2026-12-27
 

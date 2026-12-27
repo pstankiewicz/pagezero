@@ -49,6 +49,8 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("preload_past", data), true
 	case "preload_io":
 		return s.tr.TF("preload_io", data), true
+	case "preload_reserved":
+		return s.tr.TF("preload_reserved", data), true
 	case "preload_too_many":
 		return s.tr.TF("preload_too_many", data), true
 	case "preload_too_big":

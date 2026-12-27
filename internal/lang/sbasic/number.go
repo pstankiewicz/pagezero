@@ -409,6 +409,36 @@ func (c *compiler) lengthChecks(l Line, first item) {
 // Compile compiles structured BASIC source into numbered BASIC V2. The
 // result is returned even with errors; check the diagnostics.
 func Compile(src []byte, opts Options) (Result, []Diagnostic) {
+	res, ds, skipped := compileOnce(src, opts)
+	if len(skipped) == 0 {
+		return res, ds
+	}
+	// A profile define whose name the program binds is left out, with one
+	// warning each: profile defines are shared by every target.
+	rest := make(map[string]int64, len(opts.Defines))
+	for k, v := range opts.Defines {
+		rest[k] = v
+	}
+	sort.Strings(skipped)
+	for _, n := range skipped {
+		delete(rest, strings.ToLower(n))
+		for k := range rest {
+			if strings.EqualFold(k, n) {
+				delete(rest, k)
+			}
+		}
+	}
+	opts.Defines = rest
+	res, ds, _ = compileOnce(src, opts)
+	var warn []Diagnostic
+	for _, n := range skipped {
+		warn = append(warn, Diagnostic{Pos: Pos{File: NormalizePath(opts.Path), Line: 1, Col: 1}, EndCol: 2,
+			Severity: Warning, Code: CodeName, Message: text("sb_define_skipped", []string{n}), Key: "sb_define_skipped", Args: []string{n}})
+	}
+	return res, append(warn, ds...)
+}
+
+func compileOnce(src []byte, opts Options) (Result, []Diagnostic, []string) {
 	if opts.Start <= 0 {
 		opts.Start = 10
 	}
@@ -465,7 +495,7 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		}
 		return a.Col < b.Col
 	})
-	return c.res, c.diags
+	return c.res, c.diags, c.skipDefs
 }
 
 // foldNames lower-cases the names of a define map, as the lexer does for

@@ -109,6 +109,15 @@ func TestRunPreloadBytes(t *testing.T) {
 		t.Errorf("memory at $CF2D: %v", b)
 	}
 	r.ok("stop", nil)
+	// The address may be a string and the bytes may be one group, as in write_memory.
+	item = map[string]any{"address": "$CF2D", "bytes": "4632"}
+	if got := r.ok("run", map[string]any{"target": "main", "preload": []any{item}}); got["started"] != true {
+		t.Fatalf("run %v", got)
+	}
+	if b := r.dbg.Mem[0xCF2D:0xCF2F]; b[0] != 0x46 || b[1] != 0x32 {
+		t.Errorf("memory at $CF2D from strings: %v", b)
+	}
+	r.ok("stop", nil)
 	for name, c := range map[string]struct {
 		item map[string]any
 		want string
@@ -116,7 +125,9 @@ func TestRunPreloadBytes(t *testing.T) {
 		"bytes alone":   {map[string]any{"bytes": "01"}, "go together"},
 		"address alone": {map[string]any{"address": 1}, "go together"},
 		"with target":   {map[string]any{"address": 1, "bytes": "01", "target": "lib"}, "exactly one of"},
-		"bad byte":      {map[string]any{"address": 1, "bytes": "1"}, "is not a byte"},
+		"bad byte":      {map[string]any{"address": 1, "bytes": "1"}, "is not whole bytes"},
+		"reserved":      {map[string]any{"address": "$C6", "bytes": "01"}, "needs to start the program"},
+		"bad address":   {map[string]any{"address": "$10000", "bytes": "01"}, "preload[0]"},
 		"wrap":          {map[string]any{"address": 0xFFFF, "bytes": "01 02"}, "runs past $FFFF"},
 		"io":            {map[string]any{"address": 0xD020, "bytes": "01"}, "I/O area"},
 		"too many":      {map[string]any{"address": 0x1000, "bytes": strings.Repeat("00 ", 4097)}, "limit per item"},

@@ -19,6 +19,9 @@ type PreloadItem struct {
 	Address int
 	Bytes   string
 	Bad     bool
+	// Wide is the address as written when it does not fit an int32, for the
+	// message; Address is -1 then.
+	Wide int64
 }
 
 // UnmarshalTOML reads a string or a table without failing, so that the check
@@ -36,6 +39,8 @@ func (it *PreloadItem) UnmarshalTOML(v any) error {
 			it.Address = -1
 			if addr > -1<<31 && addr < 1<<31 {
 				it.Address = int(addr)
+			} else {
+				it.Wide = addr
 			}
 		}
 		it.Bytes = text
@@ -63,9 +68,15 @@ func checkPreloadItem(it PreloadItem, field string, add addFunc) {
 	at := fmt.Sprintf("$%04X", it.Address)
 	switch k.Key {
 	case "preload_bad_address":
-		add(field+".address", "prj_preload_address", fmt.Sprint(it.Address), "%s", k.Msg)
+		shown := int64(it.Address)
+		if it.Wide != 0 {
+			shown = it.Wide
+		}
+		add(field+".address", "prj_preload_address", fmt.Sprint(shown), "%s", k.Msg)
 	case "preload_past", "preload_io":
 		add(field, "prj_preload_range", at, "%s", k.Msg)
+	case "preload_reserved":
+		add(field, "prj_preload_reserved", at, "%s", k.Msg)
 	default:
 		add(field+".bytes", "prj_preload_bytes", at, "%s", strings.TrimSpace(k.Msg))
 	}

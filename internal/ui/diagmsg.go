@@ -261,6 +261,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_define_unknown", data), true
 	case "sb_define_clash":
 		return s.tr.TF("sb_define_clash", data), true
+	case "sb_define_skipped":
+		return s.tr.TF("sb_define_skipped", data), true
 	case "sb_define_dup":
 		return s.tr.TF("sb_define_dup", data), true
 	case "sb_define_string":

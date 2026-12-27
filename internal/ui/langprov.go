@@ -46,9 +46,19 @@ func (s *state) langProvider(od *openDoc) langedit.Provider {
 		Lang:      func() string { return s.tr.Language().String() },
 		Tr:        func(id string, data map[string]any) string { return s.tr.TF(id, data) },
 		Machine:   s.machineProfile,
+		Defines:   s.defaultDefines,
 	}
 	od.lp = langedit.For(id, env)
 	return od.lp
+}
+
+// defaultDefines are the defines of the default profile, as the build, the
+// preview and the cost gutter use them.
+func (s *state) defaultDefines() map[string]int64 {
+	if p := s.ws.Project; p != nil {
+		return p.Profiles[p.DefaultProfile].Defines
+	}
+	return nil
 }
 
 // assemblerOf is the assembler the project names for a file ("auto" when it
