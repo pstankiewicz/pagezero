@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.5] - 2026-12-27
+
 ### Added
 
 - MCP `build`, `run`, `listing` and `export_listing` argument `defines` (`{"debug": 0}`), and `profile` on `listing` and `export_listing`: a release build in one call. In structured BASIC a define replaces the numeric `const` of that name, in any case (unknown name or string const: error); in assembler and C it is a `-D` symbol; other languages are refused. Checked, EN and PL. Manual 3.5, 8.1.
