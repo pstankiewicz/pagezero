@@ -156,6 +156,13 @@ type Options struct {
 	// Dialect is the BASIC dialect to compile for (Simons' BASIC, TSB); nil
 	// is BASIC V2. A #dialect line at the top of the main file overrides it.
 	Dialect *basic.Dialect
+	// Defines replace the value of a numeric const of the same name (a
+	// project profile's defines); a name that is no const is ignored.
+	Defines map[string]int64
+	// Overrides replace the value of a numeric const as well, but every
+	// name must be a numeric const of the program: another is an error.
+	// They win over Defines.
+	Overrides map[string]int64
 }
 
 // Part says which source line a stretch of a BASIC line came from. Start

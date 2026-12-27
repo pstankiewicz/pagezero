@@ -233,6 +233,14 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_no_target", args), true
 	case "bld_profile":
 		return s.tr.TF("bld_profile", args), true
+	case "bld_define_name":
+		return s.tr.TF("bld_define_name", args), true
+	case "bld_define_value":
+		return s.tr.TF("bld_define_value", args), true
+	case "bld_define_lang":
+		return s.tr.TF("bld_define_lang", args), true
+	case "bld_define_many":
+		return s.tr.TF("bld_define_many", args), true
 	case "bld_machine":
 		return s.tr.TF("bld_machine", args), true
 	case "bld_c64_only":
@@ -492,6 +500,10 @@ var prjKeys = []string{
 	"prj_tape_type",
 	"bld_no_target",
 	"bld_profile",
+	"bld_define_name",
+	"bld_define_value",
+	"bld_define_lang",
+	"bld_define_many",
 	"bld_machine",
 	"bld_c64_only",
 	"bld_source_file",

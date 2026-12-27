@@ -218,21 +218,23 @@ var toolRun = &tool{
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
 		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"profile": profileProp,
+		"defines": definesProp,
 		"preload": preloadProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target      string          `json:"target"`
-			Debug       *bool           `json:"debug"`
-			StopAtReady bool            `json:"stop_at_ready"`
-			Warp        bool            `json:"warp"`
-			Sound       *bool           `json:"sound"`
-			Video       string          `json:"video"`
-			Profile     string          `json:"profile"`
-			TI          json.RawMessage `json:"ti"`
-			Preload     []preloadItem   `json:"preload"`
+			Target      string           `json:"target"`
+			Debug       *bool            `json:"debug"`
+			StopAtReady bool             `json:"stop_at_ready"`
+			Warp        bool             `json:"warp"`
+			Sound       *bool            `json:"sound"`
+			Video       string           `json:"video"`
+			Profile     string           `json:"profile"`
+			Defines     map[string]int64 `json:"defines"`
+			TI          json.RawMessage  `json:"ti"`
+			Preload     []preloadItem    `json:"preload"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -293,7 +295,7 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile, Defines: a.Defines}
 		if len(a.Preload) > 0 {
 			specs, err := preloadSpecs(a.Preload)
 			if err != nil {
@@ -346,6 +348,9 @@ var toolRun = &tool{
 			}
 			if st.Result.Profile != "" {
 				out["profile"] = st.Result.Profile
+			}
+			if len(st.Result.Defines) > 0 {
+				out["defines"] = st.Result.Defines
 			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {

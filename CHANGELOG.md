@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- MCP `build`, `run` and `listing` argument `defines` (`{"debug": 0}`), and `profile` on `listing`: a release build in one call. In structured BASIC a define replaces the numeric `const` of that name (unknown name or string const: error); in assembler and C it is a `-D` symbol; other languages are refused. Checked, EN and PL. Manual 3.5, 8.1.
+
+### Changed
+
+- Structured BASIC: the `defines` of a project profile (`[profiles.release.defines]`) now replace the numeric `const` of the same name, so `profile: "release"` with `debug = 0` builds the release program. Defines that are no const are ignored. Manual 8.1.
+
 ## [1.10.4] - 2026-12-27
 
 ### Added

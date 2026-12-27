@@ -94,11 +94,15 @@ var toolListing = &tool{
 		"source_lines (each .sbas line and the BASIC line it became) and variables (each long name and its two-letter " +
 		"BASIC name, PROC and FUNCTION locals as proc.name).",
 	schema: obj(map[string]any{
-		"target": strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
+		"target":  strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
+		"profile": profileProp,
+		"defines": definesProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Target string `json:"target"`
+			Target  string           `json:"target"`
+			Profile string           `json:"profile"`
+			Defines map[string]int64 `json:"defines"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -107,6 +111,10 @@ var toolListing = &tool{
 		if r != nil {
 			return r
 		}
+		if r := setProfile(ws, a.Profile); r != nil {
+			return r
+		}
+		ws.SetDefines(a.Defines)
 		p := ws.Project()
 		t, ok := p.Target(ws.Target())
 		if !ok {
@@ -146,11 +154,17 @@ var toolListing = &tool{
 		}
 		lines := parseListing(string(text), mach.ScreenLineChars)
 		out := map[string]any{"target": ws.Target(), "output": doc.Output, "dialect": dialect.ID, "lines": lines}
+		if doc.Profile != "" {
+			out["profile"] = doc.Profile
+		}
+		if len(doc.Defines) > 0 {
+			out["defines"] = doc.Defines
+		}
 		if err != nil {
 			out["warning"] = "The listing ends early: " + cli.OneLine(err.Error(), 200)
 		}
 		if doc.Language == string(project.LangSBASIC) && len(t.Sources) > 0 {
-			s.addSourceMap(out, p, t, mach.BasicStart, prg)
+			s.addSourceMap(out, p, t, mach.BasicStart, prg, ws.Project().Profiles[doc.Profile].Defines, ws.Defines())
 		}
 		var sb strings.Builder
 		for _, l := range lines {
@@ -163,7 +177,7 @@ var toolListing = &tool{
 
 // addSourceMap compiles the structured BASIC source again (as the build
 // did) for the line map and the names.
-func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, prg []byte) {
+func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, prg []byte, defines, overrides map[string]int64) {
 	src, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
 	if err != nil {
 		return
@@ -176,7 +190,7 @@ func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project
 	if t.Dialect != "" {
 		dialect, _ = basic.DialectByID(t.Dialect)
 	}
-	res, _ := sbasic.Compile(data, sbasic.Options{Dialect: dialect, Path: src, Root: p.Root, FS: projectFS{p}, LoadAddress: int(load)})
+	res, _ := sbasic.Compile(data, sbasic.Options{Dialect: dialect, Path: src, Root: p.Root, FS: projectFS{p}, LoadAddress: int(load), Defines: defines, Overrides: overrides})
 	type srcLine struct {
 		File  string `json:"file"`
 		Line  int    `json:"line"`

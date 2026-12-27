@@ -64,6 +64,8 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		Root:        p.Root,
 		FS:          projectFS{p},
 		LoadAddress: int(req.Machine.BasicStart),
+		Defines:     req.Defines,
+		Overrides:   req.Overrides,
 	})
 	// A diagnostic's file is the main source or an included one.
 	fileDiag := func(name string, line, col int, sev toolchain.Severity, msg, tool, key string, args []string) toolchain.Diagnostic {

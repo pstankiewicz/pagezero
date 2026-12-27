@@ -439,6 +439,7 @@ instead of the text, and the exit code is the same. The fields of
 
 - `command` ("build"), `ok` (true when the build succeeded)
 - `project` (absolute folder), `target`, `profile` ("debug" or "release"),
+  `defines` (the overrides of the MCP `defines` argument, when given),
   `language` ("asm", "basic", ...), `tool` (the assembler or compiler)
 - `output` (the program, relative to the project), `size` (bytes),
   `load_address` (a number; only for a successful build of a program)
@@ -638,6 +639,18 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   profiles) picks the build profile for `build`, `test`, `run` and
   `game_test`; without it a run under the debugger builds with debug and the
   others with the project's `default_profile`. The `run` answer has `profile`.
+  `defines` (`build`, `run` and `listing`, an object of name to whole number)
+  gives numeric defines for that call only, on top of the profile's, so a
+  release build is one call without editing the source:
+  `{"profile": "release", "defines": {"debug": 0}}`. In structured BASIC every
+  name must be a numeric `const` of the program (an unknown name or a string
+  const is an error in the build's problems); in assembler and C they are
+  symbols (`-D`); other languages are refused. Names are letters, digits and
+  `_` (at most 64 bytes), values are within -2147483648 to 2147483647, at most
+  32 names. Only the target asked for gets them, not the targets it needs.
+  The answer's `profile` is the profile built and `defines` lists the
+  overrides used. The output file is the target's usual one: the next build
+  without `defines` writes it again, so copy a release output away first.
   `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
   ended, so such messages are visible; the setting `[emulator] sound_device`
   does the same for the IDE; `warp` true takes the speed limit off through the
@@ -3246,7 +3259,13 @@ defines = { DEBUG = 1 }       # numeric symbols given to the assembler or compil
 [profiles.release]
 ```
 
-The debug profile asks for debug information, release does not.
+The debug profile asks for debug information, release does not. The defines
+of a profile are symbols for assembler and C; in structured BASIC each one
+replaces the value of the numeric `const` of the same name (a define that is
+no const there is ignored). So `[profiles.release]` with `defines = { debug = 0 }`
+builds `const debug = 1` as 0 with no change to the source. A condition that
+is a constant false drops its block, so the debug code is not in the release
+program.
 
 ### 8.2 Targets
 

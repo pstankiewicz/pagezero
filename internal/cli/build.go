@@ -20,6 +20,9 @@ type BuildDoc struct {
 	Project string `json:"project,omitempty"` // absolute path of the project folder
 	Target  string `json:"target,omitempty"`
 	Profile string `json:"profile,omitempty"`
+	// Defines are the overrides the build used (the profile's own defines
+	// are not listed).
+	Defines map[string]int64 `json:"defines,omitempty"`
 	// Language is the language the target was built as ("asm", "basic", ...).
 	Language string `json:"language,omitempty"`
 	Tool     string `json:"tool,omitempty"`
@@ -56,7 +59,7 @@ type buildOutcome struct {
 // folders.
 func (c *cmd) buildTarget(l *loaded, rebuild bool) buildOutcome {
 	opts := build.Options{Settings: l.set, Compilers: builtin.Compilers(), Trusted: l.trusted,
-		Incremental: true, Rebuild: rebuild, Profile: l.profile}
+		Incremental: true, Rebuild: rebuild, Profile: l.profile, Defines: l.defines}
 	res, err := c.env.Build(c.env.Ctx, l.p, l.target, opts)
 	if c.env.Ctx.Err() != nil {
 		return buildOutcome{failure: c.T("cli_test_cancelled"), code: ExitSignal}
@@ -119,6 +122,7 @@ func (c *cmd) buildReport(l *loaded, rebuild bool) (BuildDoc, buildOutcome) {
 	if r := out.res; r != nil {
 		doc.OK = r.OK
 		doc.Profile, doc.Language, doc.Tool = r.Profile, string(r.Language), r.Tool
+		doc.Defines = r.Defines
 		doc.DurationMS = r.Duration.Milliseconds()
 		doc.BasicMemory = r.BasicMemory // also when it does not fit: the numbers say by how much
 		if r.OK {

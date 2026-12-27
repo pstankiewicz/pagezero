@@ -514,6 +514,8 @@ type loaded struct {
 	trusted bool
 	// profile is the build profile to use; empty is the project's default.
 	profile string
+	// defines are the per-build overrides (see Workspace.SetDefines).
+	defines map[string]int64
 }
 
 // open finds and loads the project, picks the target, and reads the user's

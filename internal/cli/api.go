@@ -61,6 +61,25 @@ func (w *Workspace) SetProfile(name string) error {
 	return nil
 }
 
+// SetDefines sets numeric defines for the builds of this workspace, on top of
+// the profile's: they replace the const of the same name of a structured
+// BASIC program (the name must be a numeric const there) and are symbols of
+// an assembler or C target. nil or empty clears them. The names and values
+// are checked by the build, which reports a bad one as its error.
+func (w *Workspace) SetDefines(d map[string]int64) {
+	if len(d) == 0 {
+		w.l.defines = nil
+		return
+	}
+	w.l.defines = make(map[string]int64, len(d))
+	for k, v := range d {
+		w.l.defines[k] = v
+	}
+}
+
+// Defines returns the defines set by SetDefines (nil for none).
+func (w *Workspace) Defines() map[string]int64 { return w.l.defines }
+
 // ProfileNames lists the project's build profiles, sorted.
 func (w *Workspace) ProfileNames() []string {
 	names := make([]string, 0, len(w.l.p.Profiles))

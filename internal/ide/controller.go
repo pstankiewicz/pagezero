@@ -361,6 +361,9 @@ type Job struct {
 	// a Debug job (which uses the debug profile otherwise). Empty keeps the
 	// default.
 	Profile string
+	// Defines are numeric defines for the build of the job's own target
+	// (see build.Options.Defines); not for the other targets of a Rebuild All.
+	Defines map[string]int64
 	// Program runs a finished PRG file (an absolute path) in the emulator
 	// instead of building: Target is not built, nothing is debugged. Used for
 	// the program a graphics editor exports.
@@ -931,6 +934,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			othersFailed = othersFailed || !r.OK
 		}
 	}
+	bopts.Defines = job.Defines
 	res, err := buildFn(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
