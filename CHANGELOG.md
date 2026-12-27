@@ -29,6 +29,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- MCP `answer_keys` and the key wait of `keys` no longer take a stop that was already there for a new one (it ended at once with "stopped"): they wait until the debug status has caught up with the session before they read it.
 - Game tests: `joy1`/`joy2` input no longer changes the RAM under `$DC00-$DC03` when the program has banked the I/O area out (`$01 = $34`). The joystick state is now written to the CIA through the monitor's "io" bank instead of the CPU view.
 - MCP `basic_cost`, the cost gutter and the structured BASIC preview now compile with the profile's defines, so they describe the program the build writes, not the debug variant.
 - MCP `listing` `path` must end in `.json`; it can no longer replace a source file. `export_listing` counts the last line without a newline and its size message no longer suggests `from_line`/`to_line`.
