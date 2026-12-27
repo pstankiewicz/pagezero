@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -412,4 +413,27 @@ func anyStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// The status is older than the session right after a stop (its event travels
+// on a goroutine): answer_keys must let it catch up, else it takes the stop
+// that was already there for a new one and ends with "stopped" at once.
+func TestAnswerKeysWaitsForCurrentStatus(t *testing.T) {
+	old := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(old)
+	for i := 0; i < 20; i++ {
+		r := liveRig(t)
+		go func() {
+			for r.dbg.Count("Continue") < 1 {
+				time.Sleep(2 * time.Millisecond)
+			}
+			r.dbg.StopAt(0x0A00, debugger.ReasonBreakpoint, "", 0)
+		}()
+		r.dbg.StopAt(0x0900, debugger.ReasonRunTo, "", 0)
+		out := r.ok("answer_keys", map[string]any{"keys": []string{"{return}"}, "timeout_seconds": 5})
+		st, _ := out["state"].(map[string]any)
+		if out["reason"] != "stopped" || st["pc"] != "$0A00" {
+			t.Fatalf("round %d: %v", i, out)
+		}
+	}
 }

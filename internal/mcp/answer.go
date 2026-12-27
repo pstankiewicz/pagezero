@@ -160,6 +160,10 @@ var toolAnswerKeys = &tool{
 			lines                 []string
 			next                  time.Time
 		)
+		// The status can be older than the session (the events and a pending
+		// Continue travel on goroutines): let it catch up, else a stop that
+		// was already there looks new, or a stop is not seen to be one.
+		s.wait(ctx, controlWait, d.Current)
 		if sp := d.Status().Stop; sp != nil {
 			lastSeq = sp.Seq
 		}
@@ -570,6 +574,7 @@ func (s *Server) waitForKeyWait(ctx context.Context, ctl *ide.Controller, ws *cl
 		return false, r
 	}
 	var lastSeq uint64
+	s.wait(ctx, controlWait, dbg.Current) // the status must be the session's own
 	if sp := dbg.Status().Stop; sp != nil {
 		lastSeq = sp.Seq
 	}
