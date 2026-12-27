@@ -89,7 +89,7 @@ func TestMachineScopeIncludeFolders(t *testing.T) {
 	} {
 		t.Run(c.assembler, func(t *testing.T) {
 			p := newProject(t, "[[targets]]\nassembler = \""+c.assembler+"\"\nsources = [\"src/main.asm\"]\n", files)
-			got, _, _, whole := (&MachineScope{}).scopeFiles(p, &p.Targets[0], DiskFiles{})
+			got, _, _, whole, _ := (&MachineScope{}).scopeFiles(p, &p.Targets[0], DiskFiles{})
 			if len(got) != c.found || whole != c.whole {
 				t.Errorf("%d files (%v), whole %v; want %d, %v", len(got), got, whole, c.found, c.whole)
 			}
@@ -149,5 +149,40 @@ func TestMachineDiagnosticsTooManyFiles(t *testing.T) {
 	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"src/main.asm\"]\n", files)
 	if m := machineKeys(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)); len(m["mc_undef_label"]) != 0 {
 		t.Errorf("undefined findings %v", m["mc_undef_label"])
+	}
+}
+
+// A scope that is not whole says so once, with the reason (R6).
+func TestMachineDiagnosticsScopeNote(t *testing.T) {
+	notes := func(ds []toolchain.Diagnostic) (n []toolchain.Diagnostic) {
+		for _, d := range ds {
+			if strings.HasPrefix(d.Key, "mc_scope_") {
+				n = append(n, d)
+			}
+		}
+		return n
+	}
+	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n", map[string]string{
+		"main.asm": "* = $0801\n jsr lib\n rts\n!source \"gone.asm\"\n!source \"gone2.asm\"\n",
+	})
+	n := notes(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil))
+	if len(n) != 1 || n[0].Key != "mc_scope_include" || n[0].Arg != "gone.asm" || n[0].Severity != toolchain.Info || n[0].File != "main.asm" {
+		t.Errorf("missing include: %+v", n)
+	}
+	var main strings.Builder
+	files := map[string]string{}
+	for i := 0; i <= maxScopeFiles; i++ {
+		fmt.Fprintf(&main, "!source \"f%d.asm\"\n", i)
+		files[fmt.Sprintf("f%d.asm", i)] = "x = 1\n"
+	}
+	files["main.asm"] = main.String()
+	p = newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n", files)
+	n = notes(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil))
+	if len(n) != 1 || n[0].Key != "mc_scope_limit" {
+		t.Errorf("file limit: %+v", n)
+	}
+	p = newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n", map[string]string{"main.asm": "* = $0801\n rts\n"})
+	if n = notes(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)); len(n) != 0 {
+		t.Errorf("whole scope: %+v", n)
 	}
 }

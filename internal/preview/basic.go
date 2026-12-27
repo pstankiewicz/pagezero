@@ -76,7 +76,7 @@ func (SBasic) Build(ctx context.Context, req Request) (*Listing, error) {
 		return nil, err
 	}
 	load := int(req.machine().BasicStart)
-	res, sdiags := sbasic.Compile(data, sbasic.Options{Path: req.Entry, FS: req.Files, LoadAddress: load})
+	res, sdiags := sbasic.Compile(data, sbasic.Options{Path: req.Entry, FS: req.Files, Defines: req.Defines, LoadAddress: load})
 	l := &Listing{}
 	for _, d := range sdiags {
 		l.AddDiagKey(diagText(d.File, d.Line, d.Message), DiagKey{Loc: diagText(d.File, d.Line, ""), Key: d.Key, Args: d.Args}, d.Severity == sbasic.Error)

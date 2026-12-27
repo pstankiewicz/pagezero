@@ -156,7 +156,7 @@ func writeProjectText(root, path string, data []byte, overwrite bool) (string, *
 		return "", errResult("The path names a folder.")
 	}
 	if len(data) > maxWrite {
-		return "", errResult("The text is longer than 512 KiB; write only part of it (from_line, to_line).")
+		return "", errResult("The text is longer than 512 KiB.")
 	}
 	if msg := checkWritable(rel); msg != "" {
 		return "", errResult(msg)
@@ -204,7 +204,7 @@ var toolListing = &tool{
 		"BASIC name, PROC and FUNCTION locals as proc.name). The result can be large (a 800 line program is over 100 KB): " +
 		"parts picks what is returned (lines, source_lines, variables; default all), from_line and to_line keep the BASIC " +
 		"line numbers in a range (lines and source_lines), and path writes the JSON result to a project file and returns " +
-		"only a summary (an existing file is replaced only with overwrite).",
+		"only a summary (path must end in .json; an existing file is replaced only with overwrite).",
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
 		"profile": profileProp,
@@ -214,7 +214,7 @@ var toolListing = &tool{
 			"items":       map[string]any{"type": "string", "enum": []string{"lines", "source_lines", "variables"}}},
 		"from_line": intProp("Keep BASIC lines numbered from this one (lines and source_lines). Default: the first.", 0, 65535),
 		"to_line":   intProp("Keep BASIC lines numbered up to this one. Default: the last.", 0, 65535),
-		"path":      strProp("Write the JSON result to this project file (forward slashes) and return a summary with the path instead of the data.", maxPathArg),
+		"path":      strProp("Write the JSON result to this .json project file (forward slashes) and return a summary with the path instead of the data.", maxPathArg),
 		"overwrite": boolProp("Replace path when it exists. Default false."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
@@ -240,6 +240,9 @@ var toolListing = &tool{
 				}
 				want[p] = true
 			}
+		}
+		if a.Path != "" && !strings.HasSuffix(strings.ToLower(a.Path), ".json") {
+			return errResult("path must name a .json file: listing writes its JSON result there and never replaces a source (export_listing writes the text).")
 		}
 		from, to := 0, 65535
 		if a.From != nil {

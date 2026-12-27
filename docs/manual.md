@@ -586,7 +586,7 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   no `target` takes the first target. `run` says so: with more than one target
   its answer has `other_targets` and a `target_note`, and `target` is the one
   that started (at most 20 others are listed, with `other_targets_count`).
-  `profile` on VICE without `target` measures that target. A call that needs BASIC (`listing`, `basic_cost`, and `profile`
+  `profile` on VICE without `target` measures that target. A call that needs BASIC (`listing`, `export_listing`, `basic_cost`, and `profile`
   with a span or `basic_lines` true) takes the first BASIC or structured BASIC
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
@@ -648,10 +648,10 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaced, and the answer's `video` says the standard used (the MCP `run`
   uses VICE only, not the built-in emulator). `profile` (`"debug"` or
   `"release"`, an unknown name is an error that lists the project's
-  profiles) picks the build profile for `build`, `test`, `run` and
-  `game_test`; without it a run under the debugger builds with debug and the
+  profiles) picks the build profile for `build`, `test`, `run`,
+  `game_test`, `listing` and `export_listing`; without it a run under the debugger builds with debug and the
   others with the project's `default_profile`. The `run` answer has `profile`.
-  `defines` (`build`, `run` and `listing`, an object of name to whole number)
+  `defines` (`build`, `run`, `listing` and `export_listing`, an object of name to whole number)
   gives numeric defines for that call only, on top of the profile's, so a
   release build is one call without editing the source:
   `{"profile": "release", "defines": {"debug": 0}}`. In structured BASIC every
@@ -895,8 +895,11 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `variables`; default all) picks what comes back, `from_line` and `to_line`
   keep the BASIC line numbers in a range (also for `source_lines`;
   `total_lines` says how many the program has), and `path` writes the JSON to
-  a project file and returns only a summary with the counts (an existing file
-  is replaced only with `overwrite`; the path is checked as for `write_file`).
+  a project file and returns only a summary with the counts (the path must end
+  in `.json`, so a source is never replaced; an existing file is replaced only
+  with `overwrite`; the path is checked as for `write_file`). `stale` is
+  reported only when the source map is computed (`source_lines` or `variables`
+  in `parts`).
 - `export_listing`: builds a BASIC or structured BASIC target and writes its
   BASIC listing to a project file, with the same text as `Build > Export PRG
   BASIC Listing as Source` (the code is shared), and returns the path, the

@@ -213,6 +213,7 @@ type bcJob struct {
 	rel     string // project-relative, slashes; "" outside the project
 	text    []byte
 	buffers map[string][]byte // unsaved BASIC buffers by folded absolute path
+	defines map[string]int64  // defines of the default profile, as the build uses
 }
 
 func (s *state) basicCostStart(od *openDoc, ver uint64) {
@@ -222,6 +223,9 @@ func (s *state) basicCostStart(od *openDoc, ver uint64) {
 	}
 	j := bcJob{od: od, ver: ver, proj: s.ws.Project, mach: s.machineProfile(), path: od.doc.Path, rel: s.relPath(od),
 		text: od.doc.Buf.Bytes(), buffers: map[string][]byte{}}
+	if p := s.ws.Project; p != nil {
+		j.defines = p.Profiles[p.DefaultProfile].Defines
+	}
 	total := len(j.text)
 	for _, o := range s.docs {
 		if o == od || o.doc.Lang.ID != "sbasic" || !o.doc.Buf.Modified() {
@@ -276,7 +280,7 @@ func computeBasicCost(j bcJob) *bcSnap {
 	}
 	structured := strings.EqualFold(filepath.Ext(j.path), ".sbas")
 	src := basiccost.Source{Structured: structured, Path: j.path, Rel: sn.key, Data: j.text, Machine: j.mach,
-		FS: bcFS{p: j.proj, buf: j.buffers}}
+		FS: bcFS{p: j.proj, buf: j.buffers}, Defines: j.defines}
 	if j.proj != nil {
 		p := j.proj
 		src.Root = p.Root

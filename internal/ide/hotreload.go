@@ -508,6 +508,9 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
 	}
+	if job.Profile != "" {
+		bopts.Profile = job.Profile
+	}
 	bopts.Defines = job.Defines
 	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
