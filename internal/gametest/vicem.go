@@ -316,17 +316,27 @@ func (d *Driver) ReadBank(ctx context.Context, bank string, addr uint16, n int) 
 	if n <= 0 || int(addr)+n > 0x10000 {
 		return nil, fmt.Errorf("gametest: read of %d bytes at $%04x", n, addr)
 	}
+	id, err := d.bankID(ctx, bank)
+	if err != nil {
+		return nil, err
+	}
+	return d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: id, Start: addr, End: addr + uint16(n) - 1})
+}
+
+// bankID is the id of a named memory bank (0, the default bank, when the
+// machine has no such bank).
+func (d *Driver) bankID(ctx context.Context, bank string) (uint16, error) {
 	if d.banks == nil {
 		bs, err := d.c.BanksAvailable(ctx)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
 		d.banks = map[string]uint16{}
 		for _, b := range bs {
 			d.banks[b.Name] = b.ID
 		}
 	}
-	return d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: d.banks[bank], Start: addr, End: addr + uint16(n) - 1})
+	return d.banks[bank], nil
 }
 
 // Regs implements [Machine].
@@ -395,30 +405,46 @@ func (d *Driver) applyJoy(ctx context.Context) error {
 		return nil
 	}
 	d.injected = true
-	r := binmon.MemoryRange{Space: binmon.MemMain, Start: 0xDC00, End: 0xDC03}
-	cur, err := d.c.MemoryGet(ctx, r)
+	// The "io" bank, not the CPU view: with $01 = $34 the CPU view of
+	// $DC00-$DC03 is RAM, which must not change.
+	io, err := d.bankID(ctx, "io")
 	if err != nil {
 		return err
 	}
+	cur, err := d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: 0xDC00, End: 0xDC03})
+	if err != nil {
+		return err
+	}
+	return d.c.MemorySet(ctx, binmon.MemMain, io, 0xDC00, joyBytes(cur, d.joy), true)
+}
+
+// joyBytes is the new content of $DC00-$DC03 for the joystick state: the
+// low five bits of the ports are the inverted state, those of the direction
+// registers are output.
+func joyBytes(cur []byte, joy [3]byte) []byte {
 	b := []byte{cur[0], cur[1], cur[2] | 0x1F, cur[3] | 0x1F}
-	b[0] = b[0]&^0x1F | ^d.joy[2]&0x1F
-	b[1] = b[1]&^0x1F | ^d.joy[1]&0x1F
-	return d.c.MemorySet(ctx, binmon.MemMain, 0, 0xDC00, b, true)
+	b[0] = b[0]&^0x1F | ^joy[2]&0x1F
+	b[1] = b[1]&^0x1F | ^joy[1]&0x1F
+	return b
 }
 
 // Pins reads the joystick pins of both ports (bit set: pressed): it makes
 // the direction registers input for the moment of the read, then restores
 // them.
 func (d *Driver) Pins(ctx context.Context) (joy1, joy2 byte, err error) {
-	cur, err := d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xDC02, End: 0xDC03})
+	io, err := d.bankID(ctx, "io")
 	if err != nil {
 		return 0, 0, err
 	}
-	if err = d.c.MemorySet(ctx, binmon.MemMain, 0, 0xDC02, []byte{0, 0}, true); err != nil {
+	cur, err := d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: 0xDC02, End: 0xDC03})
+	if err != nil {
 		return 0, 0, err
 	}
-	pins, err := d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xDC00, End: 0xDC01, SideEffects: true})
-	if err2 := d.c.MemorySet(ctx, binmon.MemMain, 0, 0xDC02, cur, true); err == nil {
+	if err = d.c.MemorySet(ctx, binmon.MemMain, io, 0xDC02, []byte{0, 0}, true); err != nil {
+		return 0, 0, err
+	}
+	pins, err := d.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: 0xDC00, End: 0xDC01, SideEffects: true})
+	if err2 := d.c.MemorySet(ctx, binmon.MemMain, io, 0xDC02, cur, true); err == nil {
 		err = err2
 	}
 	if err != nil {
