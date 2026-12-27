@@ -459,6 +459,8 @@ func (s *Server) runTool(ctx context.Context, t *tool, args json.RawMessage) (re
 		return errResult("The arguments are too long.")
 	}
 	res = t.run(s, ctx, args)
-	s.explainGone(res)
+	if t.name != "run" { // a failed start says why itself
+		s.explainGone(res)
+	}
 	return res
 }

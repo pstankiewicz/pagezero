@@ -617,8 +617,8 @@ type Controller struct {
 	// lastOut is the VICE session whose output EmulatorOutput gives: the
 	// last one launched, kept after it ended so its error text can be read.
 	lastOut Session
-	// lastLive is the live emulator lastOut belongs to (nil when its start
-	// failed), kept to tell how it ended (EmulatorEnd).
+	// lastLive is the live emulator lastOut belongs to (nil after a run that
+	// launched none), kept to tell how it ended (EmulatorEnd).
 	lastLive *live
 	shut     bool
 	// ending is the emulator a Stop is still ending in the background; a
@@ -897,6 +897,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// (that is decided once the build and the options are known).
 	if job.Run && !job.Restart && !(set.Emulator.Reuse && !job.Debug && !job.Ultimate) {
 		c.endSession()
+		c.forgetLast()
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
 	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
@@ -1011,6 +1012,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
+		c.forgetLast()
 		return c.runBuiltin(ctx, job, set, res, mach, blocks)
 	}
 	if !mach.IsC64() {
@@ -1045,8 +1047,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	switch mach.Emulator {
 	case machine.EmulatorMEGA65:
+		c.forgetLast()
 		return c.runMEGA65(ctx, job, set, res, mach, exe)
 	case machine.EmulatorX16:
+		c.forgetLast()
 		return c.runX16(ctx, job, set, res, mach, exe)
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
@@ -1188,6 +1192,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	var watch BasicWatcher
+	// started is the live of a fresh launch, known to lastLive from the
+	// launch on; a start that fails stops the process through failStart.
+	var started *live
+	failStart := func() {
+		if started != nil {
+			started.byUs.Store(true)
+		}
+		_ = sess.Stop()
+	}
 	// The emulator of the last run is reused when it is still there and was
 	// started with the same options: the program is loaded and started
 	// through the monitor instead.
@@ -1268,6 +1281,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// the debugger resets the machine once its points are set.
 		if attempt == 0 {
 			c.endSession() // the emulator that could not be reused
+			c.forgetLast()
 			// A Stop may still be ending the last emulator (a hung VICE
 			// takes its StopTimeout and the kill): wait for it, as long as
 			// that can take, rather than fail (audit 52, A52-P4).
@@ -1296,8 +1310,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// vice_log shows this emulator from now on, also when the start fails
 	// after the process began (audit 72, R72-P2).
 	c.mu.Lock()
+	started = &live{sess: sess, sig: sig}
 	c.lastOut = sess
-	c.lastLive = nil
+	c.lastLive = started
 	c.mu.Unlock()
 	if loader != "" {
 		wait := c.deps.WaitLoader
@@ -1322,7 +1337,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1334,7 +1349,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		err := c.deps.StartEntry(ctx, sess, res.Output, entry)
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1350,7 +1365,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if watch != nil {
 				watch.Close()
 			}
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1362,7 +1377,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		err := c.startProg(ctx, sess, res.Output, blocks)
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1391,7 +1406,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if mwatch != nil {
 				mwatch.Close()
 			}
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1433,7 +1448,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		c.mon.Unlock()
 		if err != nil {
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1444,7 +1459,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	img, why := imageOf(res)
 	l := reused
 	if l == nil {
-		l = &live{sess: sess, sig: sig}
+		l = started
 		if trackWindow {
 			l.machine = mach.ID
 		}
@@ -1459,8 +1474,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
-			l.byUs.Store(true)
-			_ = sess.Stop()
+			failStart()
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -1474,8 +1488,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
-		l.byUs.Store(true)
-		_ = sess.Stop()
+		failStart()
 		return cancelled
 	}
 	c.sess = l
@@ -1686,6 +1699,14 @@ func (c *Controller) EmulatorOutput() (string, bool) {
 		return "", false
 	}
 	return s.Output(), true
+}
+
+// forgetLast drops the record of the last emulator when a run replaces it, so
+// a note never describes an older emulator than the one of this run.
+func (c *Controller) forgetLast() {
+	c.mu.Lock()
+	c.lastOut, c.lastLive = nil, nil
+	c.mu.Unlock()
 }
 
 // EmulatorEnd says how the last launched emulator ended. Ended is false when

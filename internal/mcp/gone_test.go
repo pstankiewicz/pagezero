@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -113,5 +114,29 @@ func TestExplainGoneOnRawError(t *testing.T) {
 	n.srv.explainGone(raw)
 	if strings.Contains(raw.text, "ended") {
 		t.Fatalf("never started: %q", raw.text)
+	}
+}
+
+// A start that fails after VICE began is not a kill by memory pressure: the
+// stop is ours and the attach error is the reason (audit 75, R75-P1).
+func TestGoneFailedStartNamesTheCause(t *testing.T) {
+	exit := shellExit(t, "kill -9 $$")
+	r := newRig(t, opts{})
+	r.attachErr, r.exitErr = errors.New("attach refused: monitor port closed"), exit
+	r.init()
+	_, isErr, text := r.tool("run", nil)
+	if !isErr {
+		t.Fatalf("run succeeded: %q", text)
+	}
+	if strings.Contains(text, "The emulator has ended") || strings.Contains(text, "SIGKILL") {
+		t.Errorf("run's own refusal carries an end note: %q", text)
+	}
+	time.Sleep(300 * time.Millisecond)
+	_, isErr, text = r.tool("registers", nil)
+	if !isErr || !strings.Contains(text, "attach refused") {
+		t.Fatalf("registers: %v %q", isErr, text)
+	}
+	if strings.Contains(text, "SIGKILL") || strings.Contains(text, "memory pressure") {
+		t.Errorf("the start failure is reported as a kill: %q", text)
 	}
 }

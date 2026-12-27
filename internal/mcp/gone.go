@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -100,6 +101,10 @@ func (s *Server) endReason(ctl *ide.Controller, st ide.Status) string {
 		return by
 	case end.MonitorLost:
 		return "PageZero closed it because its monitor connection broke"
+	case end.ByUs && st.Kind == ide.KindCrashed && st.Err != nil:
+		// A start that failed after the process began: the cause is the
+		// start error, not the stop that followed.
+		return "its start failed (" + cli.OneLine(st.Err.Error(), 160) + ")"
 	case end.ByUs:
 		return "PageZero stopped it (a stop or a new run)"
 	case end.Err != nil:
@@ -180,6 +185,9 @@ func readFailed(what string, err error) *toolResult {
 	text := "Cannot read " + what + ": " + cli.OneLine(err.Error(), 200) + "."
 	if errors.Is(err, ide.ErrNoSession) || errors.Is(err, debugger.ErrExited) {
 		return errResult(text + " Call run to start the program again.")
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errResult(text + " VICE answered too slowly; try again.")
 	}
 	return errResult(text + " Pause the program first.")
 }
