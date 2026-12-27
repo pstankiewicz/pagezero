@@ -21,6 +21,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Structured BASIC: the `defines` of a project profile (`[profiles.release.defines]`) now replace the numeric `const` of the same name, so `profile: "release"` with `debug = 0` builds the release program. Defines that are no const are ignored. Manual 8.1.
 
+### Fixed
+
+- The machine code assistant no longer reports "is not defined in this file" for names defined in files an assembler target includes when the target has more than 64 files (it read 64 and then judged a file by its own text); the limit is 256 files, and a target that still exceeds it, or has an include that cannot be found, is not judged for undefined names.
+
 ## [1.10.4] - 2026-12-27
 
 ### Added

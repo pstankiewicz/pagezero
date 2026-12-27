@@ -1,6 +1,8 @@
 package build
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"pagezero/internal/project"
@@ -106,5 +108,46 @@ func TestMachineScopeOptionsForAFileOutsideTheTargets(t *testing.T) {
 	opt, ok := m.AsmOptions(p, p.Root+"/main.asm", []byte("rts\n"), DiskFiles{})
 	if !ok || !opt.Complete || opt.External == nil {
 		t.Errorf("entry options %+v %v", opt, ok)
+	}
+}
+
+// A name defined in one include and used in a later one is known, an include
+// cycle ends, and a name defined nowhere is still reported.
+func TestMachineDiagnosticsMainDefsUser(t *testing.T) {
+	const toml = "[[targets]]\nassembler = \"acme\"\nsources = [\"src/main.asm\"]\n"
+	p := newProject(t, toml, map[string]string{
+		"src/main.asm":   "* = $0801\n jsr user\n rts\n!source \"defs.asm\"\n!source \"planet.asm\"\n",
+		"src/defs.asm":   "p24 = $40\n!source \"main.asm\"\n", // cycle back to the entry
+		"src/planet.asm": "user lda p24\n sta p24+1\n jsr nowhere\n rts\n",
+	})
+	diags := machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)
+	var undef []string
+	for _, d := range diags {
+		if d.Key == "mc_undef_label" {
+			undef = append(undef, d.File+" "+d.Arg)
+		}
+	}
+	if len(undef) != 1 || undef[0] != "src/planet.asm nowhere" {
+		t.Errorf("undefined findings %v (%+v)", undef, diags)
+	}
+}
+
+// A target with more files than the scope reads is not judged for names: the
+// ones past the limit may define them.
+func TestMachineDiagnosticsTooManyFiles(t *testing.T) {
+	files := map[string]string{}
+	var main strings.Builder
+	main.WriteString("* = $0801\n jsr user\n rts\n")
+	for i := 0; i <= maxScopeFiles; i++ {
+		name := fmt.Sprintf("f%d.asm", i)
+		fmt.Fprintf(&main, "!source %q\n", name)
+		files["src/"+name] = fmt.Sprintf("n%d = %d\n", i, i)
+	}
+	files["src/f0.asm"] = "user lda late\n rts\n"
+	files["src/f"+fmt.Sprint(maxScopeFiles)+".asm"] = "late = $50\n"
+	files["src/main.asm"] = main.String()
+	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"src/main.asm\"]\n", files)
+	if m := machineKeys(machineDiagnostics(p, &p.Targets[0], project.LangASM, nil)); len(m["mc_undef_label"]) != 0 {
+		t.Errorf("undefined findings %v", m["mc_undef_label"])
 	}
 }
