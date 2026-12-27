@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"pagezero/internal/build/builtin"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -52,12 +53,13 @@ func mkProject(t *testing.T, files map[string]string) string {
 type fakeSession struct {
 	done chan struct{}
 	once sync.Once
+	out  string // what Output gives
 }
 
 func (s *fakeSession) Stop() error             { s.once.Do(func() { close(s.done) }); return nil }
 func (s *fakeSession) Exited() <-chan struct{} { return s.done }
 func (s *fakeSession) ExitErr() error          { return nil }
-func (s *fakeSession) Output() string          { return "" }
+func (s *fakeSession) Output() string          { return s.out }
 
 // rig is a server on pipes with a fake emulator and a fake debugger.
 type rig struct {
@@ -72,6 +74,11 @@ type rig struct {
 	dbg      *idetest.Session
 	sessions chan *fakeSession
 	warps    []bool // the calls of SetWarp
+	// cfgs are the configurations VICE was launched with, guarded by cfgMu;
+	// output is what the fake emulator prints.
+	cfgMu  sync.Mutex
+	cfgs   []vice.Config
+	output string
 	// slow is how long a call may take before the test gives up (default 20 s).
 	slow time.Duration
 }
@@ -81,6 +88,8 @@ type opts struct {
 	untrusted bool
 	// set changes the settings the server reads.
 	set func(*settings.Settings)
+	// idle is the server's idle timeout (zero: none).
+	idle time.Duration
 }
 
 func newRig(t *testing.T, o opts) *rig {
@@ -111,8 +120,12 @@ func newRig(t *testing.T, o opts) *rig {
 				LoadSettings: func() (settings.Settings, error) { return set, nil },
 				SettingsPath: func() (string, error) { return "settings.toml", nil },
 				Build:        build.Build,
-				Launch: func(_ context.Context, _ vice.Config, _ vice.Program) (ide.Session, error) {
-					s := &fakeSession{done: make(chan struct{})}
+				Compilers:    builtin.Compilers(),
+				Launch: func(_ context.Context, cfg vice.Config, _ vice.Program) (ide.Session, error) {
+					r.cfgMu.Lock()
+					r.cfgs = append(r.cfgs, cfg)
+					s := &fakeSession{done: make(chan struct{}), out: r.output}
+					r.cfgMu.Unlock()
 					r.sessions <- s
 					return s, nil
 				},
@@ -126,7 +139,7 @@ func newRig(t *testing.T, o opts) *rig {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	r.in, r.out = inW, bufio.NewReader(outR)
-	r.srv = NewServer(Config{Dir: root, Version: "test", Env: env}, outW)
+	r.srv = NewServer(Config{Dir: root, Version: "test", Env: env, IdleTimeout: o.idle}, outW)
 	r.done = make(chan error, 1)
 	go func() {
 		err := r.srv.Serve(context.Background(), inR)
@@ -341,7 +354,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
 		"type": map[string]any{"text": "x"}, "listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
 		"answer_keys": map[string]any{"keys": []string{"a"}},
-		"basic_heap":  nil,
+		"basic_heap":  nil, "vice_log": nil,
 	}
 	for _, tl := range allTools {
 		if tl.open {
@@ -558,6 +571,15 @@ func TestMemoryDocAndAsmInfo(t *testing.T) {
 	}
 	if _, isErr, text := r.tool("asm_info", map[string]any{"code": "ldaa #1"}); !isErr || !strings.Contains(text, "assemble") {
 		t.Fatalf("%v %q", isErr, text)
+	}
+	_, isErr, text := r.tool("asm_info", map[string]any{"code": "lda #1\n@1 dex\nbne @1"})
+	if !isErr || !strings.Contains(text, "line 2, column 1: error:") || !strings.Contains(text, "line 3, column 5: error:") ||
+		!strings.Contains(text, "must start with a letter") {
+		t.Fatalf("%v %q", isErr, text)
+	}
+	_, _, text = r.tool("asm_info", map[string]any{"code": "lda #1\n_1 dex\nbne @1", "dialect": "64tass"})
+	if !strings.Contains(text, "starts with _") {
+		t.Fatalf("%q", text)
 	}
 }
 

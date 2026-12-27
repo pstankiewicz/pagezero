@@ -349,7 +349,7 @@ func (c *compiler) lengthChecks(l Line, first item) {
 		c.diag(first.file, first.line, 0, 1, Warning, CodeLong,
 			"sb_long", itoa(l.Number), itoa(tl))
 	case listed > screenLine:
-		c.diag(first.file, first.line, 0, 1, Info, CodeScreen,
+		c.diag(first.file, first.line, 0, 1, Warning, CodeScreen,
 			"sb_screen", itoa(l.Number), itoa(listed))
 	}
 }

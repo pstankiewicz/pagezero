@@ -250,8 +250,10 @@ var toolAsmInfo = &tool{
 		}
 		var rows []row
 		var problems []cli.Problem
+		srcLines := strings.Split(strings.ReplaceAll(a.Code, "\r\n", "\n"), "\n")
 		for _, d := range res.Diagnostics {
-			problems = append(problems, cli.Problem{Line: max(d.Line-1, 0), Col: d.Col, Severity: d.Severity.String(), Message: cli.OneLine(d.Message, 300)})
+			msg := cli.OneLine(d.Message, 300) + localLabelHint(d.Message, srcLines, d.Line-2, d.Col, dialect)
+			problems = append(problems, cli.Problem{Line: max(d.Line-1, 0), Col: d.Col, Severity: d.Severity.String(), Message: msg})
 			if len(problems) == 50 {
 				break
 			}
@@ -286,10 +288,36 @@ var toolAsmInfo = &tool{
 		if !res.OK() {
 			var b strings.Builder
 			for _, p := range problems {
+				if p.Line > 0 {
+					b.WriteString("line " + strconv.Itoa(p.Line))
+					if p.Col > 0 {
+						b.WriteString(", column " + strconv.Itoa(p.Col))
+					}
+					b.WriteString(": ")
+				}
 				b.WriteString(p.String() + "\n")
 			}
 			return &toolResult{text: "The code does not assemble:\n" + strings.TrimSpace(b.String()), isError: true}
 		}
 		return okResult(out)
 	},
+}
+
+// localLabelHint explains a syntax error at an '@' or '.' that is followed by
+// a digit: a local label name cannot start with one. i is the 0-based index
+// of the source line and col the 1-based column of the error.
+func localLabelHint(msg string, lines []string, i, col int, d zpasm.Dialect) string {
+	if !strings.Contains(msg, "unexpected '@'") && !strings.Contains(msg, "unexpected '.'") {
+		return ""
+	}
+	if i < 0 || i >= len(lines) || col < 1 || col >= len(lines[i]) {
+		return ""
+	}
+	if c := lines[i][col]; c < '0' || c > '9' {
+		return ""
+	}
+	if d == zpasm.Tass64 {
+		return " (hint: a local label in 64tass starts with _, for example _loop1; @ and . are not local label prefixes there)"
+	}
+	return " (hint: a local label is @name or .name, and the name must start with a letter or _, not a digit: use @a1 or @_1)"
 }

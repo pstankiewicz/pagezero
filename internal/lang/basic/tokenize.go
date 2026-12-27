@@ -211,7 +211,7 @@ func checkLine(d *Dialect, line int, text []byte, num int, numbered bool, rest [
 	if len(body) > MaxLineBytes {
 		ds = append(ds, newDiag(line, 0, len(text), Warning, CodeLongLine, "bas_long_line", strconv.Itoa(len(body)), strconv.Itoa(MaxLineBytes)))
 	} else if n := listLength(d, num, body); n > d.ScreenLine() {
-		ds = append(ds, newDiag(line, 0, len(text), Info, CodeScreenLine, "bas_screen_line", strconv.Itoa(n), strconv.Itoa(d.ScreenLine())))
+		ds = append(ds, newDiag(line, 0, len(text), Warning, CodeScreenLine, "bas_screen_line", strconv.Itoa(n), strconv.Itoa(d.ScreenLine())))
 	}
 	return ds
 }

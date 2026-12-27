@@ -278,6 +278,17 @@ func optionsFor(abs string, src []byte, files []string, scans map[string]mcassis
 			for _, n := range sc.Names {
 				opt.External[n] = true
 			}
+			for n, v := range sc.Consts {
+				if opt.ExternalConsts == nil {
+					opt.ExternalConsts = map[string]int{}
+				}
+				opt.ExternalConsts[n] = v
+			}
+			for _, st := range sc.Stores {
+				if len(opt.ExternalStores) < mcassist.MaxScanStores {
+					opt.ExternalStores = append(opt.ExternalStores, st)
+				}
+			}
 		}
 	}
 	return opt, true

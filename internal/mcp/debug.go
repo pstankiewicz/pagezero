@@ -37,11 +37,20 @@ type runState struct {
 	gate, gateOpen bool
 	// vprof is a VICE profile the profile tool started (profile.go).
 	vprof *viceProfile
+	// stackMark is the stack fill of basic_heap's mark (stackcheck.go).
+	stackMark *stackMark
 	// ranTarget is the target the last run started (empty: none yet).
 	ranTarget string
 	// cartRun says that the last run started a cartridge target, whose
 	// ROMH/ROML banking the stop reports cannot see.
 	cartRun bool
+	// endedBy says who ended the emulator when this server did (gone.go);
+	// lastPC is the pc of the last stop a tool reported; goneTold says that
+	// a call has reported the end already.
+	endedBy   string
+	lastPC    uint16
+	hasLastPC bool
+	goneTold  bool
 	// warpOn says that run turned the speed limit off.
 	warpOn bool
 	// gateHead is the first bytes of the program file after its load
@@ -113,7 +122,7 @@ func (s *Server) session() (*ide.Debug, *toolResult) {
 	}
 	d := s.controller().Debug()
 	if d == nil || !d.Status().Active {
-		return nil, errResult(noSession)
+		return nil, errResult(s.withGone(noSession))
 	}
 	return d, nil
 }
@@ -155,6 +164,7 @@ func (s *Server) stateJSON(ctx context.Context, d *ide.Debug) map[string]any {
 		sp := st.Stop
 		m["reason"] = sp.Reason.String()
 		m["pc"] = fmt.Sprintf("$%04X", sp.PC)
+		s.noteStop(sp.PC)
 		if sp.HasLine {
 			m["file"], m["line"] = sp.File, sp.Line
 		}
@@ -188,6 +198,12 @@ var toolRun = &tool{
 				"so runs are repeatable. Under the debugger on the C64 it is set when BASIC's RUN begins; otherwise right after the start.",
 			"oneOf": []map[string]any{{"type": "integer", "minimum": 0, "maximum": maxTI}, {"type": "string", "enum": []string{"random"}}},
 		},
+		"sound": boolProp("Keep VICE's normal sound device. Default true, as in the IDE: the SID runs, so SID based random numbers " +
+			"(oscillator 3 at $D41B) and SID reads work. false: VICE starts with -sounddev dummy, so it opens no audio device " +
+			"(a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"), but the dummy device does not clock " +
+			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
+		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
+		"profile": profileProp,
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
@@ -197,6 +213,9 @@ var toolRun = &tool{
 			Debug       *bool           `json:"debug"`
 			StopAtReady bool            `json:"stop_at_ready"`
 			Warp        bool            `json:"warp"`
+			Sound       *bool           `json:"sound"`
+			Video       string          `json:"video"`
+			Profile     string          `json:"profile"`
 			TI          json.RawMessage `json:"ti"`
 			warnOpts
 		}{}
@@ -214,14 +233,28 @@ var toolRun = &tool{
 		if a.StopAtReady && !debug {
 			return errResult("stop_at_ready needs the debugger: leave debug true.")
 		}
+		video := strings.ToLower(a.Video)
+		if video != "" && video != "pal" && video != "ntsc" {
+			return errResult("video is \"pal\" or \"ntsc\".")
+		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
 			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
+			return r
+		}
+		if video == "" {
+			video = "pal"
+			if ws.Settings().Emulator.NTSC() {
+				video = "ntsc"
+			}
 		}
 		ctl := s.controller()
 		if st := ctl.Status(); st.Busy || st.Running {
 			return errResult("A program is already running or being built. Call stop first.")
 		}
+		s.forgetEnd()
 		s.disarmReady() // the stop at READY is per run
 		if a.StopAtReady {
 			if r := s.armReady(ws); r != nil {
@@ -244,7 +277,10 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted()}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
+		if a.Sound != nil && !*a.Sound {
+			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
+		}
 		if err := ctl.Start(job); err != nil {
 			return errResult("Cannot start: " + cli.OneLine(err.Error(), 300))
 		}
@@ -263,7 +299,7 @@ var toolRun = &tool{
 		if t, ok := ws.Project().Target(ws.Target()); ok {
 			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
 		}
-		out := map[string]any{"target": ws.Target(), "debug": debug}
+		out := map[string]any{"target": ws.Target(), "debug": debug, "video": video}
 		if a.Target == "" && len(ws.Project().Targets) > 1 {
 			// The project has no default-target setting: say which target
 			// the missing name chose, and the others.
@@ -282,6 +318,12 @@ var toolRun = &tool{
 		}
 		if st.Result != nil {
 			applyWarnings(out, cli.AllProblemsOf(st.Result.Diagnostics), a.warnOpts)
+			if st.Result.BasicMemory != nil {
+				out["basic_memory"] = st.Result.BasicMemory
+			}
+			if st.Result.Profile != "" {
+				out["profile"] = st.Result.Profile
+			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel
@@ -300,6 +342,10 @@ var toolRun = &tool{
 			return &toolResult{text: string(b), isError: true}
 		}
 		out["started"] = true
+		if u := unresolvedJSON(ctl); len(u) > 0 {
+			out["unresolved_breakpoints"] = u
+			out["breakpoint_warning"] = "These line breakpoints have no code in this build, so they never stop. Set them on a line with a statement."
+		}
 		s.setStartGate(ws, st.Result)
 		s.cmu.Lock()
 		was := s.warpOn
@@ -371,6 +417,9 @@ var toolStop = &tool{
 		s.gate, s.gateOpen, s.gateHead, s.warpOn = false, false, nil, false
 		s.cmu.Unlock()
 		ctl := s.controller()
+		if st := ctl.Status(); st.Running || st.Busy {
+			s.noteEnd(endedByStop)
+		}
 		if !ctl.Stop() {
 			return okResult(map[string]any{"stopped": false, "message": "Nothing was running."})
 		}
@@ -606,6 +655,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 	ctl.Breakpoints.SetProject(ws.Project())
 	var where, note string
 	var exists bool
+	var requested int
 	var toggle func() bool
 	switch {
 	case a.Address != nil && a.File == "" && a.Line == 0:
@@ -623,6 +673,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		}
 		// A breakpoint kept "as given" (the file did not exist then) is
 		// found by the same argument, whatever files exist now.
+		inProject := true
 		if _, asGiven := ctl.Breakpoints.Get(file, a.Line); asGiven {
 			// file stays as given
 		} else if rel, found, err := findProjectFile(ws.Project(), file); err != nil {
@@ -630,9 +681,26 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		} else if found {
 			file = rel
 		} else {
+			inProject = false
 			note = "No file " + cli.OneLine(file, 100) + " in the project (a path is from the project root, or from the source folder, or a file name only one file has); the breakpoint is kept as given."
 		}
 		_, exists = ctl.Breakpoints.Get(file, a.Line)
+		if !exists && inProject {
+			use, n := mapLineBP(ctl, ws.Project(), file, a.Line)
+			switch {
+			case want && use != a.Line:
+				requested, a.Line = a.Line, use
+				note = strings.TrimSpace(note + " " + n)
+				_, exists = ctl.Breakpoints.Get(file, a.Line)
+			case want && n != "":
+				note = strings.TrimSpace(note + " " + n)
+			case !want && use != a.Line:
+				if _, there := ctl.Breakpoints.Get(file, use); there {
+					requested, a.Line, exists = a.Line, use, true
+					note = strings.TrimSpace(note + " " + n)
+				}
+			}
+		}
 		toggle = func() bool { return ctl.ToggleBreakpoint(file, a.Line) }
 		where = fmt.Sprintf("%s:%d", file, a.Line)
 	default:
@@ -645,6 +713,9 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 		toggle()
 	}
 	out := map[string]any{"location": where, "set": want, "breakpoints": ctl.Breakpoints.Len()}
+	if requested != 0 {
+		out["requested_line"], out["line"] = requested, a.Line
+	}
 	if note != "" {
 		out["warning"] = note
 	}
@@ -653,7 +724,7 @@ func (s *Server) setBreakpoint(args json.RawMessage, want bool) *toolResult {
 
 var toolSetBreakpoint = &tool{
 	name: "set_breakpoint", title: "Set a breakpoint",
-	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing.",
+	description: "Set a breakpoint on an address or on a source line (file and line). It works before run too: it is kept and applied when the program starts. Setting an existing one changes nothing. After a build, a .sbas line without code (a sub line, a comment) moves to the next line with code in the same SUB (line and requested_line say so); other lines are set as given, with a warning when the build shows no code there. Files the build did not contain, or that changed since, are not checked. It never refuses a line.",
 	schema:      bpSchema,
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		return s.setBreakpoint(args, true)

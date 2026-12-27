@@ -229,3 +229,28 @@ func TestSetEmulatorKeyboard(t *testing.T) {
 		t.Fatal("keyboard x accepted")
 	}
 }
+
+func TestSetEmulatorSoundDevice(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(p, []byte("[emulator]\nvideo = \"pal\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Default().Emulator.ViceSoundDevice() != "" {
+		t.Fatal("VICE's own device is the default")
+	}
+	if err := SetEmulatorSoundDevice(p, SoundDeviceNone); err != nil {
+		t.Fatal(err)
+	}
+	if SetEmulatorSoundDevice(p, "alsa") == nil {
+		t.Fatal("a bad value was written")
+	}
+	s, _, err := Load(p)
+	if err != nil || s.Emulator.ViceSoundDevice() != "dummy" || s.Emulator.Video != "pal" {
+		t.Fatalf("%+v %v", s.Emulator, err)
+	}
+	bad := Default()
+	bad.Emulator.SoundDevice = "x"
+	if bad.Validate() == nil {
+		t.Fatal("sound device x accepted")
+	}
+}

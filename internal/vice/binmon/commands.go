@@ -660,6 +660,21 @@ type Display struct {
 	Pixels                  []byte // DebugWidth*DebugHeight*BitsPerPixel/8 bytes
 }
 
+// palFrameHeight is the height of the frame VICE 3.10 grabs on PAL (and
+// PAL-N); NTSC frames are 263 lines high.
+const palFrameHeight = 312
+
+// DisplayTop is the first row of the 200-line display window in Pixels.
+// VICE 3.10 reports InnerY one line too late for a PAL frame (the window
+// starts on raster line 51, row InnerY-1 of the grab), while an NTSC frame
+// has it right. Use this instead of InnerY to cut out the picture.
+func (d Display) DisplayTop() int {
+	if d.DebugHeight == palFrameHeight && d.InnerHeight == 200 && d.InnerY >= 1 {
+		return int(d.InnerY) - 1
+	}
+	return int(d.InnerY)
+}
+
 // MaxDisplayBytes bounds a screen grab.
 const MaxDisplayBytes = MaxBody - 64
 

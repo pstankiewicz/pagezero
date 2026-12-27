@@ -211,6 +211,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_inc_read", data), true
 	case "sb_too_many_vars":
 		return s.tr.TF("sb_too_many_vars", data), true
+	case "sb_emit_long":
+		return s.tr.TF("sb_emit_long", data), true
+	case "sb_emit_reserved":
+		return s.tr.TF("sb_emit_reserved", data), true
+	case "sb_emit_keyword":
+		return s.tr.TF("sb_emit_keyword", data), true
 	case "sb_unassigned_n":
 		return s.tr.TF("sb_unassigned_n", data), true
 	case "sb_unassigned_s":
@@ -369,6 +375,12 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
+	case "bas_mem_over":
+		return s.tr.TF("bas_mem_over", data), true
+	case "bas_mem_low":
+		return s.tr.TF("bas_mem_low", data), true
+	case "bas_mem_top":
+		return s.tr.TF("bas_mem_top", data), true
 	}
 	return s.mcMessage(key, args)
 }

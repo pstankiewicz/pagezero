@@ -249,7 +249,7 @@ func readerOf(p *project.Project) func(string) (string, bool) {
 // fail is a message when the tests cannot run at all; prog is nil when the
 // target has nothing to test (not a PRG of assembler).
 func (c *cmd) testProgram(l *loaded, target, src string) (prog *asmtest.Program, files []string, probs []Problem, fail string, code int) {
-	if r := gutter.Assemble(gutter.Job{Project: l.p, Doc: src}); r != nil && r.OK() {
+	if r := gutter.Assemble(gutter.Job{Project: l.p, Doc: src, Profile: l.profile}); r != nil && r.OK() {
 		p := asmtest.FromZPAsm(r)
 		return &p, r.Files, nil, "", ExitOK
 	}

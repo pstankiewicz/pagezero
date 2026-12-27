@@ -14,14 +14,19 @@ import (
 // MaxScanNames bounds the names one Scan returns.
 const MaxScanNames = 20000
 
+// MaxScanStores bounds the store operands one Scan returns.
+const MaxScanStores = 256
+
 // MaxIncludes bounds the files one Scan names.
 const MaxIncludes = 64
 
 // Scan is what the target-wide checks need from one source file.
 type Scan struct {
-	Names    []string // labels and constants the file defines, sorted, without duplicates
-	Includes []string // the source files it includes, as written (slashes as in the text)
-	Illegal  bool     // it switches undocumented opcodes on for the assembler of d
+	Names    []string       // labels and constants the file defines, sorted, without duplicates
+	Includes []string       // the source files it includes, as written (slashes as in the text)
+	Consts   map[string]int // the constants (NAME = value) with a value the reader knows
+	Stores   []string       // distinct operands of its stores to a name or an address, at most MaxScanStores
+	Illegal  bool           // it switches undocumented opcodes on for the assembler of d
 }
 
 // ScanAsm reads the names, includes and CPU directive of an assembler source.
@@ -38,6 +43,28 @@ func ScanAsm(src []byte, d Dialect) Scan {
 		sc.Names = append(sc.Names, n)
 	}
 	sort.Strings(sc.Names)
+	for n, ls := range u.defs {
+		if len(ls) != 1 || u.lines[ls[0]].l.Constant == nil || len(sc.Consts) >= MaxScanNames {
+			continue
+		}
+		if v, ok := u.prog.Symbols[n]; ok {
+			if sc.Consts == nil {
+				sc.Consts = map[string]int{}
+			}
+			sc.Consts[n] = v
+		}
+	}
+	seen := map[string]bool{}
+	for i := range u.lines {
+		s := &u.lines[i]
+		if s.kind != kInstr || s.macro || !storeMnemonics[s.mn] && !rmwMnemonics[s.mn] || s.operand == "" || len(s.operand) > 64 {
+			continue
+		}
+		if len(sc.Stores) < MaxScanStores && !seen[s.operand] {
+			seen[s.operand] = true
+			sc.Stores = append(sc.Stores, s.operand)
+		}
+	}
 	sc.Illegal = u.enablesIllegal()
 	for i := range u.lines {
 		if len(sc.Includes) >= MaxIncludes {

@@ -10,6 +10,48 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-26
+
+### Added
+
+- MCP `basic_heap` has a `stack` object for a paused C64: SP, bytes used and free, the BASIC FOR and GOSUB frames with their lines and loop variables, and a note when under 16 bytes are free (a `?OUT OF MEMORY` then comes from the CPU stack, not the heap). `mark: true` fills the unused stack with a pattern, and a later call reports the lowest stack pointer reached (an estimate). Manual 3.5.
+- BASIC builds (C64, V2 and structured) estimate the memory left: program, 7 bytes per variable, arrays from `DIM` (non-constant sizes named unknown) against 38911 or the top of constant `POKE 55/56`. In the status line and as `basic_memory` in `build -json` and MCP `build`/`run`. Warns under 2048 free, errors when surely over. Strings not counted. Manual 7, 3.5.
+- MCP: `run` keeps VICE's normal sound like the IDE; `sound: false` starts it with `-sounddev dummy` (no audio device, but the SID stops, so SID random at $D41B returns constants). New tool `vice_log` gives VICE's last 200 lines (32 KiB). Setting `[emulator] sound_device = "none"` (Settings > VICE) does the same for the IDE. Manual 3.5.
+- MCP: the VICE the server started is closed when the client disconnects and after 30 minutes without a call (`pagezero mcp -idle-timeout MINUTES`, 0 = off). VICE you started yourself is never touched. Manual 3.5.
+- Game tests: `mem` takes a label of the build (`mem = "rendered_frames"`), assertions compare with `ne`, `ge`, `le` or `between = [low, high]` besides `eq`, `size = 1`, `2` or `4` reads a little-endian number, and a `[[poke]]` step with `frame`, `mem` and `bytes` writes memory before the frame's assertions. Errors name file, line and key; an unknown label gets the closest name. A `[[read]]` step (`frame`, `mem`, `length`) returns bytes in the MCP `game_test` result as `reads`: hex, plus the little-endian `word` for 2 bytes. Manual 10.1a, 3.5.
+- MCP `type`: `{stop}` presses RUN/STOP (the KERNAL's STOP flag, set while the program is at its STOP check) so BASIC breaks into direct mode; it combines as `{stop}{return}`, and `stop_pressed` says how many were taken. Manual 3.5.
+- MCP `run` has `video` (`pal` or `ntsc`): VICE starts in that standard (a running VICE with the other one is replaced) and the answer says the standard used. `build`, `test`, `run` and `game_test` have `profile` (`debug` or `release`, validated against the project's profiles). Manual 3.5.
+- MCP `screen` with `png` says where the picture came from: `source` (`vice` or `memory`) and, for a picture of a stopped program drawn from memory, a `note` that raster splits are not shown. Manual 3.5.
+
+### Fixed
+
+- The assembler check of `*+n` / `*-n` branches took time quadratic in the file (40000 lines 463 ms); it is linear now.
+- Game tests: `type` turns lower-case letters into the plain letter keys like MCP `type` (`type = "s"` gave `$73` in the keyboard buffer and the key was ignored; now `$53`, as for `"S"`). The `screen` assertion (and the recorder) reads `$DD00`/`$D018` from the I/O bank and the screen from RAM, so a program with I/O off (`$01` = `$34`) no longer looks in the wrong place. `size = 4` no longer overflows on a 32-bit int. Manual 10.1a.
+- MCP `game_test`: `duration_ms` is the real time per file (it was always 0) and in total; when a later target does not build, the rows of the files already run are kept and the failed build is a row. Manual 3.5.
+- MCP `basic_heap` with `mark: true` is refused for a machine code program (it would overwrite the low stack page, where loaders and tables may live); BASIC programs are marked as before. Manual 3.5.
+- `vars.toml`: the error for a name used twice says that names are global over all groups, also exclusive ones (one symbol per name in the include file), and the manual says so. Manual 8.13.
+- Assembler check "called with JSR but runs on into ...": a comment with `@fallthrough`, `falls through`, `fall through` or `fallthrough` on the routine's last code line (or the comment lines below it) marks the run-on as intended and silences it. Manual 7.
+- Unit tests: a routine in RAM under a ROM that is switched on (`$A000` and above, `$01` = `$37`) fails at once and names the ROM and the fix (`mem[$01]=$35` as start value), instead of "an endless loop?". Manual 10.1.
+- Game tests: `target` in a test file works in MCP `game_test` (each file is built and run on its own target; a call that names another target gives an error row), and the IDE refuses a test whose target is not the one last built. The `screen` assertion reads the text screen where `$DD00` and `$D018` put it, not always `$0400`. Manual 10.1a, 3.5.
+- MCP `set_breakpoint` on a `.sbas` `sub` line (or any line without code) never stopped yet said `set: true`. After a build of that file it moves a `.sbas` line to the next line with code in the same SUB (`line`, `requested_line`, `warning`); other lines are set as given, with a `warning` when the build shows no code there. It never refuses, and a file the last build did not contain or that changed since is not checked. `run` lists breakpoints without code as `unresolved_breakpoints`. Manual 3.5.
+- MCP: the first call that finds the emulator gone says why: exit status or signal, who closed it (idle timeout, `stop`), VICE's last output and the last known pc. `type` with `wait: "read"` waits for its hooks to leave VICE before it lets the program go. Manual 3.5.
+- MCP `screen` with `png` of a running PAL program was cut one raster line too low (row 0 was line 52, row 199 the border): VICE 3.10 reports the display window one line late on PAL. Also fixes the animated capture. NTSC was right. Manual 3.5.
+- MCP `answer_keys` checks `until_text` before it feeds each answer: when the text is already on the screen at the next GET or INPUT, it stops with the program waiting and that key not given (it used to answer one wait too many). Manual 3.5.
+- MCP `answer_keys` no longer returns while the program is still handling the last key: after the last answer it waits for the program to wait for input again (up to 3 s) instead of trusting a screen quiet for 0.4 s, which a BASIC program computing without printing passed, so the next call found one more turn done. Keys of the last answer that the program has not read are taken out of the buffer at return (not while the KERNAL is taking a key from it, which could overwrite memory: they stay then), `answers` counts only answers read in full, the result has `buffer_left`, and the program is no longer left stopped at a hook breakpoint after the call: the tool returns once it runs again, as `type` with `wait: "read"` or `{stop}` does. Manual 3.5.
+- Structured BASIC: a variable that shares its name with a SUB (`title$` and `sub title`) was left unshortened in the listing, and BASIC read `title$` as `TI$`. It is shortened now. A final check makes a written variable name over 2 characters, a reserved one (TI, TI$, ST) or one with a keyword inside an error.
+- Structured BASIC: `DS` and `DS$` are reserved only on BASIC 3.5, 7.0 and 65, so a C64 program with `ds` or `dist` builds again. Reserved-name message no longer lists the wrong names. Manual 7.
+- BASIC memory: arrays after a `CLR`, behind an `IF`/`GOTO`, or a second `POKE 56` give a warning, never the build error. The status line says "over by N". MCP `vice_log` shows the VICE started last, also after a failed start; the sound device row says it applies at the next VICE start.
+- Assembler check "nothing can run it": a `bne *+5` / `jmp *-n` that reaches the line, and consecutive `jmp` lines (a jump table), no longer give the info. Manual 7.
+- MCP `asm_info` gives the line and column of an error, and a hint for a local label starting with a digit (`@1`; use `@a1`, `@_1`, or `_name` in 64tass). Manual 3.5.
+- Assembler: a handler that is a lone `rti` gets no "CIA interrupt not acknowledged" warning, and NMI handlers (vectors $0318 and $FFFA) are not checked as IRQ handlers. The check also knows constants (`CIA1_ICR = $dc0d`) and stores to the CIA interrupt register made in other files of the target, and a handler that acknowledges the VIC ($D019) is never asked for $DC0D.
+- MCP `build` with `warnings: "summary"`: hex addresses in a kind stay whole (`$DC0D`, not `$DCND`).
+- The error for an invalid segment name now lists the allowed characters. Manual 8.2.
+
+### Changed
+
+- MCP `type`: `{stop}` without the debugger or on the VIC-20 is refused; up to 1.10.2 it put a PETSCII 3 into the keyboard buffer, which programs do not read as RUN/STOP. The message says to run with `debug: true`, and `{$03}` still types the PETSCII 3. Manual 3.5.
+- The BASIC check "LIST shows N characters" (a line over the 80 the C64 screen editor takes) is a warning, not an info, in the problems and over MCP (`warning_counts.warning`). Manual 3.5.
+
 ## [1.10.2] - 2026-12-26
 
 ### Fixed

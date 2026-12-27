@@ -3,12 +3,14 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"pagezero/internal/cli"
 	"pagezero/internal/debugger"
+	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 )
 
@@ -171,6 +173,21 @@ var toolType = &tool{
 			return errResult("The type tool feeds the KERNAL keyboard buffer of the C64 and the VIC-20 only.")
 		}
 		ctl := s.controller()
+		if _, stops := splitStop(a.Text); stops > 0 {
+			// Up to 1.10.2 {stop} put a PETSCII 3 into the buffer, which a
+			// program does not read as RUN/STOP; {$03} still does that.
+			if mach != "c64" {
+				return errResult("{stop} presses RUN/STOP on the C64 only: VICE gives no key matrix input, so on other machines " +
+					"it cannot be pressed. To put a PETSCII 3 into the keyboard buffer (what {stop} typed before 1.10.3), type {$03}.")
+			}
+			if ctl.Debug() == nil {
+				return errResult("{stop} presses RUN/STOP through the debugger: call run with debug true, then type {stop} again. " +
+					"To put a PETSCII 3 into the keyboard buffer (what {stop} typed before 1.10.3), type {$03}.")
+			}
+			if r := s.stoppedRefusal(); r != nil {
+				return r
+			}
+		}
 		if a.Wait == "read" {
 			if mach != "c64" {
 				return errResult("wait \"read\" works on the C64 only (it uses the C64 KERNAL's addresses).")
@@ -208,35 +225,76 @@ var toolType = &tool{
 			return errResult("The program has not started yet (the autostart has not run it), so typing now would spoil the autostart. " +
 				"Wait with wait_for_screen, or call stop and run again if the program never starts.")
 		}
-		typed := 0
-		var feedErr error
+		parts, stops := splitStop(a.Text)
+		if stops == 0 {
+			parts = []string{a.Text}
+		}
 		seen := s.intr.Load()
-		next := time.Time{}
-		s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
-			if typed == len(keys) || s.intr.Load() != seen || feedErr != nil {
-				return true
+		total, typed, stopsDone := 0, 0, 0
+		var feedErr error
+		var stopMsg string
+		for pi, part := range parts {
+			pk, err := petsciiKeys(part)
+			if err != nil {
+				return errResult("Cannot type the text: " + err.Error() + ".")
 			}
-			if time.Now().Before(next) {
-				return false
+			if stops == 0 {
+				pk = keys
 			}
-			next = time.Now().Add(40 * time.Millisecond)
-			feedErr = ctl.WithHalted(func(h debugger.Halted) error {
-				k, err := feedKeys(h, keys[typed:])
-				typed += k
-				return err
-			})
-			if typed < len(keys) {
-				if d := ctl.Debug(); d != nil && d.Status().Stopped() {
-					return true // a stopped program does not empty the buffer
+			total += len(pk)
+			got := 0
+			next := time.Time{}
+			s.wait(ctx, time.Duration(a.Timeout)*time.Second, func() bool {
+				if got == len(pk) || s.intr.Load() != seen || feedErr != nil {
+					return true
 				}
+				if time.Now().Before(next) {
+					return false
+				}
+				next = time.Now().Add(40 * time.Millisecond)
+				feedErr = ctl.WithHalted(func(h debugger.Halted) error {
+					k, err := feedKeys(h, pk[got:])
+					got += k
+					return err
+				})
+				if got < len(pk) {
+					if d := ctl.Debug(); d != nil && d.Status().Stopped() {
+						return true // a stopped program does not empty the buffer
+					}
+				}
+				return got == len(pk) || feedErr != nil
+			})
+			typed += got
+			if feedErr != nil || got < len(pk) || s.intr.Load() != seen {
+				for _, rest := range parts[pi+1:] {
+					if rk, err := petsciiKeys(rest); err == nil {
+						total += len(rk)
+					}
+				}
+				break
 			}
-			return typed == len(keys) || feedErr != nil
-		})
+			if pi < stops {
+				ok, msg := s.pressStop(ctx, ctl, ctl.Debug(), seen)
+				if !ok {
+					stopMsg = msg
+					for _, rest := range parts[pi+1:] {
+						if rk, err := petsciiKeys(rest); err == nil {
+							total += len(rk)
+						}
+					}
+					break
+				}
+				stopsDone++
+			}
+		}
 		if feedErr != nil {
+			if errors.Is(feedErr, ide.ErrNoSession) {
+				return errResult(s.withGone("No program is running. Call run first."))
+			}
 			return screenError(feedErr)
 		}
-		out := map[string]any{"typed": typed, "left": len(keys) - typed}
-		if a.Wait == "read" && typed == len(keys) {
+		out := map[string]any{"typed": typed, "left": total - typed}
+		if a.Wait == "read" && typed == total {
 			ok, werr := s.waitForKeyWait(ctx, ctl, ws, time.Duration(a.Timeout)*time.Second-time.Since(began), seen)
 			if werr != nil {
 				return werr
@@ -244,9 +302,19 @@ var toolType = &tool{
 			out["waiting"] = ok
 			if !ok {
 				out["message"] = "The program did not wait for a key again in time (it may read the keyboard matrix, or run on)."
+				if n := s.goneNote(ctl); n != "" {
+					out["message"] = n
+					out["emulator_ended"] = true
+				}
 			}
 		}
-		if typed < len(keys) {
+		if stops > 0 {
+			out["stop_pressed"] = stopsDone
+			if stopMsg != "" {
+				out["message"] = stopMsg
+			}
+		}
+		if typed < total && stopMsg == "" {
 			why := "The program did not read the keyboard buffer in time"
 			if d := ctl.Debug(); d != nil && d.Status().Stopped() {
 				why = "The program is stopped, so the buffer does not empty: call resume and type the rest"

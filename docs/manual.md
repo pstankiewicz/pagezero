@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.2. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.3. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -489,6 +489,15 @@ There is no network listener. The server ends, and VICE with it, when the
 agent closes the pipe, when the agent program ends, or on Ctrl+C. Standard
 output carries the protocol only; messages for you go to standard error.
 
+**VICE ends with the session.** The VICE that this server started is closed
+when the client disconnects (the input ends, or the server gets Ctrl+C or a
+termination signal), and after an idle time with no tool call. The idle time is
+30 minutes; `pagezero mcp -idle-timeout 10 /path/to/project` sets it in
+minutes, and `-idle-timeout 0` turns it off. A call in progress is never cut,
+the server itself stays up, and the next `run` starts VICE again. A VICE you
+started yourself is never touched. After a hard kill of the server (SIGKILL)
+macOS cannot tie VICE to it; the next start reaps such an orphan.
+
 **Register it in Claude Code:**
 
     claude mcp add pagezero -- /path/to/pagezero mcp /path/to/project
@@ -515,6 +524,11 @@ except `project_info`, `memory_doc` and `asm_info` (they read no project file
 and run nothing) returns an error that says: open the folder in PageZero
 and choose `File > Trust Project Folder`, then call the tool again. The server
 never trusts a folder by itself, and the agent has no tool for it.
+
+**VICE's monitor ports.** While PageZero runs VICE, its monitor ports (the binary
+monitor and the text remote monitor) belong to PageZero. A second client, such as
+`nc` on the remote monitor port, gets no answer and hangs. Agents use `screen`,
+`read_memory`, `write_memory` and the other tools instead.
 
 **Tools.**
 
@@ -543,7 +557,14 @@ never trusts a folder by itself, and the agent has no tool for it.
   replaced text is not kept, so read the file first when it matters.
 - `build` and `test`: the same code as `pagezero build` and `pagezero test`
   ([section 3.4](#34-command-line)); the result has the problems as a list with
-  file, line, column, severity and message. Errors are always listed. The
+  file, line, column, severity and message. Errors are always listed. A BASIC V2
+  or structured BASIC build for the C64 (and `run`, when it built) also gives
+  `basic_memory`: `{program, variables, arrays, free, limit, unknown,
+  strings_counted: false}`, the estimate of the BASIC memory left, in bytes
+  ([section 7](#7-languages-and-tools)); `unknown` names the arrays whose `DIM` sizes
+  are not numbers, `top_assumed` and `top_moved` appear when the program
+  pokes the top of BASIC. Under 2048 bytes free is a warning, below zero an
+  error. The
   warnings of `build` and `run` come as counts by kind by default
   (`warning_counts`, and `warning_summary`: each kind with its severity,
   count and first place, at most 30 kinds, a kind being the text before the
@@ -557,7 +578,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   breakpoints.
 - `memory_doc`: the documentation of an address (as the hover in the editor
   shows it). `asm_info`: assembles up to 16 KiB of 6502 code with the built-in
-  assembler and reports bytes and cycles of every instruction.
+  assembler and reports bytes and cycles of every instruction. An error comes
+  with its line and column; a local label starting with a digit (`@1`) gets a hint
+  (the name must start with a letter or `_`).
 - Which target. `pagezero.toml` has no default-target setting, so a call with
   no `target` takes the first target. `run` says so: with more than one target
   its answer has `other_targets` and a `target_note`, and `target` is the one
@@ -568,7 +591,22 @@ never trusts a folder by itself, and the agent has no tool for it.
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
 - `run` builds and starts the program in VICE under the debugger (`debug`
-  false: a plain run; `warp` true takes the speed limit off through the
+  false: a plain run; VICE keeps its normal sound like the IDE, so the SID runs.
+  With `sound` false VICE gets `-sounddev dummy`: it opens no audio device and
+  cannot print "Cannot initialize SID engine", but the dummy device does not
+  clock the SID, so SID random numbers (oscillator 3 at `$D41B`) and other SID
+  reads (the envelope at `$D41C`) return constants.
+  `video` (`"pal"` or `"ntsc"`) starts VICE in that standard instead of the
+  IDE setting (Machine > Video); a running VICE with the other standard is
+  replaced, and the answer's `video` says the standard used (the MCP `run`
+  uses VICE only, not the built-in emulator). `profile` (`"debug"` or
+  `"release"`, an unknown name is an error that lists the project's
+  profiles) picks the build profile for `build`, `test`, `run` and
+  `game_test`; without it a run under the debugger builds with debug and the
+  others with the project's `default_profile`. The `run` answer has `profile`.
+  `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
+  ended, so such messages are visible; the setting `[emulator] sound_device`
+  does the same for the IDE; `warp` true takes the speed limit off through the
   monitor once the program is loaded, until a run with `warp` false or `stop`;
   the built-in emulator is not driven by MCP; `ti` sets the jiffy clock `TI`
   (0 to 5183999, or `"random"`) before the program starts, so that
@@ -600,8 +638,9 @@ never trusts a folder by itself, and the agent has no tool for it.
   groups of whole bytes, so `1 2` is refused, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
   the I/O area; it works on a running program, which is halted for the write
   and goes on, and on a stopped one, which stays stopped; the answer has the
-  bytes read back; it needs `run` first, refuses a range past `$FFFF`, and
-  game test files have no poke step yet), `set_breakpoint` and `clear_breakpoint` (an address or a
+  bytes read back; it needs `run` first and refuses a range past `$FFFF`; a
+  game test file prepares memory with a `[[poke]]` step, see
+  [section 10.1a](#101a-game-tests-recorded-input)), `set_breakpoint` and `clear_breakpoint` (an address or a
   file and a line; they may be set before `run`), `step` (into, over, out) and
   `wait_stop` (up to 30 seconds). One program runs at a time.
 - Knowing when a BASIC program has finished: `run` with `stop_at_ready`
@@ -654,7 +693,12 @@ never trusts a folder by itself, and the agent has no tool for it.
   the stop at READY) is drawn from the memory the VIC reads now (screen RAM,
   colour RAM, the registers and the character set, from RAM or from the
   character ROM of your VICE; raster effects that change things mid-frame do
-  not show), so it always matches the text.
+  not show), so it always matches the text. The answer has `source`
+  (`vice` for the picture of a running program, `memory` for the drawn one)
+  and, for the drawn one, a `note` that says raster splits are not shown
+  (take the picture while the program runs for those). The running picture
+  is the 320x200 display window: row 0 is raster line 51 and row 199 the
+  last text line, on PAL and NTSC.
 - `wait_for_screen`: waits (1 to 600 seconds) until a text shows on the
   screen, in any letter case, also when it wraps to the next row; it reads
   the screen about five times a second. The text is matched against the
@@ -705,6 +749,30 @@ never trusts a folder by itself, and the agent has no tool for it.
   would spoil the autostart's RUN. On a stopped program that has started,
   `type` puts up to ten keys into the buffer and says to call `resume` for the
   rest; `wait: "read"` is refused there.
+  `{stop}` presses RUN/STOP, not a PETSCII 3. VICE's monitor has no key matrix
+  input, so the tool stops the program at the KERNAL's STOP check (`$F6ED`,
+  the target of the STOP vector at `$0328`), sets the STOP flag `$91` to
+  `$7F` (what the keyboard scan sets while the key is down) and lets the
+  program go on: BASIC breaks into direct mode with `BREAK IN`, where you can
+  set variables by name. It works on the C64 under the debugger, on a running
+  program, and combines with other keys (`{stop}{return}`). Without the
+  debugger, or on the VIC-20, `{stop}` is refused (run with `debug: true`);
+  up to 1.10.2 it put a PETSCII 3 into the buffer, which `{$03}` still does. `stop_pressed`
+  counts the presses; when the program does not call STOP within 3 s (it reads
+  the matrix itself, or has its own STOP vector) the key is not pressed and
+  `message` says so.
+- When the emulator is gone (it exited, crashed, or this server closed it after
+  the idle time or with `stop`), the first call that needs it says so: the
+  exit status or signal, who ended it, VICE's last output lines and the last
+  pc a tool reported. `vice_log` has the whole tail.
+- `set_breakpoint` on a `.sbas` line with no code in the last build (a `sub`
+  line, a comment, a blank line) puts the breakpoint on the next line with
+  code in the same SUB (`line` and `requested_line` say so, with a `warning`).
+  It never refuses a line: any other line without code is set as given with a
+  `warning`, and a file the last build did not contain (another target, a new
+  file) or that changed since is not checked at all. Before the first build
+  nothing is known: the breakpoint is kept, and `run` lists the ones without
+  code as `unresolved_breakpoints`.
 - `answer_keys`: answers every wait for a key of the running program with
   keys from a list (items in the notation of `type`, one for each wait,
   cycled; an INPUT needs `{return}`), until `until_text` shows on the screen,
@@ -715,23 +783,42 @@ never trusts a folder by itself, and the agent has no tool for it.
   machine code that calls GETIN, also a polling loop, which is answered on
   every poll) and at the wait loop of the keyboard input line (`$E5D4`,
   INPUT, only while a program runs: the READY prompt is never answered). At
-  each stop it feeds the next item and lets the program go on, so every wait
+  each stop it first checks `until_text` and, if it is on the screen, ends
+  with the program left waiting and that item not given; else it feeds the next item and lets the program go on, so every wait
   costs a stop: use it with `run` `warp`. A program that reads the keyboard
   matrix (most games) never waits there. The answer has the reason it ended
   (`until_text`, `max_answers`, `timeout`, `stopped` when something else
   stopped the program, `interrupted`), the counts and the screen (rows with
   text). Your own breakpoint at one of the two addresses makes it refuse.
   After the last answer it waits (up to 3 seconds) until the program waits for
-  input again or the screen has been quiet for 0.4 seconds, so the screen
-  shows the last key's result. If the program stopped meanwhile (a breakpoint,
-  READY, an error) the reason is `stopped` with its `state`; if only the screen
-  kept changing, `message` says it may be from before the last key ran.
+  input again, so the screen shows the last key's result; a quiet screen is
+  not taken as done, since a program can compute for a while without
+  printing. If the program stopped meanwhile (a breakpoint, READY, an error)
+  the reason is `stopped` with its `state`; if it did not wait for input
+  again in time, `message` says the screen may be from before the last key
+  ran. No key the tool fed is left unread when it returns: keys of the last
+  answer that the program has not read (the time ran out, `until_text`
+  showed, the program stopped or never asked again) are taken out of the
+  keyboard buffer, except while the KERNAL is in the middle of taking a key
+  from it (changing the buffer then could overwrite memory): then they stay
+  and `buffer_left` shows them. `answers` counts only answers the program
+  read in full, `unfed_keys` the keys of the last answer it did not get, and
+  `buffer_left` is what is still in the keyboard buffer, in the notation of
+  `type` (empty when nothing is). The hooks are out before the program is let go, and the
+  tool returns only once the program runs again, so it is never left stopped
+  at one of them (the same holds for `type` with `wait: "read"` or `{stop}`).
 - `game_test`: builds the target and replays the game tests
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  Each file runs on the target it names with `target` (built once per target);
+  a file without one runs on the target of the call, or the first. If the call
+  names a target, a file that names another one is an error row. Assertions
+  may name memory by a label of the build and compare with more than equality,
+  `[[poke]]` steps write memory and `[[read]]` steps return bytes (section 10.1a); an unknown label, a bad
+  combination or a value out of range is an error row naming the file, line and key.
   A BASIC program with no SYS line (`entry = "basic"` in the test, or
   nothing given) is loaded as `LOAD` does and started with `RUN`; see
   [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
@@ -841,6 +928,16 @@ never trusts a folder by itself, and the agent has no tool for it.
   add up to `STREND`. The answer has the pointers, counts and sizes by type,
   the string area in use, the free bytes, and the first 20 problems with
   addresses. It is meant for a program that hangs in BASIC's garbage collection.
+  The answer also has a `stack` object for the 6502 stack (`$0100`-`$01FF`) of
+  a paused program: `sp`, `used_bytes`, `free_bytes`, and for BASIC V2 the FOR
+  and GOSUB frames (innermost first, each with its BASIC line, a FOR with its
+  variable name and a negative step), found by tiling the bytes above SP up to
+  `$01FB`; a frame that fails the checks is not listed. Under 16 free bytes a
+  `note` says that a `?OUT OF MEMORY` comes from the stack, not the heap.
+  `mark: true` fills the unused stack (`$0110` up to 8 bytes below SP) with
+  `$55`; resume, and a later `basic_heap` has `stack.low_water` with the lowest
+  stack pointer reached since. That is an estimate: a byte the program wrote
+  with `$55` itself counts as untouched, and the mark stops at `$0110`.
   Every stop report (`pause`, `wait_stop`, `step`) of a C64 in a ROM routine
   also has `rom_routine` (`GARBAG $B526`; not for a cartridge target) and, when
   BASIC runs, `basic_line` (CURLIN, `$39`/`$3A`). Slow reads leave them out.
@@ -1100,6 +1197,16 @@ PageZero. The full list is in `CHANGELOG.md`.
 - 1.10.2 (2026-12-26): MCP `write_memory` and `basic_heap`, ROM routine and
   BASIC line in stops, BASIC-only calls pick the BASIC target, long VICE
   monitor lines in profiles, and `answer_keys` waits for the last key.
+- 1.10.3 (2026-12-26): structured BASIC no longer writes a long variable name
+  next to a SUB of the same name, the BASIC memory estimate at build, a LIST
+  line over 80 characters is a warning, and MCP `vice_log`, the sound device
+  setting with `sound`, and an idle timeout. Also `basic_heap` with a `stack`
+  report and `mark`, `type` with `{stop}`, `run` with `video`, `profile` for
+  build, test, run and game_test, `png` screens that say their `source`, game
+  tests with labels, `ne`/`ge`/`le`/`between`, `size`, `[[poke]]` and `[[read]]`
+  steps and `target` per file (and `type` reads letters of either case as the
+  plain letter keys), the first-call reason when VICE is gone, and
+  `answer_keys` that stops before an answer it should not give.
 
 
 ## 4. A first session
@@ -1495,6 +1602,7 @@ video = "pal"                 # "pal" (default) or "ntsc", for VICE and the buil
 warp_until_start = false      # run at full speed until the program has started
 confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
+sound_device = "default"      # "none": VICE gets -sounddev dummy and opens no audio device
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
 run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator
@@ -1990,6 +2098,35 @@ tooltip says how many source lines share it. The BASIC line profile
 line. MCP agents read the same numbers with `basic_cost`
 ([section 3.5](#35-ai-agents-mcp)).
 
+**BASIC memory estimate.** A build of a BASIC V2 or structured BASIC target
+for the C64 estimates how much BASIC memory the program leaves, so that
+`?OUT OF MEMORY` shows up at build time. Free memory is 38911 (the room from
+`$0801` to the top of BASIC at `$A000`) minus the program (the PRG without its
+2-byte load address), minus 7 bytes for every distinct simple variable (names
+are told apart by their first two letters and the `$` or `%` suffix; `TI`,
+`TI$` and `ST` take nothing; `DS` and `DS$` are ordinary here), minus the arrays. An array from a `DIM` with
+number sizes takes 5 + 2 per dimension + elements * 5 (`%`: 2, `$`: 3); an
+array used with no `DIM` is counted as 10 (11 elements) per dimension. A `DIM`
+whose size is not a plain number (`DIM A(N)`, `DIM A(2*3)`) counts its header
+only and its name goes in the `unknown` list. String data is not counted:
+its size is only known when the program runs. The status line says about how
+much is free and a warning appears under 2048 bytes free. It is an error (the
+build fails, no program is written) only when it is sure: the program text
+alone is over the limit, or the sum is negative with the top known, no array
+`DIM`med twice, no `CLR` after a `DIM`, no `DIM` behind an `IF`, `GOTO`,
+`GOSUB`, `ON`, `END`, `STOP`, `RUN` or `RETURN`, and the implicit arrays left
+out. Any other negative sum (an unreadable top, a second `POKE` of 55 or 56,
+arrays that may not exist together, or only the implicit arrays) is the
+warning, worded as an estimate. `DS` and `DS$` count as variables on the C64. A program that sets
+the top of BASIC with constants (`POKE 56,128` and `POKE 55,0`) is measured
+against that top; a `POKE 55` or `56` with a value the build cannot read
+gives an info that the estimate assumes the default top. Another start address
+in the target (`basic_start`) moves the limit with it. Other machines and
+dialects (Simons' BASIC, TSB, BASIC 3.5/7.0, X16, BASIC 65, MOSpeed) have no
+estimate. The same numbers come in `pagezero build -json` and in the MCP
+`build` and `run` answers as `basic_memory`
+([section 3.5](#35-ai-agents-mcp)).
+
 **Keeping debug code out of a release listing.** An `if` whose condition is a
 constant costs nothing: the compiler decides it and emits no test. With
 `const debug = 0` the block below leaves no trace in the numbered listing; with
@@ -2070,6 +2207,13 @@ loop needs a test before it when the value can be too small
 `for to = 1 to 3`) is an error at the name: "LOG is a BASIC keyword and cannot
 be a variable name". Long names that only contain a keyword (`score`, `tofu`)
 are fine, because every long name becomes a short BASIC name of its own.
+A variable may share its name with a SUB, PROC or label (`title$` and
+`sub title`); both are still shortened. As a last check on the listing, every
+variable name the compiler writes must be at most two characters, must not be
+a reserved variable (`TI`, `TI$`, `ST`; `DS` and `DS$` are ordinary on the C64
+and reserved only on BASIC 3.5, 7.0 and 65) and must not contain a keyword; a
+violation is an error that names the source variable, its file and line, and
+the name written. Structured BASIC has no long-name output option.
 
 **DIM and subroutines.** The "DIM after its use" warning follows the order
 the program runs: a use inside a `sub`, `proc` or `function` body does not
@@ -2166,7 +2310,12 @@ Assembler: a branch out of range (the fix inverts the branch and adds a
 `jmp`), pointers at `$FF` and `jmp ($xxFF)`, an absolute operand for a zero
 page address, a 16-bit immediate (`lda #$1234`), a missing `#`, writes to
 read-only registers, unused I/O addresses and ROM, a `jsr`ed subroutine with
-no `rts`, stack imbalance, duplicate and undefined labels, unreachable code,
+no `rts` (a comment with `@fallthrough`, `falls through`, `fall through` or
+`fallthrough` on its last code line, or on the comment lines just below it,
+says the run-on into the next routine is meant and silences the warning:
+`lda #1 ; @fallthrough`), stack imbalance, duplicate and undefined labels, unreachable code (not reported after a branch
+or `jmp` to `*+n` or `*-n` that reaches the line, nor between consecutive `jmp`
+lines of a jump table),
 interrupt handlers that do not save the registers, do not acknowledge the
 interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
@@ -2918,7 +3067,8 @@ documented, so nothing is loaded from the disk.
 *What the build checks and refuses.* One source file only (the resident
 compiler has no include). Blank lines and the blanks around a line are
 dropped (a blank line would end the editor's numbering). A line over 80
-characters including its number does not fit the C64 screen editor. The
+characters including its number does not fit the C64 screen editor: the
+problem list shows it as a warning (`warning_counts.warning` over MCP). The
 characters `{ } | ~` and the backtick have no key on a C64 and are errors.
 Letters are typed with their case swapped: the system starts in lower case
 mode, and the keyboard feed of VICE types an upper case letter as the
@@ -3009,6 +3159,9 @@ name = "code"
 start = 0x0810
 size = 0x2000                 # optional
 ```
+
+A segment name may use letters, digits, `.`, `_` and `-` only (no spaces), at most
+64 characters, and may not start with `.` or `-`; `"zero page"` is invalid, `zero_page` is fine.
 
 Other keys of a target:
 
@@ -3674,7 +3827,11 @@ address = 0xFB                # optional: a fixed address
   kept and an Info says so. `ram` variables go into `ram_start`-`ram_end`.
 - **Groups.** Variables of groups named in `exclusive` may share addresses
   with variables of another group of the list (two game modes that never run
-  at once, like overlays); all others never overlap.
+  at once, like overlays); all others never overlap. Names are global: a name
+  can be used once over all groups, also in groups that are exclusive, because
+  the include file holds one equate per name and no scope separates two groups.
+  A module that replaces another one needs new names (`kernel_nv`, `render_nv`)
+  or a shared variable that both use.
 - **Include files.** Before every build PageZero writes the files again, but
   only when their text changed, so the incremental build is not disturbed.
   One assembler dialect gives `build/gen/vars.inc`; several give
@@ -4277,9 +4434,9 @@ The one exception is the menu bar on a Mac, which is the system's.
     spellings of the same variable change too (`SC` and `SCARE` are one
     variable). A new name must be letters and digits, start with a letter, hold
     no keyword (`SCORE` holds `OR`) and not be the variable of another name in
-    the project (same first two letters, suffix and array); `TI`, `TI$`, `ST`
-    and `DS` are the system's and are refused (on the X16 `TI`, `TI$` and `ST`;
-    in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts
+    the project (same first two letters, suffix and array); `TI`, `TI$` and
+    `ST` are the system's and are refused (in BASIC 3.5 and 7.0 also `DS` and
+    `DS$`; in BASIC 65 also `DS`, `DS$`, `EL`, `ER` and `DT$`). One undo step puts
     everything back. In the X16 and BASIC 65 dialects the words of that BASIC
     count as keywords (`MODE` holds `MOD` on the X16), `$FF` and `%1010` are
     numbers and not variables, and a name next to `&` or `@`, or running on from
@@ -5640,6 +5797,12 @@ the start values, `expect` and the checks:
 - Keywords may be in any case; blanks around `=`, `,`, `<=` are allowed; a `;`
   after the items starts a comment.
 - A test without `expect` only checks that the routine returns.
+- A routine at `$A000` or above lies under a ROM that is switched on at the
+  start (`$01` is `$37`): BASIC `$A000-$BFFF`, I/O or the character ROM
+  `$D000-$DFFF`, KERNAL `$E000-$FFFF`. The test fails at once and names the ROM;
+  switch it off with a start value for `$01`:
+  `; @test "draws" call draw mem[$01]=$35 expect a=$07`
+  (`$35`: RAM under BASIC and KERNAL, I/O visible; `$34`: all RAM).
 
 **How a test runs.** The program is assembled with the built-in assembler,
 with your unsaved changes, and loaded into a fresh 64 KB memory for every test.
@@ -5683,6 +5846,27 @@ replayed in VICE and the Problems panel shows the frame and the difference of a
 failed assertion. The format, the method and the limits are in
 [game-tests.md](https://github.com/pstankiewicz/pagezero/blob/main/docs/game-tests.md).
 Caps are in `[gametest]` of the settings.
+
+In a test file, `mem` is an address or a label of the build (`mem =
+"rendered_frames"`; the labels of the last build in the IDE, of the file's
+target in MCP). Besides `eq`, a `mem` or `reg` assertion may use exactly one of
+`ne`, `ge`, `le` or `between = [low, high]` (numbers; `$` and `0x` forms work
+in `eq`), and `size = 1`, `2` or `4` reads memory as a little-endian number of
+that many bytes (default 1); `eq` with `size` is one number, without it the
+bytes as before. A `[[poke]]` step with `frame`, `mem` and `bytes = [0..255,
+...]` writes memory at that frame, before the frame's assertions. A `[[read]]`
+step with `frame`, `mem` and `length` (default 1) compares nothing and returns
+the bytes: MCP `game_test` gives per file `reads` in order, each with `frame`,
+`mem`, `address`, `hex` and, for `length = 2`, `word` (little-endian). Use `ge`
+and `le` for minimum and maximum (there are no `min` and `max`). `target`
+names the target the test is for: MCP `game_test` builds and uses it; the IDE
+refuses a test whose target is not the one last built. A `type` input reads text as the MCP `type` tool does: a letter of either
+case is the plain letter key (`type = "s"` and `"S"` both put PETSCII `$53` in
+the keyboard buffer), a new line is Return. The `screen` assertion reads
+`$DD00` and `$D018` from the I/O side and the screen from RAM, so it also
+works when the program has I/O switched off. Errors name the file,
+line and key. The `screen` assertion reads the text screen where the program
+put it ($DD00 bank bits, $D018 screen bits), not always at $0400.
 
 ### 10.2 The 6502 scratchpad
 

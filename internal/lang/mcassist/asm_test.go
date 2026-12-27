@@ -181,6 +181,10 @@ func TestAsmSubroutines(t *testing.T) {
 		{"runs into data", "  jsr sub\n  rts\nsub: lda #1\n  sta $d020\ntable: !byte 1,2\n", ACME, false, CodeNoRTS, []int{4}},
 		{"runs into the next sub", "  jsr a\n  jsr b\n  rts\na: lda #1\nb: lda #2\n  rts\n", ACME, false, CodeNoRTS, []int{4}},
 		{"has rts", "  jsr sub\n  rts\nsub: lda #1\n  rts\n", ACME, false, CodeNoRTS, nil},
+		{"fallthrough tag", "  jsr a\n  jsr b\n  rts\na: lda #1 ; @FallThrough\nb: lda #2\n  rts\n", ACME, false, CodeNoRTS, nil},
+		{"falls through words", "  jsr a\n  jsr b\n  rts\na: lda #1 ; falls through\nb: lda #2\n  rts\n", ACME, false, CodeNoRTS, nil},
+		{"fall through line below", "  jsr a\n  jsr b\n  rts\na: lda #1\n  ; fall through to b\nb: lda #2\n  rts\n", ACME, false, CodeNoRTS, nil},
+		{"other comment still warns", "  jsr a\n  jsr b\n  rts\na: lda #1 ; sets a\nb: lda #2\n  rts\n", ACME, false, CodeNoRTS, []int{4}},
 		{"ends with jmp", "  jsr sub\n  rts\nsub: lda #1\n  jmp other\nother: rts\n", ACME, false, CodeNoRTS, nil},
 		{"branch past an early rts", "  jsr sub\n  rts\nsub: lda #1\n  beq out\n  rts\nout: nop\n  rts\n", ACME, false, CodeNoRTS, nil},
 		{"macro in the body is silent", "  jsr sub\n  rts\nsub: lda #1\n  +mac\n", ACME, false, CodeNoRTS, nil},
@@ -209,6 +213,12 @@ func TestAsmUnreachable(t *testing.T) {
 		{"macro call ends it", "  rts\n  +mac\n  lda #1\n", ACME, false, CodeUnreachable, nil},
 		{"branch is no end", "  bne x\n  lda #1\nx: rts\n", ACME, false, CodeUnreachable, nil},
 		{"inside a macro", "!macro m {\n  rts\n  lda #1\n}\n", ACME, false, CodeUnreachable, nil},
+		{"star jumps over jmp", "start lda #1\n  bne *+5\n  jmp start\n  rts\n", ACME, false, CodeUnreachable, nil},
+		{"star hex and blanks", "  bne * + $05\n  jmp x\n  rts\nx: rts\n", ACME, false, CodeUnreachable, nil},
+		{"star backward", "  nop\n  jmp x\n  bne *-3\n  rts\nx: rts\n", ACME, false, CodeUnreachable, []int{3}},
+		{"jump table", "  jmp a\n  jmp b\n  jmp c\na: rts\nb: rts\nc: rts\n", ACME, false, CodeUnreachable, nil},
+		{"jmp then code still flagged", "  jmp a\n  jmp b\n  lda #1\na: rts\nb: rts\n", ACME, false, CodeUnreachable, []int{3}},
+		{"star mid line stays quiet", "  bne *+4\n  jmp x\n  rts\nx: rts\n", ACME, false, CodeUnreachable, nil},
 	})
 }
 
@@ -256,6 +266,8 @@ func TestAsmHandlers(t *testing.T) {
 		{"direct saves all three", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  txa\n  pha\n  tya\n  pha\n  ldx #1\n  ldy #2\n  lda $dc0d\n  pla\n  tay\n  pla\n  tax\n  pla\n  rti\n", ACME, false, CodeIRQSave, nil},
 		{"direct without cia ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, []int{4}},
 		{"direct with cia ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  lda $dc0d\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
+		{"lone rti needs no ack", "  lda #<irq\n  sta $fffe\n  rts\nirq: rti\n", ACME, false, CodeIRQAckCIA, nil},
+		{"nmi handler is not checked", "  lda #<nmi\n  sta $fffa\n  rts\nnmi: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
 		{"cia disabled by the file", "  lda #$7f\n  sta $dc0d\n  lda #<irq\n  sta $fffe\n  rts\nirq: pha\n  inc $d020\n  pla\n  rti\n", ACME, false, CodeIRQAckCIA, nil},
 	})
 	src := irqSetup + "irq: inc $d020\n  jmp $ea31\n"
@@ -476,5 +488,41 @@ func TestAsmNoOrigin(t *testing.T) {
 		if e := f.Fixes[0].Edits[0]; e.Start != 0 || e.End != 0 || e.Text != want+"\n" {
 			t.Errorf("%v: edit %+v", d, e)
 		}
+	}
+}
+
+func starBranches(n int) []byte {
+	return []byte(strings.Repeat("  bne *+2\n", n))
+}
+
+// R73-P4: the *+n scan must stay linear; 40000 lines took 463 ms when it
+// started from the first line for every branch.
+func BenchmarkAsmStarBranches(b *testing.B) {
+	src := starBranches(40000)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Asm(src, AsmOptions{Dialect: ACME})
+	}
+}
+
+// Four times the lines may take about four times as long; a quadratic scan
+// takes sixteen. The bound is loose (best of three, 10x) so a busy machine
+// does not fail it.
+func TestAsmStarBranchesScaleLinearly(t *testing.T) {
+	best := func(n int) time.Duration {
+		src := starBranches(n)
+		d := time.Hour
+		for i := 0; i < 3; i++ {
+			t0 := time.Now()
+			Asm(src, AsmOptions{Dialect: ACME})
+			if e := time.Since(t0); e < d {
+				d = e
+			}
+		}
+		return d
+	}
+	small, large := best(10000), best(40000)
+	if small > 0 && large > 10*small && large > 100*time.Millisecond {
+		t.Errorf("40000 lines took %v, 10000 took %v: not linear", large, small)
 	}
 }

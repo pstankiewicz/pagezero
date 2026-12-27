@@ -448,6 +448,7 @@ func (c *compiler) compile() {
 	}
 	c.checkAssigned()
 	c.mapNames()
+	c.checkEmitted()
 	c.number()
 }
 

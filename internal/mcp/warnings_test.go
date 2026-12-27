@@ -21,6 +21,9 @@ func TestKindOf(t *testing.T) {
 	if a, b := kindOf("DIM after its use in line 5: x"), kindOf("DIM after its use in line 120: y"); a != b || a != "DIM after its use in line N" {
 		t.Errorf("%q %q", a, b)
 	}
+	if got := kindOf("the handler never reads $DC0D at line 12 and $D019: x"); got != "the handler never reads $DC0D at line N and $D019" {
+		t.Errorf("hex kept whole: %q", got)
+	}
 	if got := kindOf(strings.Repeat("é", 200)); len(got) > maxKindText || strings.ContainsRune(got, '\uFFFD') {
 		t.Errorf("cut %d", len(got))
 	}

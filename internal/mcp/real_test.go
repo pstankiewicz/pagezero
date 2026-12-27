@@ -116,6 +116,9 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	if !strings.Contains(text, "GOT ABC") || !strings.Contains(text, "READY.") || sc["address"] != "$0400" {
 		t.Fatalf("screen\n%s%v", text, sc)
 	}
+	if sc["source"] != "memory" || !strings.Contains(sc["note"].(string), "raster splits") {
+		t.Fatalf("stopped picture source %v note %v", sc["source"], sc["note"])
+	}
 	if st, err := os.Stat(filepath.Join(r.root, "build", "shot.png")); err != nil || st.Size() < 100 {
 		t.Fatalf("png %v", err)
 	}
@@ -140,6 +143,55 @@ func TestRealBasicReadyScreenAndType(t *testing.T) {
 	f := rows[0].(map[string]any)["failures"].([]any)
 	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 6 {
 		t.Fatalf("failures %v", rows[0])
+	}
+}
+
+// A test file's own target is built and used, labels name memory, comparisons
+// and pokes work.
+func TestRealGameTestTargetLabelsPoke(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 goto 10\n",
+		"src/game.asm":  realGame + "counter !byte 5,0\n",
+		"tests/walk.gametest.toml": "target = \"game\"\n" +
+			"[[assert]]\nframe = 3\nmem = \"counter\"\nsize = 2\neq = \"5\"\n" +
+			"[[poke]]\nframe = 4\nmem = \"counter\"\nbytes = [9, 1]\n" +
+			"[[assert]]\nframe = 4\nmem = \"counter\"\nsize = 2\nbetween = [260, 270]\n" +
+			"[[assert]]\nframe = 4\nmem = \"counter\"\nge = 9\n" +
+			"[[read]]\nframe = 4\nmem = \"counter\"\nlength = 2\n" +
+			"[[assert]]\nframe = 5\nmem = \"counter\"\nsize = 2\nle = 100\n",
+	})
+	gt := r.ok("game_test", nil)
+	rows := gt["tests"].([]any)
+	if len(rows) != 1 || gt["passed"].(float64) != 0 {
+		t.Fatalf("game_test %v", gt)
+	}
+	row := rows[0].(map[string]any)
+	f, _ := row["failures"].([]any)
+	if len(f) != 1 || f[0].(map[string]any)["frame"].(float64) != 5 || !strings.Contains(f[0].(map[string]any)["what"].(string), "counter") ||
+		!strings.Contains(f[0].(map[string]any)["got"].(string), "265") || row["asserts"].(float64) != 4 {
+		t.Fatalf("row %v", row)
+	}
+	rd, _ := row["reads"].([]any)
+	if len(rd) != 1 || rd[0].(map[string]any)["hex"] != "$09 $01" || rd[0].(map[string]any)["word"].(float64) != 265 {
+		t.Fatalf("reads %v", row["reads"])
+	}
+}
+
+// The screen assertion reads the screen where $DD00 and $D018 put it.
+func TestRealGameTestMovedScreen(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 goto 10\n",
+		"src/game.asm": realGame[:strings.Index(realGame, "        lda #1")] +
+			"        lda $dd00\n        and #$fc\n        ora #2\n        sta $dd00\n" +
+			"        lda #$40\n        sta $d018\n        lda #8\n        sta $5000\n        lda #9\n        sta $5001\n" +
+			"loop    jmp loop\n",
+		"tests/moved.gametest.toml": "target = \"game\"\n[[assert]]\nframe = 5\nscreen = \"hi\"\n",
+	})
+	gt := r.ok("game_test", nil)
+	if gt["passed"].(float64) != 1 || gt["failed"].(float64) != 0 {
+		t.Fatalf("game_test %v", gt)
 	}
 }
 
@@ -215,6 +267,39 @@ func TestRealWriteMemory(t *testing.T) {
 	mem := r.ok("read_memory", map[string]any{"address": "$C000", "length": 3})
 	if mem["hex"] != "12ab56" {
 		t.Fatalf("read_memory %v", mem)
+	}
+	r.ok("stop", nil)
+}
+
+// basic_heap stack part against a real VICE: the FOR and GOSUB frames of a
+// program parked inside two loops and a GOSUB, and the mark.
+func TestRealBasicHeapStack(t *testing.T) {
+	r := realRig(t, map[string]string{
+		"pagezero.toml": realToml,
+		"src/a.bas":     "10 for i=1 to 5\n20 for j=5 to 1 step -1\n30 gosub 100\n40 next j\n50 next i\n60 end\n100 poke 49152,peek(49152)+1:goto 100\n",
+		"src/game.asm":  realGame,
+	})
+	if run := r.ok("run", nil); run["started"] != true {
+		t.Fatalf("run %v", run)
+	}
+	time.Sleep(3 * time.Second)
+	r.ok("pause", nil)
+	out := r.ok("basic_heap", map[string]any{"mark": true})
+	st, _ := out["stack"].(map[string]any)
+	if st == nil || st["frames_found"] != true || st["for_frames"] != 2.0 || st["gosub_frames"] != 1.0 {
+		t.Fatalf("stack %v", out["stack"])
+	}
+	fr := st["frames"].([]any)
+	if len(fr) != 3 || fr[2].(map[string]any)["variable"] != "I" || fr[1].(map[string]any)["variable"] != "J" || fr[0].(map[string]any)["line"] != 30.0 {
+		t.Fatalf("frames %v", fr)
+	}
+	r.ok("resume", nil)
+	time.Sleep(time.Second)
+	r.ok("pause", nil)
+	out = r.ok("basic_heap", nil)
+	st, _ = out["stack"].(map[string]any)
+	if st["low_water"] == nil {
+		t.Fatalf("low water %v", st)
 	}
 	r.ok("stop", nil)
 }

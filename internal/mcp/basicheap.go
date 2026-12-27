@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -311,10 +312,17 @@ var toolBasicHeap = &tool{
 		"the variable table, the array table and the string descriptors. Reports the pointers, counts and sizes of variables " +
 		"and arrays, the string area in use, the free bytes between STREND and FRETOP, and the first problems (at most 20): " +
 		"pointers out of order, a name or size that does not fit, a string pointing outside the string area and the program, " +
-		"array sizes that do not chain up to STREND. Useful for a program that hangs in garbage collection. Pause first.",
-	schema: obj(map[string]any{}),
+		"array sizes that do not chain up to STREND. Useful for a program that hangs in garbage collection. Pause first. " +
+		"The answer also has a stack object: the 6502 stack pointer, bytes used and free, and the FOR and GOSUB frames BASIC keeps there " +
+		"(with line numbers), and a note when the stack is nearly full: ?OUT OF MEMORY with free heap then comes from the stack. " +
+		"With mark true the unused stack is filled with a pattern; a later call reports the lowest stack pointer reached since (an estimate).",
+	schema: obj(map[string]any{
+		"mark": boolProp("Fill the unused stack ($0110 up to 8 bytes below SP) with $55 now, so that a later basic_heap reports the lowest stack pointer the program reached (an estimate). Needs a stopped BASIC program (refused for machine code, which may keep data in the low stack page)."),
+	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
-		var a struct{}
+		var a struct {
+			Mark bool `json:"mark"`
+		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
@@ -332,8 +340,63 @@ var toolBasicHeap = &tool{
 			}
 			return errResult("Cannot read memory: " + cli.OneLine(err.Error(), 200) + ". Pause the program first.")
 		}
+		if sr := s.stackPart(d, a.Mark); sr != nil {
+			out["stack"] = sr
+		}
 		return okResult(out)
 	},
+}
+
+// stackPart is the "stack" object of basic_heap: the stack pointer, the free
+// bytes, the BASIC frames and the low-water mark. nil when the program runs
+// (the stack pointer is unknown); the mark needs a stop.
+func (s *Server) stackPart(d *ide.Debug, mark bool) map[string]any {
+	st := d.Status()
+	if !st.Stopped() || st.Stop == nil {
+		if mark {
+			return map[string]any{"note": "The program runs: pause it, then call basic_heap with mark to mark the stack."}
+		}
+		return map[string]any{"note": "The program runs: pause it to read the stack pointer and the frames."}
+	}
+	sp := int(st.Stop.Registers.SP & 0xFF)
+	name := func(ptr int) (string, bool) {
+		if ptr < 2 || ptr > 0xFFFF {
+			return "", false
+		}
+		b, err := d.ReadMemoryWithin(context.Background(), stopReadTimeout, uint16(ptr-2), 2)
+		if err != nil || len(b) < 2 || !printable(b[0]) || b[1]&0x7F != 0 && !printable(b[1]) {
+			return "", false
+		}
+		n, _ := basicName(b[0], b[1])
+		return n, true
+	}
+	out, err := stackReport(d.ReadMemory, sp, st.Basic, name)
+	if err != nil {
+		return map[string]any{"note": "Cannot read the stack: " + cli.OneLine(err.Error(), 200)}
+	}
+	if m := s.stackMark; m != nil && m.d == d && m.restarts == st.Restarts {
+		if page, err := d.ReadMemory(stackBase, 0x100); err == nil && len(page) == 0x100 {
+			out["low_water"] = lowWater(m, page)
+		}
+	}
+	if mark && !st.Basic {
+		out["mark"] = "not set: the program is not BASIC, and the fill would overwrite the low stack page, which machine code may use for code or tables"
+	} else if mark {
+		lo, hi, ok := markRange(sp)
+		if !ok {
+			out["mark"] = "not set: the stack is too deep to leave room below it"
+			return out
+		}
+		fill := bytes.Repeat([]byte{stackMarkByte}, hi-lo+1)
+		if _, err := d.PokeMemory(uint16(stackBase+lo), fill); err != nil {
+			out["mark"] = "not set: " + cli.OneLine(err.Error(), 200)
+			return out
+		}
+		s.stackMark = &stackMark{d: d, restarts: st.Restarts, lo: lo, hi: hi}
+		out["mark"] = fmt.Sprintf("set: $%04X-$%04X filled with $%02X; resume, then call basic_heap again to read the lowest SP", stackBase+lo, stackBase+hi, stackMarkByte)
+		delete(out, "low_water")
+	}
+	return out
 }
 
 // stopReadTimeout bounds each optional memory read of a stop report: a slow

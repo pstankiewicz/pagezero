@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +38,16 @@ type gameRow struct {
 	Asserts int           `json:"asserts,omitempty"`
 	Error   string        `json:"error,omitempty"`
 	Fails   []gameFailure `json:"failures,omitempty"`
+	Reads   []gameRead    `json:"reads,omitempty"`
 	MS      int64         `json:"duration_ms"`
+}
+
+type gameRead struct {
+	Frame   int    `json:"frame"`
+	Mem     string `json:"mem"`
+	Address string `json:"address"`
+	Hex     string `json:"hex"`
+	Word    *int   `json:"word,omitempty"`
 }
 
 type gameFailure struct {
@@ -87,21 +98,28 @@ var toolGameTest = &tool{
 	description: "Build the target and replay the recorded-input game tests (tests/*.gametest.toml) in VICE, one after the " +
 		"other, as Run 6502 Tests does in the IDE (same replay, caps and results): C64 programs only, VICE from the settings, " +
 		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
-		"assertion (frame, what, got, want). A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
+		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
+		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
+		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes). A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes with timed_out true and the rows done so far.",
 	schema: obj(map[string]any{
-		"target":  strProp("Target name. Default: the first target.", 100),
+		"target":  strProp("Target name. Default: the target each test file names with `target`, else the first target. A file that names another target is an error row.", 100),
 		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
+		"profile": profileProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Target  string `json:"target"`
 			Pattern string `json:"pattern"`
+			Profile string `json:"profile"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
+			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
 			return r
 		}
 		ctl := s.controller()
@@ -124,32 +142,56 @@ var toolGameTest = &tool{
 			}
 			return errResult("Cannot start VICE for the game tests: " + cli.OneLine(err.Error(), 300))
 		}
-		doc := ws.Build(false)
-		if ctx.Err() != nil {
-			return errResult("Cancelled.")
-		}
-		if !doc.OK {
-			res := okResult(map[string]any{"built": false, "problems": doc.Problems})
-			res.isError = true
-			return res
-		}
-		if !strings.EqualFold(filepath.Ext(doc.Output), ".prg") {
-			return errResult("Game tests need a PRG program; this target builds " + filepath.Ext(doc.Output) + ".")
-		}
-		_, prgAbs, err := projectPath(p.Root, doc.Output)
-		if err != nil {
-			return errResult("The program is not in the project folder.")
-		}
-		prg, err := fsutil.ReadCapped(prgAbs, maxGamePRG)
-		if err != nil {
-			return errResult("Cannot read the program: " + cli.OneLine(err.Error(), 200))
-		}
 		env.WorkDir = p.Root
+		// Each target is built once, when the first file that needs it comes.
+		// A file's own `target` picks its target; a file without one gets the
+		// target of the call (the first one when the call names none).
+		progs := map[string]*gameProg{}
+		var buildFail *toolResult
+		var buildInfo map[string]any // set with buildFail when a target does not build
+		prog := func(target string) (*gameProg, string) {
+			if g, ok := progs[target]; ok {
+				return g, ""
+			}
+			w := ws
+			if target != ws.Target() {
+				var r *toolResult
+				if w, r = s.openWith(ctx, target); r != nil {
+					return nil, "Cannot use target " + target + ": " + cli.OneLine(r.text, 300)
+				}
+			}
+			doc := w.Build(false)
+			if ctx.Err() != nil {
+				buildFail = errResult("Cancelled.")
+				return nil, ""
+			}
+			if !doc.OK {
+				buildInfo = map[string]any{"built": false, "target": target, "problems": doc.Problems}
+				buildFail = okResult(buildInfo)
+				buildFail.isError = true
+				return nil, ""
+			}
+			if !strings.EqualFold(filepath.Ext(doc.Output), ".prg") {
+				return nil, "Game tests need a PRG program; target " + target + " builds " + filepath.Ext(doc.Output) + "."
+			}
+			_, prgAbs, err := projectPath(p.Root, doc.Output)
+			if err != nil {
+				return nil, "The program of target " + target + " is not in the project folder."
+			}
+			prg, err := fsutil.ReadCapped(prgAbs, maxGamePRG)
+			if err != nil {
+				return nil, "Cannot read the program of target " + target + ": " + cli.OneLine(err.Error(), 200)
+			}
+			g := &gameProg{prg: prg, labels: gametest.InfoLabels(doc.Debug)}
+			progs[target] = g
+			return g, ""
+		}
 		rows := make([]gameRow, 0, len(files))
 		pass, fail := 0, 0
 		tctx, cancel := context.WithTimeout(ctx, gameTestLimit)
 		defer cancel()
 		timedOut := false
+		began := time.Now()
 		for _, rel := range files {
 			if ctx.Err() != nil {
 				return errResult("Cancelled.")
@@ -158,7 +200,21 @@ var toolGameTest = &tool{
 				timedOut = true // the rows so far are the answer
 				break
 			}
-			row := runGameFile(tctx, env, p.Root, rel, prg, caps.Frames(), caps.FileBytes())
+			row := runGameFile(tctx, env, p.Root, rel, ws.Target(), a.Target, prog, caps.Frames(), caps.FileBytes())
+			if buildFail != nil {
+				if buildInfo == nil || len(rows) == 0 {
+					return buildFail
+				}
+				// keep the rows already run, and add the failed build as a row
+				row.Error = cli.OneLine(rel+": target "+strconv.Quote(fmt.Sprint(buildInfo["target"]))+" does not build; see problems.", 300)
+				rows = append(rows, row)
+				out := map[string]any{"passed": pass, "failed": fail + 1, "tests": rows,
+					"built": false, "target": buildInfo["target"], "problems": buildInfo["problems"],
+					"duration_ms": time.Since(began).Milliseconds()}
+				r := okResult(out)
+				r.isError = true
+				return r
+			}
 			if row.Passed {
 				pass++
 			} else {
@@ -166,7 +222,7 @@ var toolGameTest = &tool{
 			}
 			rows = append(rows, row)
 		}
-		out := map[string]any{"passed": pass, "failed": fail, "tests": rows}
+		out := map[string]any{"passed": pass, "failed": fail, "tests": rows, "duration_ms": time.Since(began).Milliseconds()}
 		if timedOut || ctx.Err() == nil && tctx.Err() != nil {
 			out["timed_out"] = true
 			out["message"] = "The game tests ran out of time (" + gameTestLimit.String() + "); the rows are the files done so far."
@@ -175,9 +231,18 @@ var toolGameTest = &tool{
 	},
 }
 
+// gameProg is a built target: its program and its labels.
+type gameProg struct {
+	prg    []byte
+	labels gametest.Labels
+}
+
 // runGameFile replays one test file.
-func runGameFile(ctx context.Context, env gametest.Env, root, rel string, prg []byte, maxFrames, maxBytes int) gameRow {
-	row := gameRow{File: rel, Name: strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)}
+// def is the target of the project's workspace (the call's, or the first); asked is the target
+// the call named ("" for none). A file's `target` is built and used; one that
+// differs from a target the call named is an error row, not a silent switch.
+func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked string, prog func(target string) (*gameProg, string), maxFrames, maxBytes int) (row gameRow) {
+	row = gameRow{File: rel, Name: strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)}
 	start := time.Now()
 	defer func() { row.MS = time.Since(start).Milliseconds() }()
 	_, abs, err := projectPath(root, rel)
@@ -190,11 +255,28 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel string, prg []
 		t, err = gametest.ParseMax(data, maxBytes)
 	}
 	if err != nil {
-		row.Error = cli.OneLine(err.Error(), 300)
+		row.Error = cli.OneLine(rel+": "+err.Error(), 300)
 		return row
 	}
 	if t.Name != "" {
 		row.Name = cli.OneLine(t.Name, 100)
+	}
+	target := def
+	if t.Target != "" {
+		if asked != "" && t.Target != asked {
+			row.Error = cli.OneLine(rel+": target "+strconv.Quote(t.Target)+" differs from the target of the call, "+strconv.Quote(asked)+". Leave out `target` in the call to build each file's own target.", 300)
+			return row
+		}
+		target = t.Target
+	}
+	g, why := prog(target)
+	if g == nil {
+		row.Error = why
+		return row
+	}
+	if err := t.Resolve(g.labels); err != nil {
+		row.Error = cli.OneLine(rel+": "+err.Error(), 300)
+		return row
 	}
 	if t.Snapshot != "" {
 		sp, err := snapshotPath(root, t.Snapshot)
@@ -204,7 +286,7 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel string, prg []
 		}
 		t.Snapshot = sp
 	}
-	res, err := gametest.Run(ctx, env, prg, t, maxFrames)
+	res, err := gametest.Run(ctx, env, g.prg, t, maxFrames)
 	if err == nil {
 		err = res.Err
 	}
@@ -213,6 +295,14 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel string, prg []
 		return row
 	}
 	row.Frames, row.Asserts = res.Frames, res.Asserts
+	for _, r := range res.Reads {
+		g := gameRead{Frame: r.Frame, Mem: r.Mem, Address: fmt.Sprintf("$%04X", r.Addr), Hex: r.Hex}
+		if r.Word >= 0 {
+			w := r.Word
+			g.Word = &w
+		}
+		row.Reads = append(row.Reads, g)
+	}
 	for _, f := range res.Failures {
 		row.Fails = append(row.Fails, gameFailure{Frame: f.Frame, What: cli.OneLine(f.What, 200), Got: cli.OneLine(f.Got, 300), Want: cli.OneLine(f.Want, 300)})
 	}

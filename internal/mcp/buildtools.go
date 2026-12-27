@@ -16,11 +16,13 @@ var toolBuild = &tool{
 	schema: obj(withProps(map[string]any{
 		"target":  strProp("Target name. Default: the first target.", 100),
 		"rebuild": boolProp("Build again even when nothing changed."),
+		"profile": profileProp,
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Target  string `json:"target"`
 			Rebuild bool   `json:"rebuild"`
+			Profile string `json:"profile"`
 			warnOpts
 		}
 		if r := decode(args, &a); r != nil {
@@ -31,6 +33,9 @@ var toolBuild = &tool{
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
+			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
 			return r
 		}
 		doc := ws.Build(a.Rebuild)
@@ -57,17 +62,22 @@ var toolTest = &tool{
 	schema: obj(map[string]any{
 		"target":  strProp("Target name. Default: every target that has an assembler source.", 100),
 		"pattern": strProp("Run only the tests whose name contains this text (any case).", 200),
+		"profile": profileProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Target  string `json:"target"`
 			Pattern string `json:"pattern"`
+			Profile string `json:"profile"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
+			return r
+		}
+		if r := setProfile(ws, a.Profile); r != nil {
 			return r
 		}
 		doc := ws.Test(a.Target == "", a.Pattern)
@@ -94,6 +104,19 @@ func (s *Server) openWith(ctx context.Context, target string) (*cli.Workspace, *
 		return nil, errResult(problemText(probs))
 	}
 	return ws, nil
+}
+
+// profileProp is the profile argument of build, test, run and game_test.
+var profileProp = strProp("Build profile: \"debug\" or \"release\" (the project's profiles, with their defines). "+
+	"Default: the project's default_profile (a run under the debugger uses debug).", 20)
+
+// setProfile applies the profile argument to the workspace; an unknown name
+// is an error that lists the project's profiles.
+func setProfile(ws *cli.Workspace, name string) *toolResult {
+	if err := ws.SetProfile(name); err != nil {
+		return errResult(cli.OneLine(err.Error(), 300))
+	}
+	return nil
 }
 
 func problemText(probs []cli.Problem) string {

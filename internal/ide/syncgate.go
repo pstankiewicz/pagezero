@@ -59,3 +59,9 @@ func (d *Debug) doRun(f func(ctx context.Context) error) {
 		return f(ctx)
 	})
 }
+
+// WaitBreakpointsSynced returns when every breakpoint sync asked for before
+// it has reached the session, or when ctx ends.
+func (d *Debug) WaitBreakpointsSynced(ctx context.Context) {
+	d.gate.wait(ctx)
+}

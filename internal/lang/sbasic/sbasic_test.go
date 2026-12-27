@@ -358,7 +358,7 @@ func TestSourceMap(t *testing.T) {
 
 func TestLongLines(t *testing.T) {
 	_, ds := compile("print \"" + strings.Repeat("x", 100) + "\"\n")
-	if len(ds) != 1 || ds[0].Code != CodeScreen || ds[0].Line != 1 || ds[0].Severity != Info {
+	if len(ds) != 1 || ds[0].Code != CodeScreen || ds[0].Line != 1 || ds[0].Severity != Warning {
 		t.Errorf("%v", ds)
 	}
 	_, ds = compile("print \"" + strings.Repeat("x", 260) + "\"\n")

@@ -68,6 +68,12 @@ type AsmOptions struct {
 	// they are not known. With them the include directives do not make a file
 	// opaque: a name is undefined when neither the file nor External has it.
 	External map[string]bool
+	// ExternalConsts are the values of the constants the other files define,
+	// and ExternalStores the operands of the stores they make (at most
+	// MaxScanStores): with them a handler that reads or writes a chip register
+	// by a name from a hardware include is understood. Both may be nil.
+	ExternalConsts map[string]int
+	ExternalStores []string
 	// IllegalOK says that another file of the target switches undocumented
 	// opcodes on.
 	IllegalOK bool
@@ -265,6 +271,16 @@ func newUnit(src []byte, opt AsmOptions) *unit {
 	text := string(src)
 	u.rows = asm.SplitLines(text)
 	u.prog = asm.ParseRowsCPU(opt.CPU, u.rows)
+	if len(opt.ExternalConsts) > 0 {
+		if u.prog.Symbols == nil {
+			u.prog.Symbols = map[string]int{}
+		}
+		for n, v := range opt.ExternalConsts {
+			if _, own := u.prog.Symbols[n]; !own {
+				u.prog.Symbols[n] = v
+			}
+		}
+	}
 	u.lines = make([]sline, len(u.rows))
 	off := 0
 	for i, row := range u.rows {

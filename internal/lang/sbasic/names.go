@@ -1,6 +1,10 @@
 package sbasic
 
-import "strings"
+import (
+	"strings"
+
+	"pagezero/internal/lang/basic"
+)
 
 // systemNames are the C64's own TI, TI$ and ST.
 var systemNames = map[string]bool{"ti": true, "st": true}
@@ -112,7 +116,9 @@ func (c *compiler) mapNames() {
 				continue
 			}
 			s := stem(t.text)
-			if c.isLabel(s) || seen[s] {
+			// Only the bare name is a label: `title$` is a variable even
+			// when `sub title` exists, and it must be shortened too.
+			if c.isLabel(t.text) || seen[s] {
 				continue
 			}
 			seen[s] = true
@@ -134,6 +140,41 @@ func (c *compiler) mapNames() {
 	for _, s := range names {
 		if s != m[s] {
 			c.res.reverse[m[s]] = s
+		}
+	}
+}
+
+// checkEmitted is the last check on the names the listing will hold. BASIC
+// V2 reads only the first two characters of a name and finds keywords
+// anywhere inside it, so an emitted variable must be at most two characters,
+// must not be a reserved variable (TI, TI$, ST ...) and must not contain a
+// keyword. A hit is an error naming the source variable and the emitted name.
+func (c *compiler) checkEmitted() {
+	done := map[string]bool{}
+	for _, it := range c.items {
+		for _, t := range it.toks {
+			if t.kind != kName || strings.Contains(t.text, "#") || c.isLabel(t.text) {
+				continue
+			}
+			s := stem(t.text)
+			if systemNames[s] || done[t.text] {
+				continue
+			}
+			done[t.text] = true
+			out := c.basicName(t.text)
+			os := stem(out)
+			up := strings.ToUpper(out)
+			switch {
+			case len(os) > 2:
+				c.problem(t, Error, CodeName, "sb_emit_long", t.text, up)
+				continue
+			case basic.ReservedVarIn(c.dialect, up):
+				c.problem(t, Error, CodeName, "sb_emit_reserved", t.text, up)
+				continue
+			}
+			if kw, ok := basic.KeywordIn(c.dialect, os); ok {
+				c.problem(t, Error, CodeName, "sb_emit_keyword", t.text, up, kw)
+			}
 		}
 	}
 }
