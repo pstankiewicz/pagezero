@@ -221,7 +221,11 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 			t.Snapshot = sp
 		}
 		start := time.Now()
+		t.ShotRoot, t.ShotName = root, strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
 		res, err := gametest.Run(ctx, env, prg, t, maxFrames)
+		for _, sh := range res.Shots {
+			probs = append(probs, gameProblem(rel, toolchain.Info, "gt_shot", name, strconv.Itoa(sh.Frame), sh.Path))
+		}
 		if err == nil {
 			err = res.Err
 		}
@@ -283,6 +287,8 @@ func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
 		return s.tr.TF("gt_fail", map[string]any{"Name": arg(0), "Frame": arg(1), "What": arg(2), "Got": arg(3), "Want": arg(4)}), true
 	case "gt_err":
 		return s.tr.TF("gt_err", map[string]any{"Name": arg(0), "Err": arg(1)}), true
+	case "gt_shot":
+		return s.tr.TF("gt_shot", map[string]any{"Name": arg(0), "Frame": arg(1), "Path": arg(2)}), true
 	case "gt_target":
 		return s.tr.TF("gt_target", map[string]any{"Name": arg(0), "Target": arg(1), "Built": arg(2)}), true
 	}
