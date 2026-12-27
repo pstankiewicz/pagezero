@@ -95,3 +95,79 @@ func PRGRange(prg []byte) (start, end int, ok bool) {
 	start = int(prg[0]) | int(prg[1])<<8
 	return start, start + len(prg) - 2, true
 }
+
+// MaxDataBytes is the most bytes one data item (an address and bytes) holds.
+const MaxDataBytes = 4096
+
+func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+// ParseBytes reads bytes written as two hex digits each, separated by
+// whitespace ("46 32"). at is the address text for messages.
+func ParseBytes(at, text string) ([]byte, error) {
+	var out []byte
+	i := 0
+	for i < len(text) {
+		if isSpace(text[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && !isSpace(text[j]) {
+			j++
+		}
+		tok := text[i:j]
+		if len(out) >= MaxDataBytes {
+			return nil, Err("preload_data_big", "preload bytes at %s: more than %s bytes (the limit per item)", at, strconv.Itoa(MaxDataBytes))
+		}
+		hi, lo := hexDigit(tok[0]), -1
+		if len(tok) == 2 {
+			lo = hexDigit(tok[1])
+		}
+		if len(tok) != 2 || hi < 0 || lo < 0 {
+			if len(tok) > 16 {
+				tok = tok[:16] + "..."
+			}
+			return nil, Err("preload_bad_bytes", "preload bytes at %s: %q is not a byte (two hex digits, bytes separated by spaces)", at, tok)
+		}
+		out = append(out, byte(hi<<4|lo))
+		i = j
+	}
+	if len(out) == 0 {
+		return nil, Err("preload_no_bytes", "preload bytes at %s: no bytes", at)
+	}
+	return out, nil
+}
+
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+// FromData makes a block of a data item: an address (0 to $FFFF) and bytes
+// as ParseBytes reads them. The block follows the rules of any other block:
+// it does not run past $FFFF or touch the I/O area.
+func FromData(addr int, text string) (Block, error) {
+	if addr < 0 || addr > 0xFFFF {
+		return Block{}, Err("preload_bad_address", "preload address %s is outside 0 to 65535", strconv.Itoa(addr))
+	}
+	at := hex(addr)
+	data, err := ParseBytes(at, text)
+	if err != nil {
+		return Block{}, err
+	}
+	b := Block{Name: "bytes at " + at, Addr: uint16(addr), Data: data}
+	if b.End() > 0x10000 {
+		return Block{}, Err("preload_past", "preload %s runs past $FFFF (loads at %s, %s bytes)", b.Name, at, strconv.Itoa(len(data)))
+	}
+	if addr <= IOEnd && b.End() > IOStart {
+		return Block{}, Err("preload_io", "preload %s (%s to %s) touches the I/O area $D000 to $DFFF", b.Name, at, hex(b.End()-1))
+	}
+	return b, nil
+}

@@ -19,6 +19,14 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 	switch key {
 	case "preload_both":
 		return s.tr.TF("preload_both", data), true
+	case "preload_bad_address":
+		return s.tr.TF("preload_bad_address", data), true
+	case "preload_bad_bytes":
+		return s.tr.TF("preload_bad_bytes", data), true
+	case "preload_no_bytes":
+		return s.tr.TF("preload_no_bytes", data), true
+	case "preload_data_big":
+		return s.tr.TF("preload_data_big", data), true
 	case "preload_none":
 		return s.tr.TF("preload_none", data), true
 	case "preload_no_target":

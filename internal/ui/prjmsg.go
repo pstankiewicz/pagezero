@@ -352,11 +352,25 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "bld_pack_big":
 		return s.tr.TF("bld_pack_big", args), true
 	}
+	switch key {
+	case "prj_preload_item":
+		return s.tr.T("prj_preload_item"), true
+	case "prj_preload_address":
+		return s.tr.TF("prj_preload_address", args), true
+	case "prj_preload_bytes":
+		return s.tr.TF("prj_preload_bytes", args), true
+	case "prj_preload_range":
+		return s.tr.TF("prj_preload_range", args), true
+	}
 	return s.loaderMessage(key, args)
 }
 
 // prjKeys lists the keys prjMessage knows (for tests).
 var prjKeys = []string{
+	"prj_preload_item",
+	"prj_preload_address",
+	"prj_preload_bytes",
+	"prj_preload_range",
 	"path_empty",
 	"path_long",
 	"path_utf8",

@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- A preload item that is only data: `{address = 0xCF2D, bytes = "46 32"}` in the target `preload` key (beside target names) and in MCP `run` `preload` (beside `{target}` and `{file}`). Address 0 to 65535, up to 4096 bytes of two hex digits, not past $FFFF or into $D000-$DFFF; checked like other blocks, EN and PL. Manual 3.5, 8.2.
+
 ## [1.10.5] - 2026-12-27
 
 ### Added
