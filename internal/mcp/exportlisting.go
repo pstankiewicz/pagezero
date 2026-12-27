@@ -30,18 +30,22 @@ var toolExportListing = &tool{
 		"target":    strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
 		"case":      enumProp("\"list\" (default): as the IDE exports it. \"upper\": letters outside {control codes} in upper case, for print.", "list", "upper"),
 		"variables": boolProp("Add the long name to BASIC name table (structured BASIC). Default false."),
+		"profile":   profileProp,
+		"defines":   definesProp,
 		"dialect":   strProp("Listing of this BASIC dialect id (the ids the IDE lists for the PRG). Default: BASIC V2.", 40),
 		"path":      strProp("Project file to write (forward slashes). Default: the PRG's path with .bas.", maxPathArg),
 		"overwrite": boolProp("Replace path when it exists. Default false."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Target    string `json:"target"`
-			Case      string `json:"case"`
-			Variables bool   `json:"variables"`
-			Dialect   string `json:"dialect"`
-			Path      string `json:"path"`
-			Overwrite bool   `json:"overwrite"`
+			Target    string           `json:"target"`
+			Profile   string           `json:"profile"`
+			Defines   map[string]int64 `json:"defines"`
+			Case      string           `json:"case"`
+			Variables bool             `json:"variables"`
+			Dialect   string           `json:"dialect"`
+			Path      string           `json:"path"`
+			Overwrite bool             `json:"overwrite"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -49,7 +53,7 @@ var toolExportListing = &tool{
 		if a.Case != "" && a.Case != "list" && a.Case != "upper" {
 			return errResult("case must be \"list\" or \"upper\".")
 		}
-		b, r := s.buildListing(ctx, a.Target, "export_listing")
+		b, r := s.buildListing(ctx, a.Target, "export_listing", a.Profile, a.Defines)
 		if r != nil {
 			return r
 		}
@@ -76,7 +80,7 @@ var toolExportListing = &tool{
 			if b.doc.Language != string(project.LangSBASIC) || len(b.t.Sources) == 0 {
 				return errResult("variables needs a structured BASIC target; this one is " + cli.OneLine(b.doc.Language, 40) + ".")
 			}
-			res, ok := compileSource(b.p, b.t, b.mach.BasicStart)
+			res, ok := compileSource(b.p, b.t, b.mach.BasicStart, b.defs, b.over)
 			if !ok {
 				return errResult("Cannot read the source for the variable table.")
 			}
@@ -99,6 +103,12 @@ var toolExportListing = &tool{
 			"target": b.ws.Target(), "output": b.doc.Output, "path": rel, "dialect": l.Dialect,
 			"lines": strings.Count(l.Text, "\n"), "bytes": len(data),
 			"case": map[bool]string{false: "list", true: "upper"}[opt.Upper], "variables": len(opt.Vars),
+		}
+		if b.doc.Profile != "" {
+			res["profile"] = b.doc.Profile
+		}
+		if len(b.doc.Defines) > 0 {
+			res["defines"] = b.doc.Defines
 		}
 		if l.Truncated {
 			res["warning"] = "The listing ends early: the program ends inside a line."

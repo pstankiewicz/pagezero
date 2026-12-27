@@ -219,6 +219,7 @@ var toolRun = &tool{
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
 		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"profile": profileProp,
+		"defines": definesProp,
 		"preload": preloadProp,
 		"boot": enumProp("How a disk image target starts. \"autostart\" (default): VICE loads and runs its first program. \"attach\": the image is "+
 			"attached to drive 8 and the C64 boots to the BASIC prompt (READY.) with nothing started, as `x64sc -8 image` does; "+
@@ -232,17 +233,18 @@ var toolRun = &tool{
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target      string          `json:"target"`
-			Debug       *bool           `json:"debug"`
-			StopAtReady bool            `json:"stop_at_ready"`
-			Warp        bool            `json:"warp"`
-			Sound       *bool           `json:"sound"`
-			Video       string          `json:"video"`
-			Profile     string          `json:"profile"`
-			TI          json.RawMessage `json:"ti"`
-			Preload     []preloadItem   `json:"preload"`
-			Boot        string          `json:"boot"`
-			TypeBoot    string          `json:"type_after_boot"`
+			Target      string           `json:"target"`
+			Debug       *bool            `json:"debug"`
+			StopAtReady bool             `json:"stop_at_ready"`
+			Warp        bool             `json:"warp"`
+			Sound       *bool            `json:"sound"`
+			Video       string           `json:"video"`
+			Profile     string           `json:"profile"`
+			Defines     map[string]int64 `json:"defines"`
+			TI          json.RawMessage  `json:"ti"`
+			Preload     []preloadItem    `json:"preload"`
+			Boot        string           `json:"boot"`
+			TypeBoot    string           `json:"type_after_boot"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -329,7 +331,7 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile, Attach: attach, TypeAfterBoot: bootKeys}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile, Defines: a.Defines, Attach: attach, TypeAfterBoot: bootKeys}
 		if len(a.Preload) > 0 {
 			specs, err := preloadSpecs(a.Preload)
 			if err != nil {
@@ -382,6 +384,9 @@ var toolRun = &tool{
 			}
 			if st.Result.Profile != "" {
 				out["profile"] = st.Result.Profile
+			}
+			if len(st.Result.Defines) > 0 {
+				out["defines"] = st.Result.Defines
 			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {

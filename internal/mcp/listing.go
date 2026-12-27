@@ -96,14 +96,21 @@ type builtListing struct {
 	doc  cli.BuildDoc
 	prg  []byte
 	mach machine.Profile
+	// defs and over are the profile's defines and the call's defines, for
+	// compiling the source again as the build did.
+	defs, over map[string]int64
 }
 
 // buildListing builds a BASIC or structured BASIC target and reads its PRG.
-func (s *Server) buildListing(ctx context.Context, target, what string) (*builtListing, *toolResult) {
+func (s *Server) buildListing(ctx context.Context, target, what, profile string, defines map[string]int64) (*builtListing, *toolResult) {
 	ws, r := s.openBasic(ctx, target)
 	if r != nil {
 		return nil, r
 	}
+	if r := setProfile(ws, profile); r != nil {
+		return nil, r
+	}
+	ws.SetDefines(defines)
 	p := ws.Project()
 	t, ok := p.Target(ws.Target())
 	if !ok {
@@ -133,7 +140,7 @@ func (s *Server) buildListing(ctx context.Context, target, what string) (*builtL
 		return nil, errResult("Cannot read the program: " + cli.OneLine(err.Error(), 200))
 	}
 	mach, _ := p.MachineProfile()
-	return &builtListing{ws: ws, p: p, t: t, doc: doc, prg: prg, mach: mach}, nil
+	return &builtListing{ws: ws, p: p, t: t, doc: doc, prg: prg, mach: mach, defs: p.Profiles[doc.Profile].Defines, over: ws.Defines()}, nil
 }
 
 // writeProjectText writes data to a file of the project for an export tool,
@@ -199,7 +206,9 @@ var toolListing = &tool{
 		"line numbers in a range (lines and source_lines), and path writes the JSON result to a project file and returns " +
 		"only a summary (an existing file is replaced only with overwrite).",
 	schema: obj(map[string]any{
-		"target": strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
+		"target":  strProp("Target name. Default: the first BASIC or structured BASIC target.", 100),
+		"profile": profileProp,
+		"defines": definesProp,
 		"parts": map[string]any{"type": "array", "maxItems": 3, "uniqueItems": true,
 			"description": "What to return: lines (the numbered listing), source_lines and variables (structured BASIC). Default: all.",
 			"items":       map[string]any{"type": "string", "enum": []string{"lines", "source_lines", "variables"}}},
@@ -210,12 +219,14 @@ var toolListing = &tool{
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Target    string   `json:"target"`
-			Parts     []string `json:"parts"`
-			From      *int     `json:"from_line"`
-			To        *int     `json:"to_line"`
-			Path      string   `json:"path"`
-			Overwrite bool     `json:"overwrite"`
+			Target    string           `json:"target"`
+			Profile   string           `json:"profile"`
+			Defines   map[string]int64 `json:"defines"`
+			Parts     []string         `json:"parts"`
+			From      *int             `json:"from_line"`
+			To        *int             `json:"to_line"`
+			Path      string           `json:"path"`
+			Overwrite bool             `json:"overwrite"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -240,7 +251,7 @@ var toolListing = &tool{
 		if from < 0 || to > 65535 || from > to {
 			return errResult("from_line must be 0 or more and not above to_line, which is at most 65535.")
 		}
-		b, r := s.buildListing(ctx, a.Target, "listing")
+		b, r := s.buildListing(ctx, a.Target, "listing", a.Profile, a.Defines)
 		if r != nil {
 			return r
 		}
@@ -261,6 +272,12 @@ var toolListing = &tool{
 			}
 		}
 		out := map[string]any{"target": b.ws.Target(), "output": doc.Output, "dialect": dialect.ID, "total_lines": len(all)}
+		if doc.Profile != "" {
+			out["profile"] = doc.Profile
+		}
+		if len(doc.Defines) > 0 {
+			out["defines"] = doc.Defines
+		}
 		if want["lines"] {
 			out["lines"] = lines
 		}
@@ -268,7 +285,7 @@ var toolListing = &tool{
 			out["warning"] = "The listing ends early: " + cli.OneLine(err.Error(), 200)
 		}
 		if (want["source_lines"] || want["variables"]) && doc.Language == string(project.LangSBASIC) && len(t.Sources) > 0 {
-			s.addSourceMap(out, p, t, mach.BasicStart, prg, want, from, to)
+			s.addSourceMap(out, p, t, mach.BasicStart, prg, want, from, to, b.defs, b.over)
 		}
 		if a.Path != "" {
 			data, _ := marshal(out)
@@ -320,7 +337,7 @@ type listVarName struct {
 
 // compileSource compiles the structured BASIC source of a target again (as
 // the build did).
-func compileSource(p *project.Project, t *project.Target, load uint16) (sbasic.Result, bool) {
+func compileSource(p *project.Project, t *project.Target, load uint16, defs, over map[string]int64) (sbasic.Result, bool) {
 	src, err := p.Resolve(strings.ReplaceAll(t.Sources[0], `\`, "/"))
 	if err != nil {
 		return sbasic.Result{}, false
@@ -333,7 +350,7 @@ func compileSource(p *project.Project, t *project.Target, load uint16) (sbasic.R
 	if t.Dialect != "" {
 		dialect, _ = basic.DialectByID(t.Dialect)
 	}
-	res, _ := sbasic.Compile(data, sbasic.Options{Dialect: dialect, Path: src, Root: p.Root, FS: projectFS{p}, LoadAddress: int(load)})
+	res, _ := sbasic.Compile(data, sbasic.Options{Dialect: dialect, Path: src, Root: p.Root, FS: projectFS{p}, LoadAddress: int(load), Defines: defs, Overrides: over})
 	return res, true
 }
 
@@ -350,8 +367,8 @@ func variableList(res sbasic.Result) []listVarName {
 // addSourceMap compiles the structured BASIC source again (as the build
 // did) for the line map and the names, as far as want asks; the source
 // lines are those that went into BASIC lines from..to.
-func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, prg []byte, want map[string]bool, from, to int) {
-	res, ok := compileSource(p, t, load)
+func (s *Server) addSourceMap(out map[string]any, p *project.Project, t *project.Target, load uint16, prg []byte, want map[string]bool, from, to int, defs, over map[string]int64) {
+	res, ok := compileSource(p, t, load, defs, over)
 	if !ok {
 		return
 	}

@@ -2,6 +2,7 @@ package sbasic
 
 import (
 	"pagezero/internal/lang/basic"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -83,28 +84,29 @@ type compiler struct {
 	noPack  bool // #pack off is in force while loading
 	alone   bool // the unit being compiled is under #pack off
 
-	lines     [][]tok // parallel to units; nil for asm
-	items     []item
-	pending   []string
-	counter   int
-	used      map[string]bool // generated and restore labels something jumps to
-	blocks    []*block
-	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
-	labelTok  map[string]tok
-	following []tok             // the logical line after the one being compiled
-	varConsts []varConst        // var const declarations, in order
-	restoreTo map[string]bool   // labels some RESTORE points to
-	alias     map[string]string // generated and user labels that stand for another label
-	dead      *block            // the constant IF whose dropped branch is being skipped
-	deadIfs   int               // IF blocks opened inside the dropped branch
-	dropped   map[string]bool   // labels inside dropped branches
-	consts    map[string]string
-	subs      map[string]*subDef
-	refs      []Ref
-	names     map[string]string
-	asmNext   int
-	usesAddr  bool
-	tempN     int
+	lines      [][]tok // parallel to units; nil for asm
+	items      []item
+	pending    []string
+	counter    int
+	used       map[string]bool // generated and restore labels something jumps to
+	blocks     []*block
+	open       [16]int // open blocks per kind, kept by pushBlock and popBlock
+	labelTok   map[string]tok
+	following  []tok             // the logical line after the one being compiled
+	varConsts  []varConst        // var const declarations, in order
+	restoreTo  map[string]bool   // labels some RESTORE points to
+	alias      map[string]string // generated and user labels that stand for another label
+	dead       *block            // the constant IF whose dropped branch is being skipped
+	deadIfs    int               // IF blocks opened inside the dropped branch
+	dropped    map[string]bool   // labels inside dropped branches
+	consts     map[string]string
+	overridden map[string]bool // consts whose value a define or override set
+	subs       map[string]*subDef
+	refs       []Ref
+	names      map[string]string
+	asmNext    int
+	usesAddr   bool
+	tempN      int
 
 	defs      []*subDef // in the order of the source
 	scope     *subDef   // the SUB, PROC or FUNCTION being compiled, nil outside
@@ -309,6 +311,7 @@ func (c *compiler) collect() {
 			c.problem(lt, Error, CodeName, "sb_const_label", name)
 		}
 	}
+	c.checkOverrides()
 	c.checkLocals()
 	c.callGraph()
 }
@@ -329,6 +332,7 @@ func (c *compiler) defineLabel(t tok) bool {
 }
 
 func (c *compiler) collectConst(toks []tok) {
+	defer c.applyDefine(toks)
 	head := len(toks) >= 4 && toks[1].kind == kName && isOp(toks[2], "=")
 	ok := head && (len(toks) == 4 && (toks[3].kind == kNum || toks[3].kind == kStr) ||
 		len(toks) == 5 && isOp(toks[3], "-") && toks[4].kind == kNum)
@@ -361,6 +365,50 @@ func (c *compiler) collectConst(toks []tok) {
 		c.consts[toks[1].text] = `"` + v.s + `"`
 	} else {
 		c.consts[toks[1].text] = strconv.FormatFloat(v.n, 'f', -1, 64)
+	}
+}
+
+// applyDefine replaces the value of the const that toks declared with the
+// define or override of the same name. A string const cannot be replaced.
+func (c *compiler) applyDefine(toks []tok) {
+	if len(toks) < 2 || toks[1].kind != kName {
+		return
+	}
+	name := toks[1].text
+	val, ok := c.opts.Overrides[name]
+	if !ok {
+		if val, ok = c.opts.Defines[name]; !ok {
+			return
+		}
+	}
+	cur, have := c.consts[name]
+	if !have {
+		return
+	}
+	if strings.HasPrefix(cur, `"`) {
+		if _, strict := c.opts.Overrides[name]; strict {
+			c.problem(toks[1], Error, CodeConst, "sb_define_string", name)
+		}
+		return
+	}
+	c.consts[name] = strconv.FormatInt(val, 10)
+	c.overridden[name] = true
+}
+
+// checkOverrides reports an override that matched no numeric const.
+func (c *compiler) checkOverrides() {
+	names := make([]string, 0, len(c.opts.Overrides))
+	for n := range c.opts.Overrides {
+		if !c.overridden[n] {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if cur, ok := c.consts[n]; ok && strings.HasPrefix(cur, `"`) {
+			continue // reported at the const
+		}
+		c.diag(0, 0, 0, 1, Error, CodeConst, "sb_define_unknown", n)
 	}
 }
 

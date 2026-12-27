@@ -257,6 +257,10 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_const_syntax", data), true
 	case "sb_const_again":
 		return s.tr.TF("sb_const_again", data), true
+	case "sb_define_unknown":
+		return s.tr.TF("sb_define_unknown", data), true
+	case "sb_define_string":
+		return s.tr.TF("sb_define_string", data), true
 	case "sb_sub_syntax":
 		return s.tr.TF("sb_sub_syntax", data), true
 	case "sb_sub_parens":

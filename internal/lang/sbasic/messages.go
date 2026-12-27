@@ -47,6 +47,8 @@ var english = map[string]string{
 	"sb_label_again":      "label %s again (first on line %s)",
 	"sb_const_syntax":     "const NAME = a number, a string or an expression of constants",
 	"sb_const_again":      "const %s again",
+	"sb_define_unknown":   "the define %s is not a const of the program",
+	"sb_define_string":    "the define %s cannot replace a string const",
 	"sb_sub_syntax":       "sub NAME(parameters)",
 	"sb_sub_parens":       "sub NAME(parameters): the parameters go in parentheses",
 	"sb_sub_params":       "parameters are variable names separated by commas",

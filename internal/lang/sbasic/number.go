@@ -421,15 +421,16 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 	main := []byte(strings.TrimPrefix(string(src), "\xef\xbb\xbf"))
 	dialect := basic.ResolveDialect(main, opts.Dialect)
 	c := &compiler{
-		opts:     opts,
-		dialect:  dialect,
-		dw:       infoFor(dialect),
-		dirs:     map[int]basic.Directive{},
-		used:     map[string]bool{},
-		labelTok: map[string]tok{},
-		dropped:  map[string]bool{},
-		consts:   map[string]string{},
-		subs:     map[string]*subDef{},
+		opts:       opts,
+		dialect:    dialect,
+		dw:         infoFor(dialect),
+		dirs:       map[int]basic.Directive{},
+		used:       map[string]bool{},
+		labelTok:   map[string]tok{},
+		dropped:    map[string]bool{},
+		consts:     map[string]string{},
+		overridden: map[string]bool{},
+		subs:       map[string]*subDef{},
 	}
 	for _, dir := range basic.Directives(main) {
 		c.dirs[dir.Line] = dir
