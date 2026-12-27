@@ -140,6 +140,7 @@ var mcGroups = map[string]string{
 	"mc_segment_basic": "memory", "mc_segment_io": "memory", "mc_segment_kernal": "memory", "mc_segment_cross": "memory",
 	"mc_branch_range": "flow", "mc_no_rts": "flow", "mc_unreachable": "flow", "mc_stack": "flow",
 	"mc_dup_label": "labels", "mc_undef_label": "labels",
+	"mc_scope_include": "labels", "mc_scope_unread": "labels", "mc_scope_limit": "labels",
 	"mc_irq_save": "irq", "mc_irq_ack_vic": "irq", "mc_irq_ack_cia": "irq", "mc_irq_rti": "irq",
 	"mc_illegal":    "cpu",
 	"mc_c_volatile": "c", "mc_c_local": "c", "mc_c_loop": "c", "mc_c_write": "c",

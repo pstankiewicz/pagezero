@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"path/filepath"
@@ -101,7 +102,7 @@ var toolExportListing = &tool{
 		}
 		res := map[string]any{
 			"target": b.ws.Target(), "output": b.doc.Output, "path": rel, "dialect": l.Dialect,
-			"lines": strings.Count(l.Text, "\n"), "bytes": len(data),
+			"lines": textLines(data), "bytes": len(data),
 			"case": map[bool]string{false: "list", true: "upper"}[opt.Upper], "variables": len(opt.Vars),
 		}
 		if b.doc.Profile != "" {
@@ -115,4 +116,13 @@ var toolExportListing = &tool{
 		}
 		return okResult(res)
 	},
+}
+
+// textLines counts the lines of text; a last line without a newline counts.
+func textLines(b []byte) int {
+	n := bytes.Count(b, []byte("\n"))
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		n++
+	}
+	return n
 }

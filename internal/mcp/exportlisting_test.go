@@ -132,3 +132,23 @@ func TestExportListingNeedsStructuredForVariables(t *testing.T) {
 		t.Errorf("%v %q", isErr, text)
 	}
 }
+
+// listing writes JSON only, never a source (R3), and export_listing counts a
+// last line without a newline (R8).
+func TestListingPathMustBeJSON(t *testing.T) {
+	r := listingRig(t)
+	for _, p := range []string{"src/main.sbas", "build/list.txt", "build/list"} {
+		if _, isErr, text := r.tool("listing", map[string]any{"path": p, "overwrite": true}); !isErr || !strings.Contains(text, ".json") {
+			t.Errorf("path %q: %v %q", p, isErr, text)
+		}
+	}
+	r.ok("listing", map[string]any{"path": "build/ok.JSON"})
+}
+
+func TestTextLines(t *testing.T) {
+	for in, want := range map[string]int{"": 0, "a": 1, "a\n": 1, "a\nb": 2, "a\nb\n": 2} {
+		if got := textLines([]byte(in)); got != want {
+			t.Errorf("%q: %d, want %d", in, got, want)
+		}
+	}
+}

@@ -125,7 +125,7 @@ var toolBasicCost = &tool{
 			res.isError = true
 			return res
 		}
-		st, r := costStatic(p, t, structured)
+		st, r := costStatic(p, t, structured, p.Profiles[doc.Profile].Defines)
 		if r != nil {
 			return r
 		}
@@ -197,7 +197,7 @@ var toolBasicCost = &tool{
 
 // costStatic is the static cost of a BASIC or structured BASIC target, read
 // from its source as the build reads it.
-func costStatic(p *project.Project, t *project.Target, structured bool) (*basiccost.Static, *toolResult) {
+func costStatic(p *project.Project, t *project.Target, structured bool, defines map[string]int64) (*basiccost.Static, *toolResult) {
 	if len(t.Sources) != 1 {
 		return nil, errResult("The target needs exactly one source.")
 	}
@@ -216,7 +216,7 @@ func costStatic(p *project.Project, t *project.Target, structured bool) (*basicc
 	}
 	mainRel, _ := relOf(srcAbs)
 	st, _ := basiccost.Compute(basiccost.Source{Structured: structured, Path: srcAbs, Rel: mainRel, Data: data, Machine: mach,
-		Dialect: t.Dialect, BasicStart: t.BasicStart, Root: p.Root, FS: projectFS{p}, RelOf: relOf})
+		Dialect: t.Dialect, BasicStart: t.BasicStart, Root: p.Root, FS: projectFS{p}, RelOf: relOf, Defines: defines})
 	return st, nil
 }
 
