@@ -254,3 +254,19 @@ func TestSetEmulatorSoundDevice(t *testing.T) {
 		t.Fatal("sound device x accepted")
 	}
 }
+
+func TestValidateVICIIModel(t *testing.T) {
+	s := Default()
+	for _, m := range []string{"", "6569", "8565", "6567r56a", "6572"} {
+		s.Emulator.VICIIModel = m
+		if err := s.Validate(); err != nil {
+			t.Errorf("%q: %v", m, err)
+		}
+	}
+	for _, m := range []string{"6581", "8565 -x", "-8565"} {
+		s.Emulator.VICIIModel = m
+		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "emulator.vicii_model") {
+			t.Errorf("%q accepted: %v", m, err)
+		}
+	}
+}

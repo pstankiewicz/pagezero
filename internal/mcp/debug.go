@@ -217,10 +217,11 @@ var toolRun = &tool{
 			"(oscillator 3 at $D41B) and SID reads work. false: VICE starts with -sounddev dummy, so it opens no audio device " +
 			"(a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"), but the dummy device does not clock " +
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
-		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
-		"profile": profileProp,
-		"defines": definesProp,
-		"preload": preloadProp,
+		"video":       strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
+		"vicii_model": viciiModelProp,
+		"profile":     profileProp,
+		"defines":     definesProp,
+		"preload":     preloadProp,
 		"boot": enumProp("How a disk image target starts. \"autostart\" (default): VICE loads and runs its first program. \"attach\": the image is "+
 			"attached to drive 8 and the C64 boots to the BASIC prompt (READY.) with nothing started, as `x64sc -8 image` does; "+
 			"the run returns once READY. shows. For testing a start from a fresh disk, such as LOAD\"NAME\",8. The target's output must be a "+
@@ -239,6 +240,7 @@ var toolRun = &tool{
 			Warp        bool             `json:"warp"`
 			Sound       *bool            `json:"sound"`
 			Video       string           `json:"video"`
+			VICIIModel  string           `json:"vicii_model"`
 			Profile     string           `json:"profile"`
 			Defines     map[string]int64 `json:"defines"`
 			TI          json.RawMessage  `json:"ti"`
@@ -285,6 +287,10 @@ var toolRun = &tool{
 		video := strings.ToLower(a.Video)
 		if video != "" && video != "pal" && video != "ntsc" {
 			return errResult("video is \"pal\" or \"ntsc\".")
+		}
+		model, video, msg := parseVICIIModel(a.VICIIModel, video)
+		if msg != "" {
+			return errResult(msg)
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
@@ -334,7 +340,7 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile, Defines: a.Defines, Attach: attach, TypeAfterBoot: bootKeys}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, VICIIModel: model, Profile: a.Profile, Defines: a.Defines, Attach: attach, TypeAfterBoot: bootKeys}
 		if len(a.Preload) > 0 {
 			specs, err := preloadSpecs(a.Preload)
 			if err != nil {
@@ -364,6 +370,9 @@ var toolRun = &tool{
 			s.cartRun = t.Language == project.LangCart || strings.HasSuffix(strings.ToLower(t.Output), ".crt")
 		}
 		out := map[string]any{"target": ws.Target(), "debug": debug, "video": video}
+		if model != "" {
+			out["vicii_model"] = model
+		}
 		if a.Target == "" && len(ws.Project().Targets) > 1 {
 			// The project has no default-target setting: say which target
 			// the missing name chose, and the others.

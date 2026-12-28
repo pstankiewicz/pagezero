@@ -410,3 +410,23 @@ func TestRecordBadOptions(t *testing.T) {
 		t.Error("no rate was accepted")
 	}
 }
+
+func TestBorderPicture(t *testing.T) {
+	d := binmon.Display{DebugWidth: 504, DebugHeight: 312, InnerX: 136, InnerY: 51, InnerWidth: 320, InnerHeight: 200, BitsPerPixel: 8}
+	d.Pixels = make([]byte, 504*312)
+	d.Pixels[15*504+104] = 5 // first pixel of the visible border
+	d.Pixels[286*504+487] = 7
+	pix, w, h, full, err := BorderPicture(d, nil)
+	if err != nil || full || w != 384 || h != 272 || pix[0] != 5 || pix[len(pix)-1] != 7 {
+		t.Fatalf("pal: %d %d %v %v", w, h, full, err)
+	}
+	d.DebugHeight, d.Pixels = 300, make([]byte, 504*300)
+	pix, w, h, full, err = BorderPicture(d, nil)
+	if err != nil || !full || w != 504 || h != 300 || len(pix) != 504*300 {
+		t.Fatalf("odd frame: %d %d %v %v", w, h, full, err)
+	}
+	d.BitsPerPixel = 32
+	if _, _, _, _, err := BorderPicture(d, nil); !errors.Is(err, ErrDepth) {
+		t.Errorf("32 bit: %v", err)
+	}
+}

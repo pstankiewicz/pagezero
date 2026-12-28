@@ -26,6 +26,7 @@ import (
 
 	"pagezero/internal/fsutil"
 	"pagezero/internal/ultimate"
+	"pagezero/internal/vice"
 )
 
 const (
@@ -185,6 +186,11 @@ type Emulator struct {
 	// or "default" (VICE's own choice) or "none" (-sounddev dummy: no audio
 	// device is opened, nothing is heard). A user setting only.
 	SoundDevice string `toml:"sound_device"`
+	// VICIIModel is the VIC-II chip of VICE started by the IDE (-VICIImodel):
+	// 6569, 6569r1, 8565, 6567, 8562, 6567r56a or 6572; empty is VICE's own
+	// default for the video standard. An NTSC model has NTSC timing whatever
+	// Video says. A user setting only.
+	VICIIModel string `toml:"vicii_model"`
 }
 
 // Sound devices of VICE (see Emulator.SoundDevice).
@@ -714,6 +720,9 @@ func (s Settings) Validate() error {
 	case "", SoundDeviceDefault, SoundDeviceNone:
 	default:
 		return fmt.Errorf("settings: emulator.sound_device %q must be \"default\" or \"none\"", s.Emulator.SoundDevice)
+	}
+	if m := s.Emulator.VICIIModel; m != "" && !vice.ValidVICIIModel(m) {
+		return fmt.Errorf("settings: emulator.vicii_model %q must be one of %s", m, strings.Join(vice.VICIIModels, ", "))
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)

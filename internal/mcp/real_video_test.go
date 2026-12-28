@@ -73,3 +73,36 @@ func TestRealRunningPictureRows(t *testing.T) {
 		})
 	}
 }
+
+// A border write shows in the png with border true, which is 384x272 on
+// PAL and 384x247 on NTSC; without it the picture stays 320x200.
+func TestRealBorderPicture(t *testing.T) {
+	for _, c := range []struct {
+		model string
+		w, h  int
+	}{{"8565", 384, 272}, {"8562", 384, 247}, {"6567r56a", 384, 247}} {
+		t.Run(c.model, func(t *testing.T) {
+			r := realRig(t, map[string]string{
+				"pagezero.toml": "name = \"demo\"\n[[targets]]\nname = \"main\"\nsources = [\"src/a.bas\"]\n",
+				"src/a.bas":     "10 print chr$(147):print \"go\":poke 53280,2:poke 53281,6\n20 goto 20\n",
+			})
+			run := r.ok("run", map[string]any{"vicii_model": c.model, "debug": false})
+			if run["vicii_model"] != c.model {
+				t.Fatalf("run %v", run)
+			}
+			r.ok("wait_for_screen", map[string]any{"text": "go", "timeout_seconds": 60, "stable_ms": 500})
+			r.ok("screen", map[string]any{"png": "build/b.png", "border": true})
+			img := readPNG(t, filepath.Join(r.root, "build", "b.png"))
+			if b := img.Bounds(); b.Dx() != c.w || b.Dy() != c.h {
+				t.Fatalf("border size %v", b)
+			}
+			if !sameColour(img, 0, 0, 2) || !sameColour(img, c.w-1, c.h-1, 2) || !sameColour(img, c.w/2, c.h/2, 6) {
+				t.Fatal("corners are not the red border around the blue display")
+			}
+			r.ok("screen", map[string]any{"png": "build/n.png"})
+			if b := readPNG(t, filepath.Join(r.root, "build", "n.png")).Bounds(); b.Dx() != 320 || b.Dy() != 200 {
+				t.Fatalf("plain size %v", b)
+			}
+		})
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/gametest"
 	"pagezero/internal/ide"
 	"pagezero/internal/preload"
+	"pagezero/internal/vice"
 )
 
 // The game_test tool replays the recorded-input game tests
@@ -146,18 +147,24 @@ var toolGameTest = &tool{
 		"A test runs 60000 frames at most (20 minutes of PAL) unless its file sets max_frames = N at the top (up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC). " +
 		"A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes (plus 5 ms for each frame beyond 60000 in the files, at most 1 hour) with timed_out true and the rows done so far.",
 	schema: obj(map[string]any{
-		"target":  strProp("Target name. Default: the target each test file names with `target`, else the first target. A file that names another target is an error row.", 100),
-		"pattern": strProp("Run only the files whose name contains this text (any case).", 200),
-		"profile": profileProp,
+		"target":      strProp("Target name. Default: the target each test file names with `target`, else the first target. A file that names another target is an error row.", 100),
+		"pattern":     strProp("Run only the files whose name contains this text (any case).", 200),
+		"profile":     profileProp,
+		"vicii_model": viciiModelProp,
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Target  string `json:"target"`
-			Pattern string `json:"pattern"`
-			Profile string `json:"profile"`
+			Target     string `json:"target"`
+			Pattern    string `json:"pattern"`
+			Profile    string `json:"profile"`
+			VICIIModel string `json:"vicii_model"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
+		}
+		model, _, msg := parseVICIIModel(a.VICIIModel, "")
+		if msg != "" {
+			return errResult(msg)
 		}
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
@@ -187,6 +194,10 @@ var toolGameTest = &tool{
 			return errResult("Cannot start VICE for the game tests: " + cli.OneLine(err.Error(), 300))
 		}
 		env.WorkDir = p.Root
+		if model != "" {
+			env.VICIIModel = model
+			env.NTSC = vice.VICIIModelNTSC(model)
+		}
 		// Each target is built once, when the first file that needs it comes.
 		// A file's own `target` picks its target; a file without one gets the
 		// target of the call (the first one when the call names none).
