@@ -37,7 +37,7 @@ func (c *Controller) GameTestEnv(mach machine.Profile) (gametest.Env, settings.G
 	// on macOS (VICE 3.10, Core Audio; measured), so a recording ran at
 	// about 13 frames a second and the window stayed black for the ten
 	// seconds of the boot to the BASIC prompt.
-	env := gametest.Env{Exe: exe, NTSC: set.Emulator.NTSC(), Mute: true}
+	env := gametest.Env{Exe: exe, NTSC: set.Emulator.NTSC(), VICIIModel: set.Emulator.VICIIModel, Mute: true}
 	if launch := c.deps.Launch; launch != nil {
 		// The IDE's launcher: what it adds for every emulator (in tests:
 		// the dummy sound device) applies to the game tests too.

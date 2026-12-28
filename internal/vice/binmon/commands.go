@@ -675,6 +675,34 @@ func (d Display) DisplayTop() int {
 	return int(d.InnerY)
 }
 
+// VisibleBorder is the area VICE's own window shows: the 200-line display
+// window and the border around it, 384 pixels wide and 272 lines (PAL) or
+// 247 lines (NTSC) high, as x, y, width and height in Pixels. The grab
+// itself is larger (504x312 on PAL, with the blanking). ok is false for a
+// frame of another size (then the caller keeps the whole grab). Measured on
+// VICE 3.10 x64sc: PAL 35 lines above the display window and 37 below, NTSC
+// (and the 6567R56A) 23 above and 24 below, 32 pixels at each side.
+func (d Display) VisibleBorder() (x, y, w, h int, ok bool) {
+	if d.InnerWidth != 320 || d.InnerHeight != 200 {
+		return 0, 0, 0, 0, false
+	}
+	above, below := 0, 0
+	switch d.DebugHeight {
+	case palFrameHeight:
+		above, below = 35, 37
+	case 263, 262: // NTSC; 262 is the 6567R56A
+		above, below = 23, 24
+	default:
+		return 0, 0, 0, 0, false
+	}
+	x, y = int(d.InnerX)-32, d.DisplayTop()-above
+	w, h = 320+64, 200+above+below
+	if x < 0 || y < 0 || x+w > int(d.DebugWidth) || y+h > int(d.DebugHeight) {
+		return 0, 0, 0, 0, false
+	}
+	return x, y, w, h, true
+}
+
 // MaxDisplayBytes bounds a screen grab.
 const MaxDisplayBytes = MaxBody - 64
 

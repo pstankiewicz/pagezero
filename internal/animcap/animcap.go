@@ -119,6 +119,28 @@ func Picture(d binmon.Display, crop bool, buf []byte) (pix []byte, w, h int, err
 	if crop && d.InnerWidth > 0 && d.InnerHeight > 0 {
 		x0, y0, w, h = int(d.InnerX), d.DisplayTop(), int(d.InnerWidth), int(d.InnerHeight)
 	}
+	return cut(d, x0, y0, w, h, buf)
+}
+
+// BorderPicture is Picture for the area VICE's window shows: the display
+// window with its border (see binmon.Display.VisibleBorder). full is true
+// when the frame has another size and the whole grab is returned.
+func BorderPicture(d binmon.Display, buf []byte) (pix []byte, w, h int, full bool, err error) {
+	if d.BitsPerPixel != 8 {
+		return nil, 0, 0, false, ErrDepth
+	}
+	x0, y0, w, h, ok := d.VisibleBorder()
+	if !ok {
+		pix, w, h, err = Picture(d, false, buf)
+		return pix, w, h, true, err
+	}
+	pix, w, h, err = cut(d, x0, y0, w, h, buf)
+	return pix, w, h, false, err
+}
+
+// cut copies the rectangle x0, y0, w, h out of the grab, masked to 4 bits.
+func cut(d binmon.Display, x0, y0, w, h int, buf []byte) (pix []byte, rw, rh int, err error) {
+	fw, fh := int(d.DebugWidth), int(d.DebugHeight)
 	if w <= 0 || h <= 0 || x0+w > fw || y0+h > fh || len(d.Pixels) < fw*fh {
 		return nil, 0, 0, fmt.Errorf("animcap: bad display %dx%d", fw, fh)
 	}

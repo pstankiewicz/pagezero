@@ -10,6 +10,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.6] - 2026-12-28
+
+### Added
+
+- MCP `screen` `border: true` (with `png`): the picture shows the border VICE's window shows, 384x272 on PAL, 384x247 on NTSC, so a raster write to `$D020` can be found; default stays 320x200. MCP `run` and `game_test` `vicii_model` (6569, 6569r1, 8565, 6572, 6567, 8562, 6567r56a, from a fixed list) and setting `[emulator] vicii_model`; an NTSC chip sets NTSC timing. Manual 3.5.
+
 ## [1.10.5] - 2026-12-27
 
 ### Added

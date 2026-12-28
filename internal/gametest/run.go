@@ -18,6 +18,9 @@ type Env struct {
 	Exe string
 	// NTSC selects the NTSC machine.
 	NTSC bool
+	// VICIIModel is the VIC-II model of the emulator (-VICIImodel, one of
+	// vice.VICIIModels); empty is VICE's default for the standard.
+	VICIIModel string
 	// SoundDevice is passed to VICE (tests: "dummy").
 	SoundDevice string
 	// WorkDir is the emulator's working directory.
@@ -50,7 +53,7 @@ type Session interface {
 // runs the emulation at full speed (a replay, the boot of a recording).
 func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 	cfg := vice.Config{Exe: e.Exe, SoundDevice: e.SoundDevice, WorkDir: e.WorkDir, ExtraArgs: e.ExtraArgs,
-		Mute: e.Mute, Window: e.Window, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+		Mute: e.Mute, Window: e.Window, VICIIModel: e.VICIIModel, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
 	if e.NTSC {
 		cfg.Video = vice.NTSC
 	}

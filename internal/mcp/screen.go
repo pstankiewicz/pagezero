@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -441,22 +442,30 @@ var toolScreen = &tool{
 		"(upper case set: capitals; lower case set: both cases); a PETSCII graphics character is its Unicode look-alike (box " +
 		"drawing, suits, blocks, ╱╲╳ ● ○ π; the dither patterns stay ▒), or ▒ for every one with graphics \"shade\". reverse marks reverse cells with #. " +
 		"Works while the program runs (it pauses for the read) or is stopped. colours adds the colour RAM (0-15 a cell); " +
-		"png writes a picture of the visible display (320x200, no border; the last frame VICE drew, also when stopped) to a .png file in the project's build folder (C64 only).",
+		"png writes a picture of the visible display (320x200 without border, or with border true 384x272 on PAL and 384x247 on NTSC with the border VICE shows; " +
+		"the last frame VICE drew, also when stopped) to a .png file in the project's build folder (C64 only).",
 	schema: obj(map[string]any{
 		"colours":  boolProp("Also return the colour RAM, one row of hex digits a screen row."),
 		"codes":    boolProp("Also return the screen codes, one row of hex bytes a screen row."),
 		"graphics": graphicsProp,
 		"png":      strProp("Write a screenshot to this file: a .png path inside the build folder (build/...).", maxPathArg),
+		"border": boolProp("With png: include the border around the display window, as VICE's own window shows it: 384x272 pixels on PAL " +
+			"(35 lines above the 320x200 window, 37 below, 32 pixels at each side), 384x247 on NTSC (23 above, 24 below). Default false: " +
+			"320x200 as before. Needs png. Finds what a raster interrupt writes to $D020 in the border (the grey dots of the VIC-II 8565)."),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
 			Colours  bool   `json:"colours"`
 			Codes    bool   `json:"codes"`
 			PNG      string `json:"png"`
+			Border   bool   `json:"border"`
 			Graphics string `json:"graphics"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
+		}
+		if a.Border && a.PNG == "" {
+			return errResult("border needs png: give the .png path in the build folder.")
 		}
 		unicode, msg := parseGraphics(a.Graphics)
 		if msg != "" {
@@ -498,7 +507,7 @@ var toolScreen = &tool{
 			out["codes"] = hexRows(sh.codes, sh.layout.cols, "%02x")
 		}
 		if a.PNG != "" {
-			src, note, err := s.writeScreenshot(pngAbs)
+			src, note, err := s.writeScreenshot(pngAbs, a.Border)
 			if err != nil {
 				return errResult("The text was read, but the screenshot failed: " + cli.OneLine(err.Error(), 200))
 			}
@@ -635,7 +644,7 @@ const (
 // source says where the picture came from: "vice" (VICE's frame) or
 // "memory" (drawn from the registers at the stop, only when VICE's frame
 // cannot be read of a stopped program). note explains a stopped picture.
-func (s *Server) writeScreenshot(abs string) (source, note string, err error) {
+func (s *Server) writeScreenshot(abs string, border bool) (source, note string, err error) {
 	stopped := false
 	if d := s.controller().Debug(); d != nil && d.Status().Stopped() {
 		stopped = true
@@ -646,19 +655,35 @@ func (s *Server) writeScreenshot(abs string) (source, note string, err error) {
 	var d binmon.Display
 	d, err = s.controller().ScreenPicture()
 	if err == nil {
-		pix, w, h, err = animcap.Picture(d, true, nil)
+		if border {
+			var full bool
+			pix, w, h, full, err = animcap.BorderPicture(d, nil)
+			if err == nil && full {
+				note = "VICE's frame has an unexpected size, so the picture is the whole grab (" + strconv.Itoa(w) + "x" + strconv.Itoa(h) + ")."
+			}
+		} else {
+			pix, w, h, err = animcap.Picture(d, true, nil)
+		}
 	}
 	if err == nil && stopped {
-		note = pausedViceNote
+		note = strings.TrimSpace(pausedViceNote + " " + note)
 	}
 	if err != nil && stopped {
 		var mw, mh int
 		var mp []byte
 		mp, mw, mh, err = s.memoryPicture()
 		if err == nil {
-			var ok bool
-			if pix, w, h, ok = cropMemory(mp, mw, mh); !ok {
-				err = errors.New("bad memory picture")
+			if border {
+				// the memory picture is drawn with the PAL border (384x272)
+				if mw != screen.Width || mh != screen.Height || len(mp) < mw*mh {
+					err = errors.New("bad memory picture")
+				}
+				pix, w, h = mp[:mw*mh], mw, mh
+			} else {
+				var ok bool
+				if pix, w, h, ok = cropMemory(mp, mw, mh); !ok {
+					err = errors.New("bad memory picture")
+				}
 			}
 		}
 		source, note = "memory", memoryNote

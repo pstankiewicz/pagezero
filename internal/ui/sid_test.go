@@ -130,6 +130,10 @@ func newSIDRigCfg(t *testing.T, cfgDir *ide.UserConfig) *sidRig {
 	r.s = newState(Options{Tr: tr, Deps: &deps, Config: cfgDir}, func() {})
 	r.s.sid.newOutput = func(int, int) (sidplay.Output, error) { return r.out, nil }
 	r.s.sid.hv.cacheDir = r.cache
+	// With a config folder the first frame starts the VICE check; a machine
+	// without VICE answers some frames later and the "install VICE" bar pushes
+	// the panel down 30 px mid-test. These tests are not about VICE.
+	r.s.vb.started = true
 	r.frame()
 	r.frame()
 	t.Cleanup(r.s.sidShutdown)
