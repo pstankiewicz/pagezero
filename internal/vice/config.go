@@ -76,6 +76,17 @@ type Config struct {
 	// VICIIModels. Empty leaves the model of Model/Video (the VICE default).
 	VICIIModel string
 
+	// NoHostKeys makes VICE ignore the host keyboard: a keymap with no keys
+	// and no keyboard joystick (see noKeysArgs). The program is then driven
+	// only through the monitor (keys fed by a tool) and the autostart, so
+	// keys meant for another program cannot reach the C64 while a window
+	// that a tool opened has the focus. The IDE's own interactive run
+	// leaves it false.
+	NoHostKeys bool
+
+	// noKeysFile is the keymap file of NoHostKeys; launch sets it.
+	noKeysFile string
+
 	// ConfirmOnExit keeps VICE's own question when its window is closed.
 	// False (the zero value) passes +confirmonexit, so closing the window
 	// quits at once.
@@ -350,6 +361,8 @@ func (p Program) resolve() (Program, error) {
 //	-sounddev NAME         only when asked (tests: dummy)
 //	+confirmonexit         closing the window quits without a question
 //	                       (unless Config.ConfirmOnExit)
+//	-keymap 2 -symkeymap F, -joydev1 0, -joydev2 0, +keyset
+//	                       the host keyboard does nothing (Config.NoHostKeys)
 //	+sound                 start muted (Config.Mute)
 //	-windowxpos/-windowypos/-windowwidth/-windowheight
 //	                       the remembered window (Config.Window)
@@ -367,6 +380,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if !c.ConfirmOnExit {
 		a = append(a, "+confirmonexit")
+	}
+	if c.NoHostKeys && c.noKeysFile != "" {
+		a = append(a, noKeysArgs(c.noKeysFile)...)
 	}
 	if c.Mute {
 		a = append(a, "+sound")
@@ -498,4 +514,31 @@ func ValidVICIIModel(v string) bool {
 // lines of 63 cycles.
 func VICIIModelNTSC(v string) bool {
 	return v == "6567" || v == "8562" || v == "6567r56a"
+}
+
+// noKeysMap is a VICE keymap file that maps no key: "!CLEAR" drops every
+// entry and nothing follows.
+const noKeysMap = "# PageZero: no host keys\n!CLEAR\n"
+
+// noKeysArgs are the VICE options that cut the host keyboard off: the user
+// symbolic keymap (index 2) set to the empty map in file, and no joystick
+// on the numpad or the key sets.
+func noKeysArgs(file string) []string {
+	return []string{"-keymap", "2", "-symkeymap", file, "-joydev1", "0", "-joydev2", "0", "+keyset"}
+}
+
+// writeNoKeysMap writes the empty keymap into a new private folder and
+// returns the folder and the file in it. The caller removes the folder once
+// VICE has ended.
+func writeNoKeysMap() (dir, file string, err error) {
+	dir, err = os.MkdirTemp("", "pagezero-keys-")
+	if err != nil {
+		return "", "", err
+	}
+	file = filepath.Join(dir, "nokeys.vkm")
+	if err := os.WriteFile(file, []byte(noKeysMap), 0o600); err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	return dir, file, nil
 }

@@ -194,6 +194,7 @@ var toolGameTest = &tool{
 			return errResult("Cannot start VICE for the game tests: " + cli.OneLine(err.Error(), 300))
 		}
 		env.WorkDir = p.Root
+		env.NoHostKeys = true // a tool's replay takes no keys from the person at the keyboard
 		if model != "" {
 			env.VICIIModel = model
 			env.NTSC = vice.VICIIModelNTSC(model)

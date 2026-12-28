@@ -29,6 +29,9 @@ type Env struct {
 	ExtraArgs []string
 	// Mute starts the emulator without sound.
 	Mute bool
+	// NoHostKeys makes the emulator ignore the host keyboard (a replay that
+	// a tool started: keys meant for another program must not reach it).
+	NoHostKeys bool
 	// Window places the emulator window when valid.
 	Window vice.Geometry
 	// Probe, when set, is called during a recording every 50 frames, with
@@ -53,7 +56,7 @@ type Session interface {
 // runs the emulation at full speed (a replay, the boot of a recording).
 func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 	cfg := vice.Config{Exe: e.Exe, SoundDevice: e.SoundDevice, WorkDir: e.WorkDir, ExtraArgs: e.ExtraArgs,
-		Mute: e.Mute, Window: e.Window, VICIIModel: e.VICIIModel, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+		Mute: e.Mute, NoHostKeys: e.NoHostKeys, Window: e.Window, VICIIModel: e.VICIIModel, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
 	if e.NTSC {
 		cfg.Video = vice.NTSC
 	}

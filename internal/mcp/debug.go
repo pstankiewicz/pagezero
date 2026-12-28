@@ -217,6 +217,10 @@ var toolRun = &tool{
 			"(oscillator 3 at $D41B) and SID reads work. false: VICE starts with -sounddev dummy, so it opens no audio device " +
 			"(a busy or missing device cannot make VICE print \"Cannot initialize SID engine\"), but the dummy device does not clock " +
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
+		"host_keys": boolProp("Let the host keyboard reach the C64 in the VICE window. Default false: the emulator starts with an empty keymap " +
+			"and no keyboard joystick, so keys meant for another program (Escape is RUN/STOP) cannot reach the program while its window has " +
+			"the focus; the type tool and the program's own start still work. true: normal keyboard, for a person who " +
+			"plays or types in the window. Part of the options a reused emulator must have been started with."),
 		"video":       strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"vicii_model": viciiModelProp,
 		"profile":     profileProp,
@@ -239,6 +243,7 @@ var toolRun = &tool{
 			StopAtReady bool             `json:"stop_at_ready"`
 			Warp        bool             `json:"warp"`
 			Sound       *bool            `json:"sound"`
+			HostKeys    bool             `json:"host_keys"`
 			Video       string           `json:"video"`
 			VICIIModel  string           `json:"vicii_model"`
 			Profile     string           `json:"profile"`
@@ -348,6 +353,7 @@ var toolRun = &tool{
 			}
 			job.Preload = specs
 		}
+		job.NoHostKeys = !a.HostKeys
 		if a.Sound != nil && !*a.Sound {
 			job.SoundDevice = "dummy" // sound false: no audio device; see the sound argument
 		}
@@ -474,6 +480,25 @@ var toolRun = &tool{
 			out["autostart"] = "unconfirmed"
 			out["warning"] = "The start of the program was not confirmed within " + autostartWait.String() + " after the BASIC prompt " +
 				"(the program may clear the zero page or overwrite its start). Look with screen or wait_for_screen."
+		}
+		if !attach && ctx.Err() == nil && ctl.Status().Running {
+			s.cmu.Lock()
+			gated := s.gate
+			s.cmu.Unlock()
+			// A disk starts through the emulator's own autostart, which this
+			// run does not wait for: a BREAK during the load (RUN/STOP)
+			// would pass unseen.
+			if !gated {
+				if line := s.waitBreak(ctx, mach); line != "" {
+					out["started"] = false
+					out["autostart"] = "break"
+					out["message"] = "The start ended in BREAK (the screen shows \"" + cli.OneLine(line, 60) + "\"): the load or the program was stopped, " +
+						"the program is not running. Call stop and run again. A key that reached the C64 can do this; " +
+						"the emulator ignores the host keyboard unless run is given host_keys true."
+					b, _ := marshal(out)
+					return &toolResult{text: string(b), isError: true}
+				}
+			}
 		}
 		if debug {
 			if d := ctl.Debug(); d != nil {
