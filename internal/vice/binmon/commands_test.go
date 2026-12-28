@@ -506,3 +506,25 @@ func TestCheckpointSetDriveSpace(t *testing.T) {
 		t.Fatal("memory space 7 accepted")
 	}
 }
+
+func TestVisibleBorder(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		d          Display
+		x, y, w, h int
+		ok         bool
+	}{
+		// measured on VICE 3.10: the grab and the area its window shows
+		{"pal", Display{DebugWidth: 504, DebugHeight: 312, InnerX: 136, InnerY: 51, InnerWidth: 320, InnerHeight: 200}, 104, 15, 384, 272, true},
+		{"ntsc", Display{DebugWidth: 520, DebugHeight: 263, InnerX: 136, InnerY: 31, InnerWidth: 320, InnerHeight: 200}, 104, 8, 384, 247, true},
+		{"6567r56a", Display{DebugWidth: 512, DebugHeight: 262, InnerX: 136, InnerY: 31, InnerWidth: 320, InnerHeight: 200}, 104, 8, 384, 247, true},
+		{"other height", Display{DebugWidth: 504, DebugHeight: 300, InnerX: 136, InnerY: 51, InnerWidth: 320, InnerHeight: 200}, 0, 0, 0, 0, false},
+		{"no window", Display{DebugWidth: 504, DebugHeight: 312}, 0, 0, 0, 0, false},
+		{"outside", Display{DebugWidth: 400, DebugHeight: 312, InnerX: 136, InnerY: 51, InnerWidth: 320, InnerHeight: 200}, 0, 0, 0, 0, false},
+	} {
+		x, y, w, h, ok := c.d.VisibleBorder()
+		if x != c.x || y != c.y || w != c.w || h != c.h || ok != c.ok {
+			t.Errorf("%s: %d %d %d %d %v", c.name, x, y, w, h, ok)
+		}
+	}
+}

@@ -377,6 +377,10 @@ type Job struct {
 	// for this start. Empty uses the setting. It is part of the options a
 	// reused emulator must have been started with (it is in the VICE config).
 	Video string
+	// VICIIModel overrides the VIC-II model of the settings for this start
+	// (a vice.VICIIModels value). Empty uses the setting. It is part of the
+	// options a reused emulator must have been started with.
+	VICIIModel string
 	// Profile overrides the build profile ("debug" or "release"), also for
 	// a Debug job (which uses the debug profile otherwise). Empty keeps the
 	// default.
@@ -1109,6 +1113,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound, SoundDevice: set.Emulator.ViceSoundDevice()}
 	if job.SoundDevice != "" {
 		cfg.SoundDevice = job.SoundDevice
+	}
+	if mach.IsC64() {
+		cfg.VICIIModel = set.Emulator.VICIIModel
+		if job.VICIIModel != "" {
+			cfg.VICIIModel = job.VICIIModel
+		}
 	}
 	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
 	if trackWindow && c.deps.LoadWindow != nil {

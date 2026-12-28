@@ -658,7 +658,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   `video` (`"pal"` or `"ntsc"`) starts VICE in that standard instead of the
   IDE setting (Machine > Video); a running VICE with the other standard is
   replaced, and the answer's `video` says the standard used (the MCP `run`
-  uses VICE only, not the built-in emulator). `profile` (`"debug"` or
+  uses VICE only, not the built-in emulator). `vicii_model` (also on
+  `game_test`) picks the VIC-II chip (`-VICIImodel`): `6569`, `6569r1`, `8565`
+  (the C64C chip), `6572` (PAL-N), or the NTSC `6567`, `8562`, `6567r56a`;
+  any other value is an error. An NTSC model has NTSC timing (263 lines of 65
+  cycles, the 6567R56A 262 of 64, instead of PAL's 312 of 63) and sets `video`
+  to `"ntsc"`; a `video` that disagrees with the chip is refused. Without it
+  VICE uses its default chip for the standard (the setting
+  `[emulator] vicii_model` gives a default). `profile` (`"debug"` or
   `"release"`, an unknown name is an error that lists the project's
   profiles) picks the build profile for `build`, `test`, `run`,
   `game_test`, `listing` and `export_listing`; without it a run under the debugger builds with debug and the
@@ -770,7 +777,10 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   folder (`build/...`; any other place is refused; C64 only, the VIC-20's
   colours have no table yet). The picture, of a running or of a stopped
   program (a breakpoint, `pause`, the stop at READY), is the last frame VICE
-  drew, cut to the 320x200 display window (no border): row 0 is raster line 51
+  drew, cut to the 320x200 display window (no border; with `border: true` the
+  area VICE's own window shows, 384x272 on PAL and 384x247 on NTSC and the
+  6567R56A, with the border: it finds what a raster interrupt writes to
+  `$D020`): row 0 is raster line 51
   and row 199 the last text line, on PAL and NTSC. Raster splits show. The
   answer has `source` `vice`; for a stopped program it also has a `note` that
   lines around the raster line of the stop can be from the previous frame.
@@ -1780,6 +1790,7 @@ warp_until_start = false      # run at full speed until the program has started
 confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
 sound_device = "default"      # "none": VICE gets -sounddev dummy and opens no audio device
+# vicii_model = "8565"        # VIC-II chip (-VICIImodel): 6569, 6569r1, 8565, 6572, 6567, 8562, 6567r56a; default: VICE's own
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
 run_target = "vice"           # "builtin": Run starts C64 programs in the built-in emulator

@@ -72,6 +72,10 @@ type Config struct {
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
 
+	// VICIIModel is passed as -VICIImodel when not empty: one of
+	// VICIIModels. Empty leaves the model of Model/Video (the VICE default).
+	VICIIModel string
+
 	// ConfirmOnExit keeps VICE's own question when its window is closed.
 	// False (the zero value) passes +confirmonexit, so closing the window
 	// quits at once.
@@ -237,6 +241,9 @@ func (c *Config) validate() error {
 	if c.Memory != "" && !ValidMemory(c.Memory) {
 		return fmt.Errorf("vice: bad memory configuration %q", c.Memory)
 	}
+	if c.VICIIModel != "" && !ValidVICIIModel(c.VICIIModel) {
+		return fmt.Errorf("vice: unknown VIC-II model %q", c.VICIIModel)
+	}
 	if strings.ContainsAny(c.SoundDevice, "\x00\r\n") {
 		return errors.New("vice: bad sound device name")
 	}
@@ -339,6 +346,7 @@ func (p Program) resolve() (Program, error) {
 //	-drive8truedrive       only when Config.TrueDrive is set (a disk with an IRQ loader)
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
 //	                       (-cartsimon FILE for a raw Simons' BASIC image)
+//	-VICIImodel NAME       only when Config.VICIIModel is set (after -model)
 //	-sounddev NAME         only when asked (tests: dummy)
 //	+confirmonexit         closing the window quits without a question
 //	                       (unless Config.ConfirmOnExit)
@@ -373,6 +381,10 @@ func (c Config) args(port, textPort int, p Program) []string {
 		model = c.Model
 	}
 	a = append(a, "-model", model, "+warp", "-raminitrandomchance", "0")
+	if ValidVICIIModel(c.VICIIModel) {
+		// after -model, which sets the VIC-II model itself
+		a = append(a, "-VICIImodel", c.VICIIModel)
+	}
 	if c.Warp {
 		// VICE 3.10 has no resource to turn warp on or off while it runs;
 		// the speed limit does the same (measured: 0 is refused, 10000
@@ -464,4 +476,26 @@ func (c Config) workDir() (string, error) {
 // and a margin. A new launch waits this long for the old session's slot.
 func (c Config) EndWait() time.Duration {
 	return c.stopTimeout() + killWait + time.Second
+}
+
+// VICIIModels are the values of x64sc's -VICIImodel PageZero passes, as
+// `x64sc -help` lists them: PAL (6569, 6569r1, 8565), PAL-N (6572) and NTSC
+// (6567, 8562, 6567r56a). The model also sets the video standard.
+var VICIIModels = []string{"6569", "6569r1", "8565", "6567", "8562", "6567r56a", "6572"}
+
+// ValidVICIIModel reports whether v is one of VICIIModels (exact, lower case).
+func ValidVICIIModel(v string) bool {
+	for _, m := range VICIIModels {
+		if v == m {
+			return true
+		}
+	}
+	return false
+}
+
+// VICIIModelNTSC reports whether the (valid) VIC-II model is an NTSC one:
+// 263 lines of 65 cycles (6567r56a: 262 lines of 64 cycles), not PAL's 312
+// lines of 63 cycles.
+func VICIIModelNTSC(v string) bool {
+	return v == "6567" || v == "8562" || v == "6567r56a"
 }
