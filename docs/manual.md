@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.5. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.6. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -1394,6 +1394,8 @@ PageZero. The full list is in `CHANGELOG.md`.
   structured BASIC, `read_memory` to a file, `type_in_check`, a game test
   joystick that no longer changes the RAM under the CIA, and no undefined-name
   warning for names in included files.
+- 1.10.6 (2026-12-28): MCP `screen` `border`, `vicii_model` for `run` and
+  `game_test`, and the `[emulator] vicii_model` setting.
 
 
 ## 4. A first session

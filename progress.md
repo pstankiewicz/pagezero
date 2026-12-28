@@ -117,3 +117,4 @@ history of this file.
 - 2026-12-26: release 1.10.3 prepared (structured BASIC SUB name clash, BASIC memory estimate, LIST length warning, MCP vice_log/sound/idle timeout)
 - 2026-12-27: release 1.10.4 prepared (preload, target needs, loop back-jump info, ram[] in asm tests, variable lookup cost, constant AND/OR folding, game test max_frames/screenshot, MCP end reasons, paused screen, late monitor calls)
 - 2026-12-27: release 1.10.5 prepared (MCP export_listing, slimmer listing, defines/profile for release builds, run boot attach and type_after_boot, data-only preload items, implicit consts from defines, read_memory to a file, type_in_check, game test joystick fix (RAM under CIA), include-scope fix for undefined-name warnings)
+- 2026-12-28: release 1.10.6 prepared (MCP screen border, vicii_model for run/game_test, [emulator] vicii_model setting)
