@@ -655,7 +655,7 @@ func (s *Server) typeInVICE(ctx context.Context, ctl *ide.Controller, root strin
 	if err != nil {
 		return typeInResult{}, fmt.Errorf("cannot start VICE: %w", err)
 	}
-	cfg := vice.Config{Exe: env.Exe, SoundDevice: env.SoundDevice, WorkDir: root, ExtraArgs: env.ExtraArgs, Mute: true, Warp: true,
+	cfg := vice.Config{Exe: env.Exe, SoundDevice: env.SoundDevice, WorkDir: root, ExtraArgs: env.ExtraArgs, Mute: true, Warp: true, NoHostKeys: true,
 		StartTimeout: 60 * time.Second, StopTimeout: typeInStopTimeout}
 	if env.NTSC {
 		cfg.Video = vice.NTSC

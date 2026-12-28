@@ -373,6 +373,11 @@ type Job struct {
 	// start: "dummy" opens no audio device. Empty uses the setting. It is
 	// part of the options a reused emulator must have been started with.
 	SoundDevice string
+	// NoHostKeys starts the emulator without the host keyboard (a run that a
+	// tool started: keys meant for another program must not reach the
+	// program). False keeps the keyboard. It is part of the options a reused
+	// emulator must have been started with.
+	NoHostKeys bool
 	// Video overrides the video standard of the settings ("pal" or "ntsc")
 	// for this start. Empty uses the setting. It is part of the options a
 	// reused emulator must have been started with (it is in the VICE config).
@@ -1114,6 +1119,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if job.SoundDevice != "" {
 		cfg.SoundDevice = job.SoundDevice
 	}
+	cfg.NoHostKeys = job.NoHostKeys
 	if mach.IsC64() {
 		cfg.VICIIModel = set.Emulator.VICIIModel
 		if job.VICIIModel != "" {

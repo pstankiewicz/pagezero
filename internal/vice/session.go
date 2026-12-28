@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -308,6 +309,13 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	// value for a resource nothing else uses and the first thing asked of
 	// the monitor is that value (a read; nothing changes before it matches).
 	nonce := newNonce()
+	keysDir := ""
+	if cfg.NoHostKeys {
+		var err error
+		if keysDir, cfg.noKeysFile, err = writeNoKeysMap(); err != nil {
+			return nil, fmt.Errorf("vice: keymap: %w", err)
+		}
+	}
 	args := cfg.args(port, textPort, prog)
 	if slices.Contains(cfg.ExtraArgs, identityOption) {
 		nonce = "" // the caller set it: only ping
@@ -316,6 +324,9 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	}
 	dir, err := cfg.workDir()
 	if err != nil {
+		if keysDir != "" {
+			os.RemoveAll(keysDir)
+		}
 		return nil, err
 	}
 	out := &tail{}
@@ -332,6 +343,9 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		out:         out,
 		stopTimeout: cfg.stopTimeout(),
 		exited:      make(chan struct{}),
+	}
+	if keysDir != "" {
+		go func() { <-s.exited; os.RemoveAll(keysDir) }()
 	}
 
 	// Start and wait from one goroutine pinned to its OS thread: on Linux

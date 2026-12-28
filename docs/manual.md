@@ -604,6 +604,15 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   without `boot: "attach"`, `debug: true` with it, `preload` with it (nothing
   would write it) and an output that is not a disk image are errors, and so is
   a prompt that does not show within 30 seconds: nothing is typed then. The built-in emulator is not used by `run`.
+- `run` starts VICE without the host keyboard unless `host_keys` is true: an
+  empty keymap and no keyboard joystick, so keys meant for another program
+  (Escape is RUN/STOP) cannot reach the C64 while the VICE window has the
+  focus. The `type` tool, the program's own start and `game_test` replays
+  still work; the IDE's own Run keeps the keyboard. `host_keys` is part of the
+  options a reused emulator must have been started with. A run whose program
+  VICE autostarts itself (a disk image) is watched for a few seconds: when the
+  screen shows `?BREAK  ERROR`, `BREAK` or `BREAK IN n` during the boot or the
+  load, `run` is an error with `"started": false` and `"autostart": "break"`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
