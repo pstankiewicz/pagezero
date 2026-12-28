@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.4. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.5. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -439,6 +439,7 @@ instead of the text, and the exit code is the same. The fields of
 
 - `command` ("build"), `ok` (true when the build succeeded)
 - `project` (absolute folder), `target`, `profile` ("debug" or "release"),
+  `defines` (the overrides of the MCP `defines` argument, when given),
   `language` ("asm", "basic", ...), `tool` (the assembler or compiler)
 - `output` (the program, relative to the project), `size` (bytes),
   `load_address` (a number; only for a successful build of a program)
@@ -585,17 +586,41 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   no `target` takes the first target. `run` says so: with more than one target
   its answer has `other_targets` and a `target_note`, and `target` is the one
   that started (at most 20 others are listed, with `other_targets_count`).
-  `profile` on VICE without `target` measures that target. A call that needs BASIC (`listing`, `basic_cost`, and `profile`
+  `profile` on VICE without `target` measures that target. A call that needs BASIC (`listing`, `export_listing`, `basic_cost`, and `profile`
   with a span or `basic_lines` true) takes the first BASIC or structured BASIC
   target instead. When the project has none, the error lists the targets with
   their languages; when the `target` you gave is not BASIC, it lists the BASIC
   targets and says which to pass (`pass target "main"`).
+- `run` `boot: "attach"` is for testing a start from a fresh disk image
+  without VICE's autostart: the target's output must be a disk image (`.d64`,
+  `.d71` or `.d81`; VICE on the C64, no debugger). The image is attached to
+  drive 8 as `x64sc -8 image` does, the machine boots to the BASIC prompt, and
+  the call returns once `READY.` shows (the answer has `"autostart": "none"`).
+  `type_after_boot` then types a start line at the prompt, read as the `type`
+  tool reads its text (a newline is RETURN, `{stop}`, `{clr}` and `{$xx}`
+  work; at most 1024 bytes and 512 keys), for example `LOAD"GAME",8`, RETURN,
+  `RUN`, RETURN; the answer's `typed_keys` is the count. The call does not
+  wait for the program: use `wait_for_screen` or `screen`. `type_after_boot`
+  without `boot: "attach"`, `debug: true` with it, `preload` with it (nothing
+  would write it) and an output that is not a disk image are errors, and so is
+  a prompt that does not show within 30 seconds: nothing is typed then. The built-in emulator is not used by `run`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
   leaves the project is refused), each loaded at its own load address, also
   under the ROMs. It is for a game whose machine code part is loaded by another
-  program: run alone, the BASIC program finds the code at `$C200` already. The
+  program: run alone, the BASIC program finds the code at `$C200` already. An
+  item can also be data only, `{address, bytes}`: `address` is a number or a
+  string (`"$CF2D"`, `"0xCF2D"`, decimal) from 0 to 65535 and `bytes` is hex,
+  two digits per byte, groups separated by spaces, as in `write_memory`
+  (`"46 32"` or `"4632"`; at most 4096 bytes), for example
+  `{"address": 53037, "bytes": "46 32"}` writes a two byte mark at `$CF2D`
+  without a target. It follows the rules of the other items: it must not run
+  past `$FFFF`, touch `$D000`-`$DFFF` or overlap the program or another item,
+  and it must not write `$0000`-`$0001` (the processor port), `$2B`-`$2E` (the
+  BASIC pointers), `$C6` or `$0277`-`$0280` (the keyboard buffer): the
+  system needs them to load and start the program, and it counts as one of the 8 items. An item has exactly one of
+  `target`, `file` and `address` with `bytes`. The
   targets named in the `preload` key of the target that runs ([section
   8.2](#82-targets)) are added without any argument, and that key is what
   `game_test`, `basic_cost` and `profile` (built-in emulator) use too, as they
@@ -635,9 +660,28 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaced, and the answer's `video` says the standard used (the MCP `run`
   uses VICE only, not the built-in emulator). `profile` (`"debug"` or
   `"release"`, an unknown name is an error that lists the project's
-  profiles) picks the build profile for `build`, `test`, `run` and
-  `game_test`; without it a run under the debugger builds with debug and the
+  profiles) picks the build profile for `build`, `test`, `run`,
+  `game_test`, `listing` and `export_listing`; without it a run under the debugger builds with debug and the
   others with the project's `default_profile`. The `run` answer has `profile`.
+  `defines` (`build`, `run`, `listing` and `export_listing`, an object of name to whole number)
+  gives numeric defines for that call only, on top of the profile's, so a
+  release build is one call without editing the source:
+  `{"profile": "release", "defines": {"debug": 0}}`. In structured BASIC a define
+  replaces the numeric `const` of that name, or, when the program has no such
+  `const`, acts as one (as if `const debug = 0` stood at the top of the
+  program). A name the program does not use at all (a typo) or a string
+  const is an error in the build's problems. A name the program binds (a
+  variable, array, label, SUB, PROC or FUNCTION name, a parameter, a DEF FN
+  name or parameter, an INPUT, GET or READ target) is never replaced by a
+  define: in this call's `defines` that is an error (`sb_define_clash`). In assembler and C they are
+  symbols (`-D`); other languages are refused. Names are letters, digits and
+  `_` (at most 64 bytes), values are within -2147483648 to 2147483647, at most
+  32 names. Structured BASIC ignores case in names, so `DEBUG` replaces
+  `const debug`. Only the target asked for gets them, not the targets it needs
+  (also not the targets a `preload` names).
+  The answer's `profile` is the profile built and `defines` lists the
+  overrides used. The output file is the target's usual one: the next build
+  without `defines` writes it again, so copy a release output away first.
   `vice_log` gives the last 200 lines (32 KiB) VICE printed, also after it
   ended, so such messages are visible; the setting `[emulator] sound_device`
   does the same for the IDE; `warp` true takes the speed limit off through the
@@ -668,7 +712,9 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   debugger stopped at a breakpoint or an error (during the boot too) ends the
   wait at once: `run` returns `started: true` with the stop in `session`;
   `stop`, `pause`, `resume`, `registers`, `read_memory`
-  (1 to 4096 bytes), `write_memory` (`address` and `bytes` as hex; spaces separate
+  (1 to 4096 bytes; `path`, a `.bin` file in the project's `build` folder as for `screen`'s `png`, writes the raw
+  bytes there and returns the path, the length and a 16 byte hex preview instead of the hex and the dump;
+  an existing file is replaced only with `overwrite`; the write checks are those of `write_file`), `write_memory` (`address` and `bytes` as hex; spaces separate
   groups of whole bytes, so `1 2` is refused, 1 to 4096 bytes; the CPU's view, so RAM under a ROM and the chips in
   the I/O area; it works on a running program, which is halted for the write
   and goes on, and on a stopped one, which stays stopped; the answer has the
@@ -865,7 +911,60 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   line with the BASIC line it went into) and `variables` (every long name
   with its two-letter BASIC name; PROC and FUNCTION locals as
   `proc.name`), from the same compiler run as the build; `stale` says the
-  sources changed after the build.
+  sources changed after the build. A big program gives a big answer (about
+  180 characters a line with the map), so `parts` (`lines`, `source_lines`,
+  `variables`; default all) picks what comes back, `from_line` and `to_line`
+  keep the BASIC line numbers in a range (also for `source_lines`;
+  `total_lines` says how many the program has), and `path` writes the JSON to
+  a project file and returns only a summary with the counts (the path must end
+  in `.json`, so a source is never replaced; an existing file is replaced only
+  with `overwrite`; the path is checked as for `write_file`). `stale` is
+  reported only when the source map is computed (`source_lines` or `variables`
+  in `parts`).
+- `export_listing`: builds a BASIC or structured BASIC target and writes its
+  BASIC listing to a project file, with the same text as `Build > Export PRG
+  BASIC Listing as Source` (the code is shared), and returns the path, the
+  dialect, the line and byte counts, not the text. `case` is `list` (default,
+  the IDE's text) or `upper` (every letter outside `{control codes}` in upper
+  case, for a printed type-in listing; shifted letters are not told apart, so
+  it is for reading); `variables` adds the table of long names and their
+  two-letter names after the listing (structured BASIC; the file can no longer
+  be tokenized); `dialect` picks another dialect's listing (default BASIC V2).
+  `path` defaults to the PRG's path with `.bas` (`name.<dialect>.bas`); the
+  path must stay inside the project, and an existing file is replaced only
+  with `overwrite`.
+- `type_in_check`: checks that a type-in listing enters as the same program.
+  It starts its own fresh C64 in VICE (no program, no sound, warp; a running
+  program must be stopped first, and `stop` ends a check), types `NEW` and
+  then each line of the listing and RETURN into the KERNAL keyboard buffer as
+  PETSCII key codes (keywords as their full text), waits until BASIC has
+  taken them, reads the program BASIC stored (`$2B` to `$2D`, every link, line
+  number and length checked) and compares each typed line with the same line
+  of the build's PRG, byte for byte. The listing is the target's own, made
+  from the PRG's line bytes (a shifted letter or a graphic is typed with its
+  SHIFT or C= code, so nothing is lost on the way through text), or `file`,
+  a text file of the project (forward slashes or backslashes), one BASIC line
+  a text line, read by the rules of a `.bas` source: a lower case letter is
+  the unshifted letter, a capital the shifted one, `{control codes}` by petcat
+  name (UTF-8 byte order mark and CRLF are fine). One exception: a file with
+  no lower case letter outside `{codes}` is taken as an upper case print
+  listing (such as `export_listing` with `case` `upper`) and its capitals are
+  the unshifted letters. A trailing `Variables:` table is ignored; `lines`
+  (`"10,20-50,100-"`) limits the lines checked. The answer has `lines_checked`,
+  `matched`, `mismatches` (`line`, `expected` and `got` as hex of the bytes
+  after the line number up to the closing 0, capped at 96 bytes), `missing`
+  (typed lines BASIC did not store), `too_long` (lines of 80 characters or
+  more with the line number: when the 80th key is typed the screen editor
+  moves to the next line, so RETURN does not enter the line; reported, not
+  typed), `untypeable` (`line` and `reason`: a RETURN code `$0D` or `$8D`, as
+  `{return}` or `{sret}`, or a DEL code `$14` in the line; not typed, because
+  RETURN would run the rest of the line in direct mode), `not_in_build` (a file
+  line the build has no line for), `duplicate` (a file line number that comes
+  twice: the last text is checked) and `extra` (stored but not typed), each
+  with a `_count`, and `ok`. At most 2000 lines and 200000 keys;
+  `timeout_seconds` (default 120, up to 600) bounds the whole check. Needs a
+  BASIC V2 or structured BASIC target on the C64 (not Simon's BASIC, TSB or
+  TSBneo) and VICE.
 - `basic_cost`: builds a BASIC or structured BASIC target and returns the
   cost of every stored BASIC line: `bytes` in memory (the link, the line
   number, the tokenised text and the closing zero), `list_length` with
@@ -1279,6 +1378,12 @@ PageZero. The full list is in `CHANGELOG.md`.
   and back-jumps in `basic_cost`, `ram[...]` in assembly tests, BASIC
   variable lookup cost in profiles, folding of constant AND/OR, game test
   `max_frames` and `[[screenshot]]`, and MCP fixes for sessions under load.
+- 1.10.5 (2026-12-27): MCP `export_listing`, a slimmer `listing`, `defines`
+  and `profile` for one-call release builds, `run` `boot` and
+  `type_after_boot`, data-only preload items, implicit consts from defines in
+  structured BASIC, `read_memory` to a file, `type_in_check`, a game test
+  joystick that no longer changes the RAM under the CIA, and no undefined-name
+  warning for names in included files.
 
 
 ## 4. A first session
@@ -3246,7 +3351,22 @@ defines = { DEBUG = 1 }       # numeric symbols given to the assembler or compil
 [profiles.release]
 ```
 
-The debug profile asks for debug information, release does not.
+The debug profile asks for debug information, release does not. The defines
+of a profile are symbols for assembler and C; in structured BASIC each one
+replaces the value of the numeric `const` of the same name, and a define with
+no `const` in the program becomes one, exactly as if `const debug = 0` stood
+at the top (names ignore case, as in the rest of structured BASIC, so
+`DEBUG = 0` and `debug = 0` are the same). A define the program does not use
+is ignored, so one profile can serve several targets; so is a define whose
+name the program binds (a variable, array, label, SUB, PROC or FUNCTION name, a
+parameter, a DEF FN name or parameter, an INPUT, GET or READ target): it is
+skipped for that program with one warning, and the other targets still get
+it. The `defines` of an MCP call name one target, so there the same clash is
+an error (`sb_define_clash`). So
+`[profiles.release]` with `defines = { debug = 0 }` builds `const debug = 1`,
+or a bare `if debug then ...`, as 0 with no change to the source. A condition that
+is a constant false drops its block, so the debug code is not in the release
+program.
 
 ### 8.2 Targets
 
@@ -3279,7 +3399,7 @@ Other keys of a target:
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
-| `preload` | targets that run | names of targets (`.prg` output) put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
+| `preload` | targets that run | names of targets (`.prg` output), or tables `{address = 0xCF2D, bytes = "46 32"}` (hex bytes written as they are, up to 4096, not into `$D000`-`$DFFF`, `$0000`-`$0001`, `$2B`-`$2E`, `$C6` or `$0277`-`$0280`), put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |

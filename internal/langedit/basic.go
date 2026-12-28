@@ -99,7 +99,7 @@ func (p *basicProv) analyse(t Text) bool {
 	p.ver, p.have = t.Version(), true
 	p.prog, p.res, p.vars, p.scan = nil, nil, nil, nil
 	if p.sbas {
-		r, _ := sbasic.Compile(src, sbasic.Options{Path: sbasMain, Dialect: p.dialectOf(t)})
+		r, _ := sbasic.Compile(src, sbasic.Options{Path: sbasMain, Dialect: p.dialectOf(t), Defines: p.env.defines()})
 		p.res = &r
 		return true
 	}

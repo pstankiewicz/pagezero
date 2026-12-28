@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/cli"
 	"pagezero/internal/debugger"
+	"pagezero/internal/disk"
 	"pagezero/internal/ide"
 	"pagezero/internal/project"
 )
@@ -218,21 +219,32 @@ var toolRun = &tool{
 			"the SID: SID random numbers and SID reads then return constants. A reused emulator started with the other choice is replaced."),
 		"video":   strProp("Video standard of the emulated machine: \"pal\" or \"ntsc\". Default: the IDE setting (Machine > Video). Part of the options a reused VICE must have been started with, so a running VICE with the other standard is replaced. The answer's video says the standard used. The built-in emulator is not used by this tool (VICE only).", 4),
 		"profile": profileProp,
+		"defines": definesProp,
 		"preload": preloadProp,
+		"boot": enumProp("How a disk image target starts. \"autostart\" (default): VICE loads and runs its first program. \"attach\": the image is "+
+			"attached to drive 8 and the C64 boots to the BASIC prompt (READY.) with nothing started, as `x64sc -8 image` does; "+
+			"the run returns once READY. shows. For testing a start from a fresh disk, such as LOAD\"NAME\",8. The target's output must be a "+
+			"disk image (.d64, .d71 or .d81); VICE on the C64 only, no debugger (debug is false). The answer says autostart \"none\".", "autostart", "attach"),
+		"type_after_boot": strProp("With boot \"attach\": keys typed at the BASIC prompt once it shows, as the type tool reads its text "+
+			"(a newline or carriage return is RETURN, {stop}, {clr}, {$xx} and the other {names}; at most 1024 bytes and 512 keys), "+
+			"for example LOAD\"NAME\",8, RETURN, RUN, RETURN. The run does not wait for the program: use wait_for_screen or screen.", maxTypeText),
 		"warp": boolProp("Run the emulator without the 100% speed limit (VICE warp, set through the monitor once the program is " +
 			"loaded). It stays on for later runs of the same emulator until a run with warp false or stop. The program no longer runs in real time."),
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		a := struct {
-			Target      string          `json:"target"`
-			Debug       *bool           `json:"debug"`
-			StopAtReady bool            `json:"stop_at_ready"`
-			Warp        bool            `json:"warp"`
-			Sound       *bool           `json:"sound"`
-			Video       string          `json:"video"`
-			Profile     string          `json:"profile"`
-			TI          json.RawMessage `json:"ti"`
-			Preload     []preloadItem   `json:"preload"`
+			Target      string           `json:"target"`
+			Debug       *bool            `json:"debug"`
+			StopAtReady bool             `json:"stop_at_ready"`
+			Warp        bool             `json:"warp"`
+			Sound       *bool            `json:"sound"`
+			Video       string           `json:"video"`
+			Profile     string           `json:"profile"`
+			Defines     map[string]int64 `json:"defines"`
+			TI          json.RawMessage  `json:"ti"`
+			Preload     []preloadItem    `json:"preload"`
+			Boot        string           `json:"boot"`
+			TypeBoot    string           `json:"type_after_boot"`
 			warnOpts
 		}{}
 		if r := decode(args, &a); r != nil {
@@ -241,7 +253,28 @@ var toolRun = &tool{
 		if r := a.check(); r != nil {
 			return r
 		}
-		debug := a.Debug == nil || *a.Debug
+		attach := a.Boot == "attach"
+		if a.Boot != "" && a.Boot != "autostart" && !attach {
+			return errResult("boot is \"autostart\" or \"attach\".")
+		}
+		debug := (a.Debug == nil || *a.Debug) && !attach
+		if attach && a.Debug != nil && *a.Debug {
+			return errResult("boot \"attach\" starts no program, so there is nothing to debug: leave debug out or false.")
+		}
+		bootKeys := ""
+		if a.TypeBoot != "" {
+			if !attach {
+				return errResult("type_after_boot needs boot \"attach\".")
+			}
+			if len(a.TypeBoot) > maxTypeText {
+				return errResult(fmt.Sprintf("type_after_boot is at most %d characters.", maxTypeText))
+			}
+			keys, err := petsciiKeys(a.TypeBoot)
+			if err != nil {
+				return errResult("type_after_boot: " + cli.OneLine(err.Error(), 200))
+			}
+			bootKeys = string(keys)
+		}
 		ti, useTI, tiMsg := parseTI(a.TI)
 		if tiMsg != "" {
 			return errResult(tiMsg)
@@ -256,6 +289,14 @@ var toolRun = &tool{
 		ws, r := s.openWith(ctx, a.Target)
 		if r != nil {
 			return r
+		}
+		if attach {
+			if t, ok := ws.Project().Target(ws.Target()); ok {
+				if _, isDisk := disk.FormatForPath(t.Output); !isDisk {
+					return errResult("boot \"attach\" needs a target whose output is a disk image (.d64, .d71 or .d81); " +
+						ws.Target() + " builds " + cli.OneLine(t.Output, 100) + ".")
+				}
+			}
 		}
 		if r := setProfile(ws, a.Profile); r != nil {
 			return r
@@ -293,7 +334,7 @@ var toolRun = &tool{
 			}
 		}
 		defer func() { tiHook() }()
-		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile}
+		job := ide.Job{Project: ws.Project(), Target: ws.Target(), Run: true, Debug: debug, Trusted: ws.Trusted(), Video: video, Profile: a.Profile, Defines: a.Defines, Attach: attach, TypeAfterBoot: bootKeys}
 		if len(a.Preload) > 0 {
 			specs, err := preloadSpecs(a.Preload)
 			if err != nil {
@@ -347,6 +388,9 @@ var toolRun = &tool{
 			if st.Result.Profile != "" {
 				out["profile"] = st.Result.Profile
 			}
+			if len(st.Result.Defines) > 0 {
+				out["defines"] = st.Result.Defines
+			}
 			if st.Result.OK {
 				if rel, ok := ws.Project().Rel(st.Result.Output); ok {
 					out["output"] = rel
@@ -369,7 +413,15 @@ var toolRun = &tool{
 			out["unresolved_breakpoints"] = u
 			out["breakpoint_warning"] = "These line breakpoints have no code in this build, so they never stop. Set them on a line with a statement."
 		}
-		s.setStartGate(ws, st.Result)
+		if attach {
+			s.setStartGate(ws, nil) // no program starts, so nothing to wait for
+			out["boot"], out["autostart"] = "attach", "none"
+			if bootKeys != "" {
+				out["typed_keys"] = len(bootKeys)
+			}
+		} else {
+			s.setStartGate(ws, st.Result)
+		}
 		s.cmu.Lock()
 		was := s.warpOn
 		s.cmu.Unlock()
@@ -535,17 +587,23 @@ var toolRegisters = &tool{
 }
 
 var toolReadMemory = &tool{
-	name: "read_memory", title: "Read memory", readOnly: true,
+	name: "read_memory", title: "Read memory", readOnly: false,
 	description: "Read up to 4096 bytes of the CPU's view of memory from the stopped program (RAM, ROM and I/O as the CPU sees them now). " +
-		"The program must be stopped. Returns a hex string and a dump.",
+		"The program must be stopped. Returns a hex string and a dump. path writes the raw bytes to a .bin file in the project's " +
+		"build folder (as screen does with png) and returns the path, the length and a 16 byte hex preview instead of the hex and " +
+		"the dump, so a long read need not be copied through the chat (an existing file is replaced only with overwrite).",
 	schema: obj(map[string]any{
-		"address": addrProp("First address."),
-		"length":  intProp("Number of bytes, 1 to 4096.", 1, ide.MaxReadMemory),
+		"address":   addrProp("First address."),
+		"length":    intProp("Number of bytes, 1 to 4096.", 1, ide.MaxReadMemory),
+		"path":      strProp("Write the raw bytes to this file: a .bin path inside the build folder (build/...). Needs a trusted folder.", maxPathArg),
+		"overwrite": boolProp("Replace path when it exists. Default false."),
 	}, "address", "length"),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Address addr `json:"address"`
-			Length  int  `json:"length"`
+			Address   addr   `json:"address"`
+			Length    int    `json:"length"`
+			Path      string `json:"path"`
+			Overwrite bool   `json:"overwrite"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
@@ -558,12 +616,34 @@ var toolReadMemory = &tool{
 		if r != nil {
 			return r
 		}
+		var outRel, root string
+		if a.Path != "" {
+			ws, r := s.open("")
+			if r != nil {
+				return r
+			}
+			root = ws.Project().Root
+			var msg string
+			outRel, _, msg = buildArgPath(root, a.Path, ".bin", "path", "build/mem.bin")
+			if msg != "" {
+				return errResult(msg)
+			}
+		}
 		if a.Length < 1 || a.Length > ide.MaxReadMemory || int(v)+a.Length > 0x10000 {
 			return errResult("length must be 1 to 4096 and the range must end at $FFFF or below.")
 		}
 		data, err := d.ReadMemory(v, a.Length)
 		if err != nil {
 			return readFailed("memory", err)
+		}
+		if a.Path != "" {
+			rel, r := writeProjectText(root, outRel, data, a.Overwrite)
+			if r != nil {
+				return r
+			}
+			prev := data[:min(16, len(data))]
+			return textResult(fmt.Sprintf("Wrote %d bytes from $%04X to %s; first bytes %x.", len(data), v, rel, prev),
+				map[string]any{"address": int(v), "length": len(data), "path": rel, "preview": fmt.Sprintf("%x", prev)})
 		}
 		var dump strings.Builder
 		for i := 0; i < len(data); i += 16 {

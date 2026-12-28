@@ -59,7 +59,10 @@ type CompileRequest struct {
 	Sources  []string // absolute, confined to the project folder
 	Output   string   // absolute .prg path, confined to the project folder
 	Defines  map[string]int64
-	Debug    bool
+	// Overrides are the defines of this build alone (Options.Defines).
+	// A compiler that takes them must report one it cannot use.
+	Overrides map[string]int64
+	Debug     bool
 }
 
 // CompileResult is what a Compiler returns. Diagnostics use project-relative
@@ -114,6 +117,12 @@ type Options struct {
 	needsDone map[string]bool
 	// Profile is "debug" or "release"; empty uses the project's default.
 	Profile string
+	// Defines are numeric symbols for this build alone, on top of the
+	// profile's: they replace the const of the same name of a structured
+	// BASIC program (which must have it) and are -D symbols of an assembler
+	// or C target. Only the target asked for gets them, not the targets it
+	// needs. See checkDefines for the limits.
+	Defines map[string]int64
 	// Timeout bounds the external tools (default toolchain.DefaultTimeout).
 	Timeout time.Duration
 	// Compilers are the built-in compilers by language.
@@ -144,6 +153,9 @@ type Options struct {
 type Result struct {
 	Target  string
 	Profile string
+	// Defines are the overrides this build used (Options.Defines); nil
+	// when it had none.
+	Defines map[string]int64
 	// Language is the language the target was built as: basic, sbasic or
 	// asm (never auto).
 	Language project.Language
@@ -309,6 +321,22 @@ func buildTarget(ctx context.Context, p *project.Project, targetName string, opt
 	if err := rejectMoSpeed(t, lang); err != nil {
 		return nil, err
 	}
+	if err := checkDefines(opts.Defines, lang); err != nil {
+		return nil, err
+	}
+	if len(opts.Defines) > 0 {
+		res.Defines = opts.Defines
+		// The profile as this build sees it: the incremental key and the
+		// assembler and C builds take the merged defines.
+		merged := make(map[string]int64, len(profile.Defines)+len(opts.Defines))
+		for k, v := range profile.Defines {
+			merged[k] = v
+		}
+		for k, v := range opts.Defines {
+			merged[k] = v
+		}
+		profile = project.Profile{Defines: merged}
+	}
 	// C builds for the X16 too, with cc65's cx16 target (see buildC).
 	cOK := lang == project.LangC && mach.ID == "x16"
 	if !mach.IsC64() && !cOK && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart || lang == project.LangForth || lang == project.LangLogo || lang == project.LangComal || lang == project.LangPascal) {
@@ -374,7 +402,7 @@ func buildTarget(ctx context.Context, p *project.Project, targetName string, opt
 				return res, nil
 			}
 			// restore may have filled parts of res before it gave up.
-			*res = Result{Target: t.Name, Profile: prof, Language: lang}
+			*res = Result{Target: t.Name, Profile: prof, Language: lang, Defines: res.Defines}
 		}
 	}
 
@@ -403,7 +431,7 @@ func buildTarget(ctx context.Context, p *project.Project, targetName string, opt
 		}
 		cr, err := c.Compile(ctx, CompileRequest{
 			Project: p, Target: *t, Machine: mach, Profile: prof, Language: lang,
-			Sources: sources, Output: output, Defines: profile.Defines, Debug: debug,
+			Sources: sources, Output: output, Defines: profile.Defines, Overrides: opts.Defines, Debug: debug,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build: %s compiler: %w", lang, err)

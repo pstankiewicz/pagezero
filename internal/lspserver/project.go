@@ -51,6 +51,14 @@ func (pr *proj) machine() machine.Profile {
 	return machine.Default()
 }
 
+// defaultDefines are the defines of the default profile, as the build uses.
+func (pr *proj) defaultDefines() map[string]int64 {
+	if pr.p == nil {
+		return nil
+	}
+	return pr.p.Profiles[pr.p.DefaultProfile].Defines
+}
+
 // rel is the slash path of abs relative to the project, "" when it lies
 // outside it. A file with no project is named by its base name.
 func (pr *proj) rel(abs string) string {

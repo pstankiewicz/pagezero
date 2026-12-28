@@ -194,7 +194,7 @@ func (s *Server) profileBuiltin(ctx context.Context, target string, seconds, fra
 	basic := isBasicLang(doc.Language) && t.Compiler != project.CompilerMoSpeed
 	var st *basiccost.Static
 	if basic && (basicLines == nil || *basicLines || sa.any()) {
-		if st, r = costStatic(p, t, doc.Language == string(project.LangSBASIC)); r != nil {
+		if st, r = costStatic(p, t, doc.Language == string(project.LangSBASIC), p.Profiles[doc.Profile].Defines); r != nil {
 			return r
 		}
 	}
@@ -313,7 +313,7 @@ func (s *Server) profileVICE(ctx context.Context, target, action string, seconds
 				want = *basicLines && isBasicLang(lang)
 			}
 			if want {
-				st, _ = costStatic(p, t, lang == string(project.LangSBASIC))
+				st, _ = costStatic(p, t, lang == string(project.LangSBASIC), p.Profiles[p.DefaultProfile].Defines)
 			}
 		}
 	}

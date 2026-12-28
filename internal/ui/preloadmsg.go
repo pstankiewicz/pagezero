@@ -19,6 +19,14 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 	switch key {
 	case "preload_both":
 		return s.tr.TF("preload_both", data), true
+	case "preload_bad_address":
+		return s.tr.TF("preload_bad_address", data), true
+	case "preload_bad_bytes":
+		return s.tr.TF("preload_bad_bytes", data), true
+	case "preload_no_bytes":
+		return s.tr.TF("preload_no_bytes", data), true
+	case "preload_data_big":
+		return s.tr.TF("preload_data_big", data), true
 	case "preload_none":
 		return s.tr.TF("preload_none", data), true
 	case "preload_no_target":
@@ -41,6 +49,8 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("preload_past", data), true
 	case "preload_io":
 		return s.tr.TF("preload_io", data), true
+	case "preload_reserved":
+		return s.tr.TF("preload_reserved", data), true
 	case "preload_too_many":
 		return s.tr.TF("preload_too_many", data), true
 	case "preload_too_big":
@@ -53,6 +63,18 @@ func (s *state) preloadMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("preload_not_loaded", data), true
 	case "preload_write":
 		return s.tr.TF("preload_write", data), true
+	case "attach_debug":
+		return s.tr.TF("attach_debug", data), true
+	case "attach_machine":
+		return s.tr.TF("attach_machine", data), true
+	case "attach_plain":
+		return s.tr.TF("attach_plain", data), true
+	case "attach_disk":
+		return s.tr.TF("attach_disk", data), true
+	case "attach_preload":
+		return s.tr.TF("attach_preload", data), true
+	case "attach_not_ready":
+		return s.tr.TF("attach_not_ready", data), true
 	case "preload_machine":
 		return s.tr.TF("preload_machine", data), true
 	case "preload_vice_basic":

@@ -233,6 +233,14 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_no_target", args), true
 	case "bld_profile":
 		return s.tr.TF("bld_profile", args), true
+	case "bld_define_name":
+		return s.tr.TF("bld_define_name", args), true
+	case "bld_define_value":
+		return s.tr.TF("bld_define_value", args), true
+	case "bld_define_lang":
+		return s.tr.TF("bld_define_lang", args), true
+	case "bld_define_many":
+		return s.tr.TF("bld_define_many", args), true
 	case "bld_machine":
 		return s.tr.TF("bld_machine", args), true
 	case "bld_c64_only":
@@ -344,11 +352,28 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "bld_pack_big":
 		return s.tr.TF("bld_pack_big", args), true
 	}
+	switch key {
+	case "prj_preload_item":
+		return s.tr.T("prj_preload_item"), true
+	case "prj_preload_address":
+		return s.tr.TF("prj_preload_address", args), true
+	case "prj_preload_bytes":
+		return s.tr.TF("prj_preload_bytes", args), true
+	case "prj_preload_range":
+		return s.tr.TF("prj_preload_range", args), true
+	case "prj_preload_reserved":
+		return s.tr.TF("prj_preload_reserved", args), true
+	}
 	return s.loaderMessage(key, args)
 }
 
 // prjKeys lists the keys prjMessage knows (for tests).
 var prjKeys = []string{
+	"prj_preload_item",
+	"prj_preload_address",
+	"prj_preload_bytes",
+	"prj_preload_range",
+	"prj_preload_reserved",
 	"path_empty",
 	"path_long",
 	"path_utf8",
@@ -492,6 +517,10 @@ var prjKeys = []string{
 	"prj_tape_type",
 	"bld_no_target",
 	"bld_profile",
+	"bld_define_name",
+	"bld_define_value",
+	"bld_define_lang",
+	"bld_define_many",
 	"bld_machine",
 	"bld_c64_only",
 	"bld_source_file",

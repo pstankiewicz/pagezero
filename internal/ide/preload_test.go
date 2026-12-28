@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"pagezero/internal/preload"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -46,11 +47,14 @@ func TestResolvePreload(t *testing.T) {
 		t.Fatalf("%v %v", blocks, err)
 	}
 	for want, spec := range map[string]PreloadSpec{
-		"does not exist":   {Target: "nope"},
-		"itself":           {Target: "main"},
-		"not a path":       {File: "../x.prg"},
-		"only .prg":        {File: "a.asm"},
-		"target or a file": {Target: "lib", File: "x.prg"},
+		"does not exist":    {Target: "nope"},
+		"itself":            {Target: "main"},
+		"not a path":        {File: "../x.prg"},
+		"only .prg":         {File: "a.asm"},
+		"not more than one": {Target: "lib", File: "x.prg"},
+		"more than one":     {Target: "lib", Data: true, Address: 1, Bytes: "01"},
+		"is outside":        {Data: true, Address: 70000, Bytes: "01"},
+		"I/O area":          {Data: true, Address: 0xD000, Bytes: "01"},
 	} {
 		if _, err := ResolvePreload(ctx, p, "main", []PreloadSpec{spec}, build); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: %v (want %q)", spec, err, want)
@@ -90,5 +94,27 @@ func TestPreloadErrorsAreKeyed(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "does not exist") {
 		t.Error(err)
+	}
+}
+
+func TestResolvePreloadData(t *testing.T) {
+	p := preloadProject(t)
+	// Bytes in the target's own key reach the specs, and resolve to a block
+	// that is not read from a file.
+	p.Targets[0].Preload = append(p.Targets[0].Preload, project.PreloadItem{Data: true, Address: 0xCF2D, Bytes: "46 32"})
+	specs := PreloadSpecs(p, "main", []PreloadSpec{{Data: true, Address: 0xCF2D, Bytes: "46 32"}})
+	if len(specs) != 2 || !specs[1].Data {
+		t.Fatalf("specs %v", specs)
+	}
+	blocks, err := ResolvePreload(context.Background(), p, "main", specs[1:], nil)
+	if err != nil || len(blocks) != 1 || blocks[0].Addr != 0xCF2D || string(blocks[0].Data) != "F2" {
+		t.Fatalf("%v %v", blocks, err)
+	}
+	if err := CheckPreload(blocks, filepath.Join(p.Root, "none.d64"), "main"); err != nil {
+		t.Error(err)
+	}
+	more := []preload.Block{{Name: "lib", Addr: 0xCF00, Data: make([]byte, 0x40)}}
+	if err := CheckPreload(append(blocks, more...), "", "main"); err == nil || !strings.Contains(err.Error(), "overlaps preload") {
+		t.Errorf("overlap with a block: %v", err)
 	}
 }

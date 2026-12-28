@@ -79,10 +79,16 @@ func assistMapped(r *Result) []mapped {
 // line, or a DIM at the start of the program. d is the dialect of the file
 // (nil: BASIC V2); a #dialect line overrides it.
 func Assist(src []byte, d *basic.Dialect) []basic.Finding {
+	return AssistDefines(src, d, nil)
+}
+
+// AssistDefines is Assist with the defines of the build (the default
+// profile's), so a name that a define makes a const is not taken as a variable.
+func AssistDefines(src []byte, d *basic.Dialect, defines map[string]int64) []basic.Finding {
 	if len(src) > basic.MaxAssistBytes {
 		return nil
 	}
-	r, diags := Compile(src, Options{Path: assistPath, Dialect: d})
+	r, diags := Compile(src, Options{Path: assistPath, Dialect: d, Defines: defines})
 	if HasErrors(diags) {
 		return nil
 	}

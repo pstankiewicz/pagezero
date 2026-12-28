@@ -656,3 +656,11 @@ func TestSize4CheckNumbers(t *testing.T) {
 		t.Fatal(tst.Asserts)
 	}
 }
+
+func TestJoyBytes(t *testing.T) {
+	got := joyBytes([]byte{0xE5, 0xAD, 0xCB, 0x03}, [3]byte{0, 0, Left})
+	want := []byte{0xE5&^0x1F | ^byte(Left)&0x1F, 0xAD&^0x1F | 0x1F, 0xDF | 0x1F, 0x1F}
+	if string(got) != string(want) {
+		t.Fatalf("% x, want % x", got, want)
+	}
+}

@@ -268,8 +268,10 @@ type Target struct {
 	// of this target puts into RAM after the machine's reset and before the
 	// program starts: the machine code part of a game that BASIC loads
 	// later. It applies to a run on VICE or the built-in emulator, a game
-	// test, basic_cost and profile. A target is built when it is needed.
-	Preload []string `toml:"preload"`
+	// test, basic_cost and profile. A target is built when it is needed. An
+	// entry can also be bytes at an address, {address = 0xCF2D, bytes = "46
+	// 32"}, written to RAM as they are.
+	Preload []PreloadItem `toml:"preload"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -832,8 +834,13 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(f, "prj_loader_not_prg", fmt.Sprintf("%q", pr.Target), "target %q does not write a .prg program", pr.Target)
 			}
 		}
-		for j, name := range t.Preload {
+		for j, it := range t.Preload {
 			f := fmt.Sprintf("targets[%d].preload[%d]", i, j)
+			checkPreloadItem(it, f, add)
+			if it.Bad || it.Data {
+				continue
+			}
+			name := it.Target
 			ref, ok := p.target(name, fold)
 			switch {
 			case !ok:

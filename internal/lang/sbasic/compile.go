@@ -2,6 +2,7 @@ package sbasic
 
 import (
 	"pagezero/internal/lang/basic"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -83,28 +84,32 @@ type compiler struct {
 	noPack  bool // #pack off is in force while loading
 	alone   bool // the unit being compiled is under #pack off
 
-	lines     [][]tok // parallel to units; nil for asm
-	items     []item
-	pending   []string
-	counter   int
-	used      map[string]bool // generated and restore labels something jumps to
-	blocks    []*block
-	open      [16]int // open blocks per kind, kept by pushBlock and popBlock
-	labelTok  map[string]tok
-	following []tok             // the logical line after the one being compiled
-	varConsts []varConst        // var const declarations, in order
-	restoreTo map[string]bool   // labels some RESTORE points to
-	alias     map[string]string // generated and user labels that stand for another label
-	dead      *block            // the constant IF whose dropped branch is being skipped
-	deadIfs   int               // IF blocks opened inside the dropped branch
-	dropped   map[string]bool   // labels inside dropped branches
-	consts    map[string]string
-	subs      map[string]*subDef
-	refs      []Ref
-	names     map[string]string
-	asmNext   int
-	usesAddr  bool
-	tempN     int
+	lines      [][]tok // parallel to units; nil for asm
+	items      []item
+	pending    []string
+	counter    int
+	used       map[string]bool // generated and restore labels something jumps to
+	blocks     []*block
+	open       [16]int // open blocks per kind, kept by pushBlock and popBlock
+	labelTok   map[string]tok
+	following  []tok             // the logical line after the one being compiled
+	varConsts  []varConst        // var const declarations, in order
+	restoreTo  map[string]bool   // labels some RESTORE points to
+	alias      map[string]string // generated and user labels that stand for another label
+	dead       *block            // the constant IF whose dropped branch is being skipped
+	deadIfs    int               // IF blocks opened inside the dropped branch
+	dropped    map[string]bool   // labels inside dropped branches
+	consts     map[string]string
+	overridden map[string]bool // consts whose value a define or override set
+	implicit   map[string]bool // consts that a define made, with no const in the source
+	skipDefs   []string        // profile defines dropped because the program binds the name
+	dupOver    []string        // override names that fold to the same lower-case name
+	subs       map[string]*subDef
+	refs       []Ref
+	names      map[string]string
+	asmNext    int
+	usesAddr   bool
+	tempN      int
 
 	defs      []*subDef // in the order of the source
 	scope     *subDef   // the SUB, PROC or FUNCTION being compiled, nil outside
@@ -262,6 +267,7 @@ func (c *compiler) lexUnits() {
 // locals, and the call graph.
 func (c *compiler) collect() {
 	var cur *subDef
+	c.implicitConsts()
 	for _, toks := range c.lines {
 		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
 			name := toks[0].text
@@ -303,12 +309,14 @@ func (c *compiler) collect() {
 			}
 		}
 	}
+	c.checkImplicit()
 	for name, v := range c.consts {
 		_ = v
-		if lt, ok := c.labelTok[name]; ok {
+		if lt, ok := c.labelTok[name]; ok && !c.implicit[name] {
 			c.problem(lt, Error, CodeName, "sb_const_label", name)
 		}
 	}
+	c.checkOverrides()
 	c.checkLocals()
 	c.callGraph()
 }
@@ -329,6 +337,7 @@ func (c *compiler) defineLabel(t tok) bool {
 }
 
 func (c *compiler) collectConst(toks []tok) {
+	defer c.applyDefine(toks)
 	head := len(toks) >= 4 && toks[1].kind == kName && isOp(toks[2], "=")
 	ok := head && (len(toks) == 4 && (toks[3].kind == kNum || toks[3].kind == kStr) ||
 		len(toks) == 5 && isOp(toks[3], "-") && toks[4].kind == kNum)
@@ -361,6 +370,250 @@ func (c *compiler) collectConst(toks []tok) {
 		c.consts[toks[1].text] = `"` + v.s + `"`
 	} else {
 		c.consts[toks[1].text] = strconv.FormatFloat(v.n, 'f', -1, 64)
+	}
+}
+
+// applyDefine replaces the value of the const that toks declared with the
+// define or override of the same name. A string const cannot be replaced.
+func (c *compiler) applyDefine(toks []tok) {
+	if len(toks) < 2 || toks[1].kind != kName {
+		return
+	}
+	name := toks[1].text
+	val, ok := c.opts.Overrides[name]
+	if !ok {
+		if val, ok = c.opts.Defines[name]; !ok {
+			return
+		}
+	}
+	cur, have := c.consts[name]
+	if !have {
+		return
+	}
+	if strings.HasPrefix(cur, `"`) {
+		if _, strict := c.opts.Overrides[name]; strict {
+			c.problem(toks[1], Error, CodeConst, "sb_define_string", name)
+		}
+		return
+	}
+	c.consts[name] = strconv.FormatInt(val, 10)
+	c.overridden[name] = true
+}
+
+// implicitConsts makes a numeric const of every define or override whose name
+// the source does not declare with const, as if `const name = value` stood at
+// the top of the program. A name that is no plain identifier is left out.
+func (c *compiler) implicitConsts() {
+	declared := map[string]bool{}
+	for _, toks := range c.lines {
+		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
+			toks = toks[2:]
+		}
+		if len(toks) >= 2 && isWord(toks[0], "const") && toks[1].kind == kName {
+			declared[toks[1].text] = true
+		}
+	}
+	add := func(m map[string]int64) {
+		for name, val := range m {
+			if declared[name] || c.implicit[name] || !plainName(name) {
+				continue
+			}
+			c.consts[name] = strconv.FormatInt(val, 10)
+			c.overridden[name] = true
+			c.implicit[name] = true
+		}
+	}
+	add(c.opts.Overrides)
+	add(c.opts.Defines)
+}
+
+// plainName reports whether s is a lower-case identifier without a type suffix.
+func plainName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if !(b >= 'a' && b <= 'z' || i > 0 && (b >= '0' && b <= '9' || b == '_')) {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// checkImplicit reports a define that made a const of a name the program uses
+// as a variable, an array, a label or a procedure: the define would change what
+// the program means. An override whose name the program never uses is the
+// typo sb_define_unknown; a define that is not used leaves no const.
+func (c *compiler) checkImplicit() {
+	if len(c.implicit) == 0 {
+		return
+	}
+	reported := map[string]bool{}
+	clash := func(t tok) {
+		if reported[t.text] {
+			return
+		}
+		reported[t.text] = true
+		if _, strict := c.opts.Overrides[t.text]; !strict {
+			// A profile define is shared by every target: skip it for this
+			// program (Compile runs again without it) instead of failing.
+			c.skipDefs = append(c.skipDefs, t.text)
+			return
+		}
+		c.problem(t, Error, CodeName, "sb_define_clash", t.text)
+	}
+	// Clashes another check reports as an error already (var const, a PROC or
+	// FUNCTION parameter, LOCAL): only a profile define is dropped here.
+	quiet := func(t tok) {
+		if reported[t.text] {
+			return
+		}
+		reported[t.text] = true
+		if _, strict := c.opts.Overrides[t.text]; !strict {
+			c.skipDefs = append(c.skipDefs, t.text)
+		}
+	}
+	for _, toks := range c.lines {
+		if isVarConst(toks) && len(toks) > 2 && c.implicit[toks[2].text] {
+			quiet(toks[2])
+		}
+	}
+	for _, d := range c.defs {
+		if d.kind != dSub {
+			for _, list := range [][]tok{d.params, d.locals} {
+				for _, p := range list {
+					if c.implicit[p.text] {
+						quiet(p)
+					}
+				}
+			}
+		}
+	}
+	// Names the compiler binds elsewhere: SUB parameters (PROC and FUNCTION
+	// parameters and LOCAL are reported by checkLocals), DEF FN names and
+	// parameters, and the targets assignStatement knows (LET, FOR, INPUT,
+	// INPUT#, GET, GET#, READ, DIM and a plain assignment).
+	for _, d := range c.defs {
+		if d.kind == dSub {
+			for _, p := range d.params {
+				if c.implicit[p.text] {
+					clash(p)
+				}
+			}
+		}
+	}
+	bound := map[string]bool{}
+	used := map[string]bool{}
+	for _, toks := range c.lines {
+		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
+			toks = toks[2:]
+		}
+		start := 0
+		for k := 0; k <= len(toks); k++ {
+			if k < len(toks) && toks[k].kind != kColon && !isKw(toks[k], "then") && !isKw(toks[k], "else") {
+				continue
+			}
+			stmt := toks[start:k]
+			start = k + 1
+			if len(stmt) > 0 && isKw(stmt[0], "def") {
+				for _, t := range stmt {
+					if isOp(t, "=") {
+						break
+					}
+					if t.kind == kName && c.implicit[t.text] {
+						clash(t)
+					}
+				}
+				continue
+			}
+			c.assignStatement(stmt, bound, nil, nil, nil)
+			for _, t := range stmt {
+				if t.kind == kName && bound[t.text] && c.implicit[t.text] {
+					clash(t)
+				}
+			}
+		}
+	}
+	for _, toks := range c.lines {
+		for i, t := range toks {
+			if t.kind == kName && c.implicit[t.text] && i+1 < len(toks) && isOp(toks[i+1], "(") &&
+				(i == 0 || !isKw(toks[i-1], "fn")) {
+				clash(t) // an array read or written
+			}
+		}
+		start := true // the first token of a statement
+		var head string
+		for i, t := range toks {
+			if t.kind == kColon || isKw(t, "then") || isKw(t, "else") {
+				start, head = true, ""
+				continue
+			}
+			if t.kind != kName {
+				if start && (t.kind == kKw || t.kind == kWord) {
+					head = t.text
+					if head != "let" {
+						start = false
+					}
+				} else {
+					start = false
+				}
+				continue
+			}
+			used[t.text] = true
+			if !c.implicit[t.text] {
+				start = false
+				continue
+			}
+			next := tok{}
+			if i+1 < len(toks) {
+				next = toks[i+1]
+			}
+			switch {
+			case start && (isOp(next, "=") || isOp(next, "(")):
+				clash(t) // an assignment to a variable or an array element
+			case head == "for":
+				if i > 0 && isKw(toks[i-1], "for") {
+					clash(t) // the loop variable
+				}
+			case head == "dim" || head == "read" || head == "input" || head == "get" ||
+				head == "next":
+				clash(t)
+			}
+			start = false
+		}
+	}
+	for name := range c.implicit {
+		if _, ok := c.labelTok[name]; ok {
+			clash(c.labelTok[name])
+		}
+		if d := c.subs[name]; d != nil {
+			clash(d.name)
+		}
+	}
+	for name := range c.implicit {
+		if !used[name] {
+			delete(c.implicit, name)
+			delete(c.consts, name)
+			delete(c.overridden, name)
+		}
+	}
+}
+
+// checkOverrides reports an override that matched no numeric const.
+func (c *compiler) checkOverrides() {
+	for _, n := range c.dupOver {
+		c.diag(0, 0, 0, 1, Error, CodeConst, "sb_define_dup", n)
+	}
+	names := make([]string, 0, len(c.opts.Overrides))
+	for n := range c.opts.Overrides {
+		if !c.overridden[n] {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if cur, ok := c.consts[n]; ok && strings.HasPrefix(cur, `"`) {
+			continue // reported at the const
+		}
+		c.diag(0, 0, 0, 1, Error, CodeConst, "sb_define_unknown", n)
 	}
 }
 

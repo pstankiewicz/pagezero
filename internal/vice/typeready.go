@@ -48,6 +48,16 @@ func ScreenText(mem []byte) string {
 // reports whether the text was seen. A language that runs inside the emulator
 // uses it to start its program: the interpreter has no other way to be told.
 func (s *Session) TypeWhenReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error) {
+	return s.typeReady(ctx, ready, keys, timeout, true)
+}
+
+// TypeIfReady is TypeWhenReady that types nothing when the text did not show
+// within timeout. It reports whether the text was seen.
+func (s *Session) TypeIfReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error) {
+	return s.typeReady(ctx, ready, keys, timeout, false)
+}
+
+func (s *Session) typeReady(ctx context.Context, ready, keys string, timeout time.Duration, anyway bool) (bool, error) {
 	seen := false
 	// A read through the monitor stops the CPU until it is resumed; the
 	// machine also waits for the first resume after the start.
@@ -67,6 +77,9 @@ func (s *Session) TypeWhenReady(ctx context.Context, ready, keys string, timeout
 	}
 	if err := ctx.Err(); err != nil {
 		return false, err
+	}
+	if !seen && !anyway {
+		return false, nil
 	}
 	// The cursor blinks after the banner; a short pause lets the prompt settle.
 	select {

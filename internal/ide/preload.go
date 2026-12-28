@@ -13,11 +13,15 @@ import (
 )
 
 // PreloadSpec names one thing a run puts into RAM before the program starts:
-// the PRG a target builds, or a PRG file of the project (a project-relative
-// path). Exactly one of the two is set.
+// the PRG a target builds, a PRG file of the project (a project-relative
+// path), or bytes at an address (Data, with Address and Bytes: two hex digits
+// per byte, separated by spaces). Exactly one of the three is set.
 type PreloadSpec struct {
-	Target string
-	File   string
+	Target  string
+	File    string
+	Data    bool
+	Address int
+	Bytes   string
 }
 
 // maxPreloadFile caps one preload file (a PRG covers 64 KiB at most).
@@ -35,8 +39,12 @@ func PreloadSpecs(p *project.Project, target string, extra []PreloadSpec) []Prel
 		}
 	}
 	if t, ok := p.Target(target); ok {
-		for _, n := range t.Preload {
-			add(PreloadSpec{Target: n})
+		for _, it := range t.Preload {
+			if it.Data {
+				add(PreloadSpec{Data: true, Address: it.Address, Bytes: it.Bytes})
+			} else {
+				add(PreloadSpec{Target: it.Target})
+			}
 		}
 	}
 	for _, s := range extra {
@@ -57,8 +65,15 @@ func ResolvePreload(ctx context.Context, p *project.Project, self string, specs 
 		}
 		var path, name string
 		switch {
-		case s.Target != "" && s.File != "":
-			return nil, preload.Err("preload_both", "a preload item names a target or a file, not both")
+		case s.Data && (s.Target != "" || s.File != ""), s.Target != "" && s.File != "":
+			return nil, preload.Err("preload_both", "a preload item is a target, a file or bytes, not more than one")
+		case s.Data:
+			b, err := preload.FromData(s.Address, s.Bytes)
+			if err != nil {
+				return nil, err
+			}
+			blocks = append(blocks, b)
+			continue
 		case s.Target != "":
 			t, ok := p.Target(s.Target)
 			if !ok {
@@ -92,7 +107,7 @@ func ResolvePreload(ctx context.Context, p *project.Project, self string, specs 
 			}
 			name, path = rel, abs
 		default:
-			return nil, preload.Err("preload_none", "a preload item needs a target or a file")
+			return nil, preload.Err("preload_none", "a preload item needs a target, a file or bytes")
 		}
 		if !strings.EqualFold(filepath.Ext(path), ".prg") {
 			return nil, preload.Err("preload_not_prg", "preload %s: only .prg files can be preloaded, not %s", name, clip(filepath.Ext(path)))

@@ -46,6 +46,7 @@ func (s *Server) env(d *doc) langedit.Env {
 		CFolder:   func() bool { return d.hasC },
 		Extra:     func() []langedit.Item { return s.projectItems(d) },
 		Machine:   func() machine.Profile { return d.pr.machine() },
+		Defines:   d.pr.defaultDefines,
 		Tr:        tf,
 	}
 }

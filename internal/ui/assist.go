@@ -162,7 +162,7 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	if k := mcKind(od); k != "" {
 		d.finds = s.mcCheck(od, k, src)
 	} else if sbas {
-		d.finds = sbasic.Assist(src, nil)
+		d.finds = sbasic.AssistDefines(src, nil, s.defaultDefines())
 	} else {
 		d.finds = basic.Assist(src, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}

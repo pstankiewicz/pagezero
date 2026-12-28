@@ -17,12 +17,14 @@ var toolBuild = &tool{
 		"target":  strProp("Target name. Default: the first target.", 100),
 		"rebuild": boolProp("Build again even when nothing changed."),
 		"profile": profileProp,
+		"defines": definesProp,
 	}, warnProps())),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
-			Target  string `json:"target"`
-			Rebuild bool   `json:"rebuild"`
-			Profile string `json:"profile"`
+			Target  string           `json:"target"`
+			Rebuild bool             `json:"rebuild"`
+			Profile string           `json:"profile"`
+			Defines map[string]int64 `json:"defines"`
 			warnOpts
 		}
 		if r := decode(args, &a); r != nil {
@@ -38,6 +40,7 @@ var toolBuild = &tool{
 		if r := setProfile(ws, a.Profile); r != nil {
 			return r
 		}
+		ws.SetDefines(a.Defines)
 		doc := ws.Build(a.Rebuild)
 		if ctx.Err() != nil {
 			return errResult("Cancelled.")
@@ -110,6 +113,18 @@ func (s *Server) openWith(ctx context.Context, target string) (*cli.Workspace, *
 // profileProp is the profile argument of build, test, run and game_test.
 var profileProp = strProp("Build profile: \"debug\" or \"release\" (the project's profiles, with their defines). "+
 	"Default: the project's default_profile (a run under the debugger uses debug).", 20)
+
+// definesProp is the defines argument of build, run, listing and export_listing.
+var definesProp = map[string]any{
+	"type": "object",
+	"description": "Numeric defines for this call only, e.g. {\"debug\": 0} for a release build in one call, without editing the source. " +
+		"In structured BASIC each name must be a numeric const of the program (const debug = 1) and gets the value; " +
+		"in assembler and C they are symbols (-D). They come on top of the profile's defines. " +
+		"Values are whole numbers from -2147483648 to 2147483647, at most 32 names. Other languages take none. " +
+		"The answer lists them under defines. Only the target asked for gets them, not the targets it needs. " +
+		"The output file is the target's usual one: the next build without defines writes it again.",
+	"additionalProperties": map[string]any{"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+}
 
 // setProfile applies the profile argument to the workspace; an unknown name
 // is an error that lists the project's profiles.

@@ -163,7 +163,7 @@ func (s *Server) liveDiags(d *doc) []diagnostic {
 			add(d.t.lineRange(x.Line, x.Col, x.End), sev, x.Code, x.Message)
 		}
 	case symidx.LangSBasic:
-		_, diags := sbasic.Compile(d.t.Bytes(), sbasic.Options{Path: filepath.Base(d.path)})
+		_, diags := sbasic.Compile(d.t.Bytes(), sbasic.Options{Path: filepath.Base(d.path), Defines: d.pr.defaultDefines()})
 		for _, x := range diags {
 			if x.File != "" && x.File != filepath.Base(d.path) && x.File != d.path {
 				continue // a problem of an included file

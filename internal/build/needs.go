@@ -37,7 +37,9 @@ func buildNeeds(ctx context.Context, p *project.Project, name string, opts *Opti
 			continue
 		}
 		// The needs of n are earlier in order, so the nested Build skips them.
-		sub, err := Build(ctx, p, n, *opts)
+		nested := *opts
+		nested.Defines = nil // the overrides are for the target asked for
+		sub, err := Build(ctx, p, n, nested)
 		if err != nil {
 			return nil, fmt.Errorf("build: needed target %q: %w", n, err)
 		}

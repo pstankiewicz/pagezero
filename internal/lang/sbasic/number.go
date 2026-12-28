@@ -409,6 +409,36 @@ func (c *compiler) lengthChecks(l Line, first item) {
 // Compile compiles structured BASIC source into numbered BASIC V2. The
 // result is returned even with errors; check the diagnostics.
 func Compile(src []byte, opts Options) (Result, []Diagnostic) {
+	res, ds, skipped := compileOnce(src, opts)
+	if len(skipped) == 0 {
+		return res, ds
+	}
+	// A profile define whose name the program binds is left out, with one
+	// warning each: profile defines are shared by every target.
+	rest := make(map[string]int64, len(opts.Defines))
+	for k, v := range opts.Defines {
+		rest[k] = v
+	}
+	sort.Strings(skipped)
+	for _, n := range skipped {
+		delete(rest, strings.ToLower(n))
+		for k := range rest {
+			if strings.EqualFold(k, n) {
+				delete(rest, k)
+			}
+		}
+	}
+	opts.Defines = rest
+	res, ds, _ = compileOnce(src, opts)
+	var warn []Diagnostic
+	for _, n := range skipped {
+		warn = append(warn, Diagnostic{Pos: Pos{File: NormalizePath(opts.Path), Line: 1, Col: 1}, EndCol: 2,
+			Severity: Warning, Code: CodeName, Message: text("sb_define_skipped", []string{n}), Key: "sb_define_skipped", Args: []string{n}})
+	}
+	return res, append(warn, ds...)
+}
+
+func compileOnce(src []byte, opts Options) (Result, []Diagnostic, []string) {
 	if opts.Start <= 0 {
 		opts.Start = 10
 	}
@@ -419,17 +449,23 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		opts.LoadAddress = defaultLoad
 	}
 	main := []byte(strings.TrimPrefix(string(src), "\xef\xbb\xbf"))
+	opts.Defines, _ = foldNames(opts.Defines)
+	var dupOver []string
+	opts.Overrides, dupOver = foldNames(opts.Overrides)
 	dialect := basic.ResolveDialect(main, opts.Dialect)
 	c := &compiler{
-		opts:     opts,
-		dialect:  dialect,
-		dw:       infoFor(dialect),
-		dirs:     map[int]basic.Directive{},
-		used:     map[string]bool{},
-		labelTok: map[string]tok{},
-		dropped:  map[string]bool{},
-		consts:   map[string]string{},
-		subs:     map[string]*subDef{},
+		opts:       opts,
+		dialect:    dialect,
+		dw:         infoFor(dialect),
+		dirs:       map[int]basic.Directive{},
+		used:       map[string]bool{},
+		labelTok:   map[string]tok{},
+		dropped:    map[string]bool{},
+		consts:     map[string]string{},
+		overridden: map[string]bool{},
+		implicit:   map[string]bool{},
+		dupOver:    dupOver,
+		subs:       map[string]*subDef{},
 	}
 	for _, dir := range basic.Directives(main) {
 		c.dirs[dir.Line] = dir
@@ -459,5 +495,30 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		}
 		return a.Col < b.Col
 	})
-	return c.res, c.diags
+	return c.res, c.diags, c.skipDefs
+}
+
+// foldNames lower-cases the names of a define map, as the lexer does for
+// const names. Names that differ only in case collapse into one; those
+// names are returned sorted, and the smallest original name's value wins.
+func foldNames(m map[string]int64) (map[string]int64, []string) {
+	if len(m) == 0 {
+		return m, nil
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make(map[string]int64, len(m))
+	var dup []string
+	for _, k := range keys {
+		l := strings.ToLower(k)
+		if _, seen := out[l]; seen {
+			dup = append(dup, l)
+			continue
+		}
+		out[l] = m[k]
+	}
+	return out, dup
 }

@@ -95,3 +95,93 @@ func PRGRange(prg []byte) (start, end int, ok bool) {
 	start = int(prg[0]) | int(prg[1])<<8
 	return start, start + len(prg) - 2, true
 }
+
+// MaxDataBytes is the most bytes one data item (an address and bytes) holds.
+const MaxDataBytes = 4096
+
+func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+// ParseBytes reads bytes written as two hex digits each, in groups separated
+// by whitespace ("46 32" or "4632", as the MCP write_memory tool takes them). at is the address text for messages.
+func ParseBytes(at, text string) ([]byte, error) {
+	var out []byte
+	i := 0
+	for i < len(text) {
+		if isSpace(text[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && !isSpace(text[j]) {
+			j++
+		}
+		tok := text[i:j]
+		if len(out)+len(tok)/2 > MaxDataBytes {
+			return nil, Err("preload_data_big", "preload bytes at %s: more than %s bytes (the limit per item)", at, strconv.Itoa(MaxDataBytes))
+		}
+		ok := len(tok)%2 == 0
+		for k := 0; ok && k < len(tok); k += 2 {
+			hi, lo := hexDigit(tok[k]), hexDigit(tok[k+1])
+			if hi < 0 || lo < 0 {
+				ok = false
+				break
+			}
+			out = append(out, byte(hi<<4|lo))
+		}
+		if !ok {
+			if len(tok) > 16 {
+				tok = tok[:16] + "..."
+			}
+			return nil, Err("preload_bad_bytes", "preload bytes at %s: %q is not whole bytes (two hex digits each; spaces between groups are optional)", at, tok)
+		}
+		i = j
+	}
+	if len(out) == 0 {
+		return nil, Err("preload_no_bytes", "preload bytes at %s: no bytes", at)
+	}
+	return out, nil
+}
+
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+// reservedRanges are the inclusive address ranges a data item must not write:
+// the processor port, the BASIC start and end pointers the load check reads,
+// and the keyboard buffer (with its count at $C6) that types RUN.
+var reservedRanges = [][2]int{{0x0000, 0x0001}, {0x002B, 0x002E}, {0x00C6, 0x00C6}, {0x0277, 0x0280}}
+
+// FromData makes a block of a data item: an address (0 to $FFFF) and bytes
+// as ParseBytes reads them. The block follows the rules of any other block:
+// it does not run past $FFFF or touch the I/O area.
+func FromData(addr int, text string) (Block, error) {
+	if addr < 0 || addr > 0xFFFF {
+		return Block{}, Err("preload_bad_address", "preload address %s is outside 0 to 65535", strconv.Itoa(addr))
+	}
+	at := hex(addr)
+	data, err := ParseBytes(at, text)
+	if err != nil {
+		return Block{}, err
+	}
+	b := Block{Name: at, Addr: uint16(addr), Data: data}
+	if b.End() > 0x10000 {
+		return Block{}, Err("preload_past", "preload %s runs past $FFFF (loads at %s, %s bytes)", b.Name, at, strconv.Itoa(len(data)))
+	}
+	if addr <= IOEnd && b.End() > IOStart {
+		return Block{}, Err("preload_io", "preload %s (%s to %s) touches the I/O area $D000 to $DFFF", b.Name, at, hex(b.End()-1))
+	}
+	for _, r := range reservedRanges {
+		if addr <= r[1] && b.End() > r[0] {
+			return Block{}, Err("preload_reserved", "preload %s (%s to %s) overwrites memory the C64 needs to start the program: the processor port ($0000-$0001), the BASIC pointers ($2B-$2E) or the keyboard buffer ($C6, $0277-$0280)", b.Name, at, hex(b.End()-1))
+		}
+	}
+	return b, nil
+}
