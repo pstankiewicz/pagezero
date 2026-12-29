@@ -684,7 +684,7 @@ func TestDebugTools(t *testing.T) {
 			args = map[string]any{"address": "$0400", "length": 2}
 		}
 		_, isErr, text := r.tool(tl, args)
-		if !isErr || !strings.Contains(text, "call pause first") || strings.Contains(text, "run to start") || strings.Contains(text, "no emulator") {
+		if !isErr || !strings.Contains(text, "Call pause first") || strings.Contains(text, "run to start") || strings.Contains(text, "no emulator") {
 			t.Fatalf("%s while running: %v %q", tl, isErr, text)
 		}
 	}
