@@ -676,6 +676,18 @@ func TestDebugTools(t *testing.T) {
 	if ws := r.ok("wait_stop", map[string]any{"timeout_seconds": 1}); ws["timed_out"] != true {
 		t.Fatalf("running program: %v", ws)
 	}
+	// A live emulator, a running program: the refusal says to pause, not that
+	// the emulator is gone.
+	for _, tl := range []string{"read_memory", "registers"} {
+		var args any
+		if tl == "read_memory" {
+			args = map[string]any{"address": "$0400", "length": 2}
+		}
+		_, isErr, text := r.tool(tl, args)
+		if !isErr || !strings.Contains(text, "call pause first") || strings.Contains(text, "run to start") || strings.Contains(text, "no emulator") {
+			t.Fatalf("%s while running: %v %q", tl, isErr, text)
+		}
+	}
 	if _, isErr, _ := r.tool("wait_stop", map[string]any{"timeout_seconds": 31}); !isErr {
 		t.Fatal("timeout over 30 s")
 	}

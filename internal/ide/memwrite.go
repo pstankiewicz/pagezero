@@ -13,6 +13,10 @@ import (
 // ErrNoSession is returned by WriteMemory when no emulator is running.
 var ErrNoSession = errors.New("ide: no emulator is running")
 
+// ErrRunning is returned by the debug session reads (registers, memory) while
+// the program runs: the emulator is alive, the program must be paused first.
+var ErrRunning = errors.New("ide: the program is running: call pause first")
+
 // memJob is one write to emulator memory, waiting in the queue.
 type memJob struct {
 	addr uint16
