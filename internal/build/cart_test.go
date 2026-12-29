@@ -521,3 +521,53 @@ chips = [{ path = "build/rom.prg" }]
 		t.Fatalf("failing producer: %+v", res.Diagnostics)
 	}
 }
+
+// Cartridges whose file inputs lead back to themselves are refused, not
+// built forever.
+func TestBuildCartInputCycle(t *testing.T) {
+	for name, toml := range map[string]string{
+		"A-B": `
+[[targets]]
+name = "a"
+output = "build/a.crt"
+chips = [{ path = "build/b.crt" }]
+[[targets]]
+name = "b"
+output = "build/b.crt"
+chips = [{ path = "build/a.crt" }]
+`,
+		"A-B-C": `
+[[targets]]
+name = "a"
+output = "build/a.crt"
+chips = [{ path = "build/b.crt" }]
+[[targets]]
+name = "b"
+output = "build/b.crt"
+chips = [{ path = "build/c.crt" }]
+[[targets]]
+name = "c"
+output = "build/c.crt"
+chips = [{ path = "build/a.crt" }]
+`,
+		"through needs": `
+[[targets]]
+name = "a"
+output = "build/a.crt"
+chips = [{ path = "build/b.crt" }]
+[[targets]]
+name = "b"
+output = "build/b.crt"
+needs = ["a"]
+chips = [{ path = "x.bin" }]
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t, toml, map[string]string{"x.bin": "x"})
+			_, err := Build(context.Background(), p, "a", cartOpts())
+			if err == nil || !strings.Contains(err.Error(), "cycle") {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}

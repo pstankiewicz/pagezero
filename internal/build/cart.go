@@ -41,6 +41,15 @@ type CartResult struct {
 // debuginfo.Merge); the memory map shows the inputs, not that information.
 func buildCart(ctx context.Context, p *project.Project, t *project.Target, output string, opts Options, res *Result) error {
 	res.Tool = "cart"
+	key := strings.ToLower(t.Name)
+	if opts.cartActive == nil {
+		opts.cartActive = map[string]bool{}
+	}
+	if opts.cartActive[key] {
+		return toolchain.NewKeyed(project.KeyNeedsCycle, t.Name, "build: targets need each other in a cycle through cartridge inputs: %s", t.Name)
+	}
+	opts.cartActive[key] = true
+	defer delete(opts.cartActive, key)
 	if err := refuseLink(output, t.Output); err != nil {
 		return err
 	}
