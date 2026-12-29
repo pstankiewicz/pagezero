@@ -53,6 +53,12 @@ chips = [
   the chip). Exactly one of the two.
 - `bank` defaults to 0. `chip` is optional: `roml` or `romh`; without it the
   address decides. With it, the whole input must lie in that chip.
+- `offset` and `length` take a piece of an input's data (after a PRG's 2-byte
+  load address; length 0 is to the end). `spread = true` puts 8K pieces at the
+  start of the chip (ROML unless `chip` says otherwise) of consecutive banks
+  from `bank` on; no `address`, and an error past the last bank or onto another
+  input. A piece carries no debug information. A `path` that is another
+  target's `output` makes that target build first.
 - Windows in the CPU's address space: `roml` `$8000-$9FFF`; `romh` `$A000-$BFFF`
   (`16k`, `easyflash`; in `easyflash` also its alias `$E000-$FFFF`) or
   `$E000-$FFFF` (`ultimax`). In `16k` and `easyflash` one input may run from

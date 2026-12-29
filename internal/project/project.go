@@ -289,6 +289,17 @@ type CartInput struct {
 	// Address is where the first byte goes in the CPU's address space. Zero
 	// means the load address of a PRG, or the start of the chip for raw bytes.
 	Address int `toml:"address"`
+	// Offset and Length take a piece of the input: Length bytes from Offset
+	// of its data (for a PRG, counted after the 2-byte load address). Length
+	// 0 means up to the end. A piece is not a whole program, so its debug
+	// information is not carried into the cartridge.
+	Offset int `toml:"offset"`
+	Length int `toml:"length"`
+	// Spread fills the chip (ROML unless Chip says otherwise) of consecutive
+	// banks, from Bank on, one after the other; each bank gets the next 8K
+	// at the start of the chip. A PRG's load address is not used, and
+	// Address is not allowed.
+	Spread bool `toml:"spread"`
 }
 
 // MaxCartInputs bounds the inputs of one cartridge target.
@@ -309,6 +320,8 @@ const (
 	KeyCartSources = "crt_cfg_sources"
 	KeyCartMany    = "crt_cfg_many"
 	KeyCartEAPI    = "crt_cfg_eapi"
+	KeyCartRange   = "crt_cfg_range"
+	KeyCartSpread  = "crt_cfg_spread"
 )
 
 // DiskProgram puts the PRG of another target on a disk.
@@ -921,6 +934,18 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 		}
 		if in.Address < 0 || in.Address > 0xFFFF {
 			add(f+".address", KeyCartAddress, fmt.Sprint(in.Address), fmt.Sprintf("address %d is outside 0-65535", in.Address))
+		}
+		if in.Offset < 0 || in.Length < 0 {
+			add(f, KeyCartRange, fmt.Sprintf("%d, %d", in.Offset, in.Length), "offset and length must not be negative")
+		}
+		if in.Spread && in.Address != 0 {
+			add(f+".address", KeyCartSpread, "address", "spread places each bank at the start of the chip: leave address out")
+		}
+		if ok && !in.Spread && in.Length > 0 {
+			if limit := cart.Capacity(kind, in.Chip); limit > 0 && in.Length > limit {
+				add(f+".length", KeyCartRange, fmt.Sprintf("%d (up to %d)", in.Length, limit),
+					fmt.Sprintf("length %d is more than a chip of a %s cartridge holds (%d); use spread to fill several banks", in.Length, kind, limit))
+			}
 		}
 		if ok {
 			if in.Bank < 0 || in.Bank > cart.MaxBank(kind) {
