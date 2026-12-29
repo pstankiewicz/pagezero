@@ -136,6 +136,16 @@ var toolAnswerKeys = &tool{
 		if d == nil {
 			return errResult("answer_keys needs the debugger: run with debug true.")
 		}
+		// The status can be older than the session (the events and a pending
+		// Continue travel on goroutines): let it catch up, else a stop that
+		// was already there looks new, or a stop is not seen to be one. The
+		// baseline comes before the hooks are armed: after that the program
+		// can stop at one at any moment, and that stop must not be the baseline.
+		s.wait(ctx, controlWait, d.Current)
+		var lastSeq uint64
+		if sp := d.Status().Stop; sp != nil {
+			lastSeq = sp.Seq
+		}
 		hooksOut, r := armInputHooks(ctl, ws)
 		if r != nil {
 			return r
@@ -155,18 +165,10 @@ var toolAnswerKeys = &tool{
 			pending               []byte
 			lastFed               []byte // the keys of the last feed (the buffer was empty before it)
 			reason                string
-			lastSeq               uint64
 			feedErr               error
 			lines                 []string
 			next                  time.Time
 		)
-		// The status can be older than the session (the events and a pending
-		// Continue travel on goroutines): let it catch up, else a stop that
-		// was already there looks new, or a stop is not seen to be one.
-		s.wait(ctx, controlWait, d.Current)
-		if sp := d.Status().Stop; sp != nil {
-			lastSeq = sp.Seq
-		}
 		if d.Status().Stopped() {
 			d.Continue()
 		}
@@ -569,14 +571,16 @@ func (s *Server) waitForKeyWait(ctx context.Context, ctl *ide.Controller, ws *cl
 	if dbg == nil || d <= 0 {
 		return false, nil
 	}
+	// The status must be the session's own, and the baseline stop is read
+	// before the hooks go in (a stop at one of them must not be the baseline).
+	s.wait(ctx, controlWait, dbg.Current)
+	var lastSeq uint64
+	if sp := dbg.Status().Stop; sp != nil {
+		lastSeq = sp.Seq
+	}
 	cleanup, r := armInputHooks(ctl, ws)
 	if r != nil {
 		return false, r
-	}
-	var lastSeq uint64
-	s.wait(ctx, controlWait, dbg.Current) // the status must be the session's own
-	if sp := dbg.Status().Stop; sp != nil {
-		lastSeq = sp.Seq
 	}
 	if st := dbg.Status(); st.Stopped() {
 		if st.Stop == nil || st.Stop.PC != hookGetin && st.Stop.PC != hookInput {
