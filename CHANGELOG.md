@@ -13,6 +13,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 ### Added
 
 - Cartridge `chips` entries take `offset` and `length` (a piece of the file; a PRG's load address is not counted) and `spread = true`, which fills the ROML (or `chip`) of consecutive banks from `bank` on, 8K each. Errors past the last bank or onto another entry. A `path` that is another target's `output` is built first, so the cartridge never takes an old copy. Manual 16.2.
+- MCP `run` and `game_test` `disk8` (a disk target or a project path to a .d64/.d71/.d81/.g64) and `drive8: "none"`, and the same target keys in `pagezero.toml`: a disk in drive 8 beside a PRG, disk or cartridge program, or no drive 8. Conflicts with a disk program are refused.
+- MCP `game_test` and the game test replay accept a cartridge target (`.crt`): frames count from the reset; a test disk is a fresh copy per file.
 
 ### Fixed
 

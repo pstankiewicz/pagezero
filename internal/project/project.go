@@ -272,6 +272,14 @@ type Target struct {
 	// entry can also be bytes at an address, {address = 0xCF2D, bytes = "46
 	// 32"}, written to RAM as they are.
 	Preload []PreloadItem `toml:"preload"`
+	// Disk8 attaches a disk image to drive 8 of a run of this target, a
+	// game test and the like, beside the program: the name of a disk target
+	// (built first) or a path of the project to a .d64, .d71, .d81 or .g64.
+	// Not for a disk target. A game that saves on a disk uses it, also
+	// from a cartridge.
+	Disk8 string `toml:"disk8"`
+	// Drive8 is "none" to start without drive 8 (VICE -drive8type 0).
+	Drive8 string `toml:"drive8"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -826,6 +834,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	}
 	checkLoaderTargets(p, fold, add)
 	checkNeeds(p, add)
+	checkDisk8(p, fold, add)
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)

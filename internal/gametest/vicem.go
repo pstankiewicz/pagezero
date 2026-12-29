@@ -138,6 +138,19 @@ func (d *Driver) Boot(ctx context.Context, prg []byte, entry uint16) error {
 	return err
 }
 
+// BootCart power cycles the machine with the cartridge that was attached at
+// the start: the cartridge's own code runs from the reset, nothing is
+// injected. The stop right after the reset is frame 0, so frames count from
+// the cartridge's start.
+func (d *Driver) BootCart(ctx context.Context) error {
+	if err := d.c.Reset(ctx, binmon.ResetHard); err != nil {
+		return err
+	}
+	d.drainEvents()
+	d.atZero = false
+	return d.ensureFrameCP(ctx)
+}
+
 // BootBasic is Boot for a program that has no machine code entry (a pure
 // BASIC program): the program is put in memory as LOAD does (the BASIC
 // pointers $2B-$32 and $AE point at it) and RUN and return are typed into the

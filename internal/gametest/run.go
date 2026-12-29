@@ -43,6 +43,15 @@ type Env struct {
 	// Preload is written into RAM after the machine has booted and before
 	// the program is loaded (the parts of the program that BASIC would load).
 	Preload []preload.Block
+	// Cartridge is the absolute path of a .crt the emulator starts with
+	// (-cartcrt) instead of a PRG; Run and RecordSession then take no PRG
+	// (nil) and frame 0 is the stop right after the machine's reset, when
+	// the cartridge starts. Entry and Preload do not apply to it.
+	Cartridge string
+	// Disk8 is the absolute path of a disk image attached to drive 8, read
+	// write; NoDrive8 starts without drive 8 (the two exclude each other).
+	Disk8    string
+	NoDrive8 bool
 }
 
 // Session is a running emulator with a binary monitor connection
@@ -56,7 +65,8 @@ type Session interface {
 // runs the emulation at full speed (a replay, the boot of a recording).
 func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 	cfg := vice.Config{Exe: e.Exe, SoundDevice: e.SoundDevice, WorkDir: e.WorkDir, ExtraArgs: e.ExtraArgs,
-		Mute: e.Mute, NoHostKeys: e.NoHostKeys, Window: e.Window, VICIIModel: e.VICIIModel, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+		Mute: e.Mute, NoHostKeys: e.NoHostKeys, Window: e.Window, VICIIModel: e.VICIIModel, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second,
+		Cartridge: vice.Cartridge{Path: e.Cartridge}, Disk8: e.Disk8, NoDrive8: e.NoDrive8}
 	if e.NTSC {
 		cfg.Video = vice.NTSC
 	}
@@ -96,9 +106,12 @@ func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 }
 
 // start boots the program into the driver (or restores the snapshot).
-func start(ctx context.Context, d *Driver, prg []byte, t *Test) error {
+func start(ctx context.Context, env Env, d *Driver, prg []byte, t *Test) error {
 	if t.Snapshot != "" {
 		return d.BootSnapshot(ctx, t.Snapshot)
+	}
+	if env.Cartridge != "" {
+		return d.BootCart(ctx)
 	}
 	basic, entry, err := startOf(prg, t.Entry)
 	if err != nil {
@@ -133,6 +146,28 @@ func startOf(prg []byte, written string) (basic bool, entry uint16, err error) {
 	return false, entry, err
 }
 
+// checkStart checks how the program starts before an emulator is launched.
+func checkStart(env Env, prg []byte, snapshot, entry string) error {
+	if env.Cartridge != "" {
+		if entry != "" {
+			return errors.New("gametest: entry does not apply to a cartridge, which starts by itself at the reset")
+		}
+		if len(env.Preload) > 0 {
+			return errors.New("gametest: preload does not apply to a cartridge")
+		}
+		if env.Disk8 != "" && env.NoDrive8 {
+			return errors.New("gametest: disk8 and drive8 \"none\" exclude each other")
+		}
+		return nil
+	}
+	if snapshot == "" {
+		if _, _, err := startOf(prg, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Run replays t on the program prg (the bytes of its PRG file) in a fresh
 // emulator, which is stopped when it returns. limit lowers the frame limit.
 // An error means the replay could not be run at all; one in Result.Err, that
@@ -141,10 +176,8 @@ func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, 
 	if l := t.unresolved(); l != "" {
 		return Result{}, fmt.Errorf("label %q is not resolved: call Resolve with the labels of the build first", l)
 	}
-	if t.Snapshot == "" {
-		if _, _, err := startOf(prg, t.Entry); err != nil {
-			return Result{}, err
-		}
+	if err := checkStart(env, prg, t.Snapshot, t.Entry); err != nil {
+		return Result{}, err
 	}
 	if t.Video != "" {
 		env.NTSC = t.Video == "ntsc" || t.Video == "NTSC"
@@ -154,7 +187,7 @@ func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, 
 		return Result{}, err
 	}
 	defer func() { _ = s.Stop() }()
-	if err := start(ctx, d, prg, t); err != nil {
+	if err := start(ctx, env, d, prg, t); err != nil {
 		return Result{}, err
 	}
 	return Play(ctx, d, t, limit), nil
@@ -165,10 +198,8 @@ func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, 
 // is reached; the emulator is stopped when it returns. base supplies the start (entry, snapshot, video)
 // of the new test.
 func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrames int, stop, capture <-chan struct{}, progress func(int)) (*Test, error) {
-	if base.Snapshot == "" {
-		if _, _, err := startOf(prg, base.Entry); err != nil {
-			return nil, err
-		}
+	if err := checkStart(env, prg, base.Snapshot, base.Entry); err != nil {
+		return nil, err
 	}
 	if base.Video != "" {
 		env.NTSC = base.Video == "ntsc"
@@ -179,7 +210,7 @@ func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrame
 		return nil, err
 	}
 	defer func() { _ = s.Stop() }()
-	if err := start(ctx, d, prg, &base); err != nil {
+	if err := start(ctx, env, d, prg, &base); err != nil {
 		return nil, err
 	}
 	if err := vice.SetWarp(ctx, s.Client(), false); err != nil {

@@ -604,6 +604,16 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   without `boot: "attach"`, `debug: true` with it, `preload` with it (nothing
   would write it) and an output that is not a disk image are errors, and so is
   a prompt that does not show within 30 seconds: nothing is typed then. The built-in emulator is not used by `run`.
+  `disk8` and `drive8` give drive 8 beside the program, for a PRG, a disk or
+  a cartridge target (an EasyFlash game that saves on a disk): `disk8` is the
+  name of a disk target (built first) or a project-relative path (slashes or
+  backslashes, never outside the project) to an existing `.d64`, `.d71`,
+  `.d81` or `.g64`, attached read write; `drive8: "none"` starts without
+  drive 8 (`-drive8type 0`). They cannot go together, and a program that is
+  itself a disk image in drive 8 refuses another disk. Either one in the call
+  replaces the target's `disk8` and `drive8` keys (the target keys table), which
+  apply when the call gives neither. They are part of what a reused VICE must
+  have been started with; VICE only. `game_test` takes the same arguments.
 - `run` starts VICE without the host keyboard unless `host_keys` is true: an
   empty keymap and no keyboard joystick, so keys meant for another program
   (Escape is RUN/STOP) cannot reach the C64 while the VICE window has the
@@ -912,6 +922,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  A test runs a PRG or a cartridge (a `.crt` target): the cartridge is
+  attached and the machine reset, frame 0 is the stop right after the reset,
+  and keys and joystick work as for a PRG; `entry` and `preload` do not apply to
+  it. The target's `disk8` and `drive8` keys (or the same arguments of the call)
+  put a disk in drive 8 or switch it off; every test file gets a fresh copy of
+  the disk, so a program that writes to it leaves the project's image alone.
   Each file runs on the target it names with `target` (built once per target);
   a file without one runs on the target of the call, or the first. If the call
   names a target, a file that names another one is an error row. Assertions
@@ -3416,6 +3432,7 @@ Other keys of a target:
 | `compiler` | C targets; BASIC targets | C: `auto`, `cc65`, `oscar64`, `llvm-mos`. BASIC: `mospeed` |
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
+| `disk8`, `drive8` | PRG and cartridge targets | `disk8 = "save"` (a disk target, built first) or `disk8 = "build/save.d64"` puts a disk in drive 8 of a run and of game tests, beside the program; `drive8 = "none"` starts without drive 8 |
 | `needs` | any target | names of targets built first, e.g. `needs = ["drive"]`; see below |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
