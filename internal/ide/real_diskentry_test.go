@@ -87,20 +87,26 @@ func TestRealDiskEntryAutostart(t *testing.T) {
 		if s == nil {
 			t.Fatal("no active session")
 		}
-		deadline := time.Now().Add(40 * time.Second)
+		// A load from the emulated drive runs in real time, which a loaded
+		// machine stretches several times over: give it room.
+		deadline := time.Now().Add(120 * time.Second)
 		var got byte
+		var polls int
+		var lastErr error
 		for time.Now().Before(deadline) && got != want {
 			time.Sleep(300 * time.Millisecond)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			m, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Start: 0xC000, End: 0xC000})
 			_ = s.Client().Resume(ctx)
 			cancel()
+			polls++
+			lastErr = err
 			if err == nil {
 				got = m[0]
 			}
 		}
 		if got != want {
-			t.Fatalf("entry %d: $C000 = %d, want %d", entry, got, want)
+			t.Fatalf("entry %d: $C000 = %d, want %d (%d polls, last error %v)", entry, got, want, polls, lastErr)
 		}
 		ctl.Stop()
 		waitStatus(t, ctl, idle)

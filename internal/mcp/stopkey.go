@@ -35,6 +35,9 @@ const (
 // variable so that tests can shorten it).
 var stopKeyWait = 3 * time.Second
 
+// stopKeyHooked, when set (tests), runs right after the STOP hook is in.
+var stopKeyHooked func()
+
 // splitStop cuts the text of the type tool at its {stop} keys. It returns the
 // parts between them (one more than stops).
 func splitStop(text string) (parts []string, stops int) {
@@ -67,11 +70,19 @@ func (s *Server) pressStop(ctx context.Context, ctl *ide.Controller, d *ide.Debu
 	if ctl.Breakpoints.Len() >= maxBreakpoints {
 		return false, fmt.Sprintf("Too many breakpoints (the limit is %d).", maxBreakpoints)
 	}
-	ctl.Breakpoints.ToggleAddr(hookStop)
-	ctl.BreakpointsChanged()
+	// The baseline stop comes before the hook goes in: once it is in, the
+	// program can stop at it at any moment, and a baseline read after that
+	// stop would take the real stop for an old one. The status must also be
+	// the session's own, else an old stop looks new (or a new one old).
+	s.wait(ctx, controlWait, d.Current)
 	var lastSeq uint64
 	if sp := d.Status().Stop; sp != nil {
 		lastSeq = sp.Seq
+	}
+	ctl.Breakpoints.ToggleAddr(hookStop)
+	ctl.BreakpointsChanged()
+	if stopKeyHooked != nil {
+		stopKeyHooked()
 	}
 	hit := false
 	s.wait(ctx, stopKeyWait, func() bool {

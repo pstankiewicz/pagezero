@@ -20,6 +20,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- MCP `type` with `{stop}` and `answer_keys` could miss a stop at their hook: the baseline stop was read after the hook went in, so a stop right then looked old ("did not call the KERNAL's STOP check"). It is read first now, once the status is the session's own.
 - MCP `read_memory` and `registers` on a running program (after `run` or `resume`) said "no emulator is running. Call run to start the program again", as if VICE had crashed. They now say "the program is running: call pause first".
 - MCP `run` of a disk target no longer takes host keys: VICE starts with an empty keymap and no keyboard joystick (Escape from another program was RUN/STOP and broke the load), also for `type_in_check` and `game_test`; `host_keys: true` brings the keyboard back. `run` is an error (`autostart: "break"`) when the screen shows BREAK during the start. Manual 3.5.
 
