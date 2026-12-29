@@ -59,8 +59,8 @@ func (d *Debug) ReadBytes(addr uint16, n int) ([]byte, error) {
 	if n < 1 {
 		return nil, errors.New("ide: nothing to read")
 	}
-	if !d.Status().Stopped() {
-		return nil, ErrNoSession
+	if err := d.needStopped(); err != nil {
+		return nil, err
 	}
 	if d.TargetUnit() != 0 {
 		return nil, ErrNoDriveDebug

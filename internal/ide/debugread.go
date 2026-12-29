@@ -15,14 +15,27 @@ const MaxReadMemory = 4096
 // It blocks for one monitor call (callTimeout at most): call it from a
 // worker. A running program and a drive as the target are errors.
 func (d *Debug) Registers() (debugger.Registers, error) {
-	if !d.Status().Stopped() {
-		return debugger.Registers{}, ErrNoSession
+	if err := d.needStopped(); err != nil {
+		return debugger.Registers{}, err
 	}
 	if d.TargetUnit() != 0 {
 		return debugger.Registers{}, ErrNoDriveDebug
 	}
 	r, _, err := d.sess.Registers()
 	return r, err
+}
+
+// needStopped is nil for a stopped program, ErrRunning for a running one and
+// ErrNoSession when there is no debug session.
+func (d *Debug) needStopped() error {
+	st := d.Status()
+	switch {
+	case st.Stopped():
+		return nil
+	case st.Active:
+		return ErrRunning
+	}
+	return ErrNoSession
 }
 
 // ReadMemory reads n bytes (1 to MaxReadMemory) of the CPU's view of memory
@@ -39,8 +52,8 @@ func (d *Debug) ReadMemoryWithin(parent context.Context, timeout time.Duration, 
 	if n < 1 || n > MaxReadMemory || int(addr)+n > 0x10000 {
 		return nil, errors.New("ide: bad memory range")
 	}
-	if !d.Status().Stopped() {
-		return nil, ErrNoSession
+	if err := d.needStopped(); err != nil {
+		return nil, err
 	}
 	if d.TargetUnit() != 0 {
 		return nil, ErrNoDriveDebug

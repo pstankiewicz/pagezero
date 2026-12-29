@@ -186,6 +186,9 @@ func readFailed(what string, err error) *toolResult {
 	if errors.Is(err, ide.ErrNoSession) || errors.Is(err, debugger.ErrExited) {
 		return errResult(text + " Call run to start the program again.")
 	}
+	if errors.Is(err, ide.ErrRunning) {
+		return errResult("Cannot read " + what + ": the program is running. Call pause first.")
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return errResult(text + " VICE answered too slowly; try again.")
 	}
