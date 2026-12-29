@@ -427,6 +427,12 @@ type Job struct {
 	// has to be a disk image.
 	Attach        bool
 	TypeAfterBoot string
+	// Disk8 and Drive8 ask for drive 8 beside the program (see DriveSpec):
+	// a disk image attached, or the drive off. Either replaces the disk8
+	// and drive8 keys of the target. Part of the options a reused emulator
+	// must have been started with. VICE only.
+	Disk8  string
+	Drive8 string
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -1061,6 +1067,46 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 		}
 	}
+	// Drive 8 beside the program: a disk image, or no drive.
+	var d8 Drive8
+	spec := DriveSpec{Disk8: job.Disk8, Drive8: job.Drive8}
+	if job.Program == "" {
+		spec = EffectiveDrive(job.Project, job.Target, spec)
+	}
+	if spec.Any() {
+		var err error
+		d8, err = ResolveDrive8(ctx, job.Project, job.Target, spec, func(name string) (string, error) {
+			r, err := realBuild(ctx, job.Project, name, preloadOpts)
+			if err != nil {
+				return "", err
+			}
+			if !r.OK {
+				e, _ := count(r.Diagnostics)
+				return "", fmt.Errorf("it does not build (%d errors)", e)
+			}
+			return r.Output, nil
+		})
+		if err == nil {
+			own := ""
+			if job.Attach || res.Guest != nil || project.IsDiskImageExt(filepath.Ext(res.Output)) {
+				own = res.Output
+				if own == "" || res.Guest != nil {
+					own = "?" // a disk of the run that is not this output: any disk8 clashes
+				}
+			}
+			err = d8.CheckOwnDrive(own)
+		}
+		if err == nil && (mach.Emulator == machine.EmulatorX16 || mach.Emulator == machine.EmulatorMEGA65 ||
+			job.Debug && job.Builtin != nil && builtinWhy == nil) {
+			err = errors.New("disk8 and drive8 work on VICE only, not on this machine or the built-in emulator")
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(&RunError{Err: err})
+		}
+	}
 	if job.Debug && job.Builtin != nil && builtinWhy == nil {
 		c.forgetLast()
 		return c.runBuiltin(ctx, job, set, res, mach, blocks)
@@ -1202,6 +1248,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if job.Attach {
 		cfg.Disk8 = res.Output
 	}
+	if d8.Any() {
+		cfg.Disk8, cfg.NoDrive8 = d8.Path, d8.None
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -1241,7 +1290,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// is injected then too, as at launch, not loaded from the emulated
 	// drive. A disk image, a cartridge and a program behind a loader keep
 	// their own way in.
-	cfg.InjectPRG = (watched || watchedMC || job.Debug) && loader == "" && strings.EqualFold(filepath.Ext(res.Output), ".prg")
+	cfg.InjectPRG = (watched || watchedMC || job.Debug || d8.Any()) && loader == "" && strings.EqualFold(filepath.Ext(res.Output), ".prg")
 
 	// A chosen file of a disk image is autostarted through the monitor, as
 	// the command line cannot name it by position.

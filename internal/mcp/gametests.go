@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/gametest"
 	"pagezero/internal/ide"
 	"pagezero/internal/preload"
+	"pagezero/internal/project"
 	"pagezero/internal/vice"
 )
 
@@ -138,7 +139,7 @@ func gameTestDeadline(root string, files []string, maxBytes int) time.Duration {
 var toolGameTest = &tool{
 	name: "game_test", title: "Run the game tests",
 	description: "Build the target and replay the recorded-input game tests (tests/*.gametest.toml) in VICE, one after the " +
-		"other, as Run 6502 Tests does in the IDE (same replay, caps and results): C64 programs only, VICE from the settings, " +
+		"other, as Run 6502 Tests does in the IDE (same replay, caps and results): C64 PRG or cartridge (.crt) targets (a cartridge: frames count from the reset), VICE from the settings, " +
 		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
 		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
 		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
@@ -151,6 +152,8 @@ var toolGameTest = &tool{
 		"pattern":     strProp("Run only the files whose name contains this text (any case).", 200),
 		"profile":     profileProp,
 		"vicii_model": viciiModelProp,
+		"disk8":       strProp(disk8Doc+" In a game test the disk is a fresh copy for every test file, so a program that writes to it does not change the project's image or the next test.", project.MaxDisk8Len),
+		"drive8":      enumProp("\"none\" starts the machine without drive 8. Replaces the targets' disk8 and drive8 keys, as disk8 does; cannot go with disk8.", "none"),
 	}),
 	run: func(s *Server, ctx context.Context, args json.RawMessage) *toolResult {
 		var a struct {
@@ -158,10 +161,20 @@ var toolGameTest = &tool{
 			Pattern    string `json:"pattern"`
 			Profile    string `json:"profile"`
 			VICIIModel string `json:"vicii_model"`
+			Disk8      string `json:"disk8"`
+			Drive8     string `json:"drive8"`
 		}
 		if r := decode(args, &a); r != nil {
 			return r
 		}
+		drive8, err := ide.ParseDrive8(a.Drive8)
+		if err != nil {
+			return errResult(err.Error())
+		}
+		if a.Disk8 != "" && drive8 != "" {
+			return errResult(`disk8 and drive8 "none" exclude each other.`)
+		}
+		ask := ide.DriveSpec{Disk8: a.Disk8, Drive8: drive8}
 		model, _, msg := parseVICIIModel(a.VICIIModel, "")
 		if msg != "" {
 			return errResult(msg)
@@ -227,22 +240,40 @@ var toolGameTest = &tool{
 				buildFail.isError = true
 				return nil, ""
 			}
-			if !strings.EqualFold(filepath.Ext(doc.Output), ".prg") {
-				return nil, "Game tests need a PRG program; target " + target + " builds " + filepath.Ext(doc.Output) + "."
+			ext := strings.ToLower(filepath.Ext(doc.Output))
+			if ext != ".prg" && ext != ".crt" {
+				return nil, "Game tests need a PRG or a cartridge (.crt); target " + target + " builds " + filepath.Ext(doc.Output) + "."
 			}
-			_, prgAbs, err := projectPath(p.Root, doc.Output)
+			_, progAbs, err := projectPath(p.Root, doc.Output)
 			if err != nil {
 				return nil, "The program of target " + target + " is not in the project folder."
 			}
-			prg, err := fsutil.ReadCapped(prgAbs, maxGamePRG)
-			if err != nil {
-				return nil, "Cannot read the program of target " + target + ": " + cli.OneLine(err.Error(), 200)
+			g := &gameProg{labels: gametest.InfoLabels(doc.Debug)}
+			if ext == ".crt" {
+				if len(ide.PreloadSpecs(p, target, nil)) > 0 {
+					return nil, "Target " + target + ": preload does not apply to a cartridge."
+				}
+				st, err := os.Stat(progAbs)
+				if err != nil || !st.Mode().IsRegular() {
+					return nil, "Cannot read the cartridge of target " + target + "."
+				}
+				g.cart = progAbs
+			} else {
+				prg, err := fsutil.ReadCapped(progAbs, maxGamePRG)
+				if err != nil {
+					return nil, "Cannot read the program of target " + target + ": " + cli.OneLine(err.Error(), 200)
+				}
+				blocks, pr := s.targetPreload(ctx, p, target, doc.Output)
+				if pr != nil {
+					return nil, "Target " + target + ": " + pr.text
+				}
+				g.prg, g.preload = prg, blocks
 			}
-			blocks, pr := s.targetPreload(ctx, p, target, doc.Output)
-			if pr != nil {
-				return nil, "Target " + target + ": " + pr.text
+			d8, dr := s.targetDrive8(ctx, p, target, ask, doc.Output)
+			if dr != nil {
+				return nil, "Target " + target + ": " + dr.text
 			}
-			g := &gameProg{prg: prg, labels: gametest.InfoLabels(doc.Debug), preload: blocks}
+			g.drive = d8
 			progs[target] = g
 			return g, ""
 		}
@@ -294,7 +325,11 @@ var toolGameTest = &tool{
 
 // gameProg is a built target: its program and its labels.
 type gameProg struct {
-	prg    []byte
+	prg []byte
+	// cart is the absolute path of the .crt of a cartridge target (prg is
+	// nil then); drive is the disk8 and drive8 of the run.
+	cart   string
+	drive  ide.Drive8
 	labels gametest.Labels
 	// preload is what the target's `preload` key puts into RAM before the
 	// program is loaded.
@@ -351,6 +386,16 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		t.Snapshot = sp
 	}
 	env.Preload = g.preload
+	env.Cartridge, env.NoDrive8 = g.cart, g.drive.None
+	if g.drive.Path != "" {
+		dst, cleanup, err := copyDisk(g.drive.Path)
+		if err != nil {
+			row.Error = cli.OneLine(rel+": cannot copy the disk of disk8: "+err.Error(), 300)
+			return row
+		}
+		defer cleanup()
+		env.Disk8 = dst
+	}
 	t.ShotRoot, t.ShotName = root, gametest.ShotNameOf(rel)
 	res, err := gametest.Run(ctx, env, g.prg, t, maxFrames)
 	for _, sh := range res.Shots {

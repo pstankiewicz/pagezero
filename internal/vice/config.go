@@ -141,6 +141,10 @@ type Config struct {
 	// interpreter that the program must not write to.
 	Disk8RO bool
 
+	// NoDrive8 starts without drive 8 (-drive8type 0): a program that must
+	// not find a disk. It cannot go with Disk8 or a disk image as program.
+	NoDrive8 bool
+
 	// Disk9 is a disk image attached to unit 9 at start (-9), read write.
 	Disk9 string
 
@@ -263,6 +267,9 @@ func (c *Config) validate() error {
 	}
 	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
+	}
+	if c.NoDrive8 && c.Disk8 != "" {
+		return errors.New("vice: drive 8 is off, so no disk can be attached to it")
 	}
 	for _, d := range []string{c.Disk8, c.Disk9} {
 		if d == "" {
@@ -420,6 +427,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if c.NoDrive8 {
+		a = append(a, "-drive8type", "0")
 	}
 	if c.Disk8 != "" {
 		if c.Disk8RO {
