@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 const (
 	KeyCartRead  = "crt_input_read"
 	KeyCartShort = "crt_input_short"
+	KeyCartRange = "crt_input_range"
 )
 
 // CartResult describes the image of a cartridge build.
@@ -67,6 +69,16 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 			res.addCartError(t.EAPI, err)
 			return nil
 		}
+	}
+
+	// A file input that is the output of another target is built first, so
+	// the cartridge never takes an old copy of it (the same as needs).
+	if r, err := buildPathProducers(ctx, p, t, opts); r != nil || err != nil {
+		if r != nil {
+			res.Diagnostics = append(res.Diagnostics, r.Diagnostics...)
+			res.ToolOutput += r.ToolOutput
+		}
+		return err
 	}
 
 	// Build every program once, even when several inputs use it.
@@ -133,12 +145,12 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 			if addr == 0 {
 				addr = load
 			}
-			if info := infos[in.Target]; in.Target != "" && info != nil {
+			if info := infos[in.Target]; in.Target != "" && info != nil && !sliced(in) {
 				// The program's debug information, moved to where it sits.
 				parts = append(parts, debuginfo.Part{Info: info, Bank: in.Bank, Shift: addr - load})
 			}
 			data = data[2:]
-		} else if addr == 0 {
+		} else if addr == 0 && !in.Spread {
 			chip := in.Chip
 			if chip == "" {
 				chip = cart.ChipROML
@@ -146,7 +158,23 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 			start, _, _ := cart.Window(kind, chip)
 			addr = start
 		}
-		if err := b.Place(in.Bank, in.Chip, addr, data, name); err != nil {
+		if in.Offset > len(data) || in.Length > len(data)-in.Offset {
+			res.addKeyed(KeyCartRange, fmt.Sprintf("%s: offset %d, length %d, %d bytes", name, in.Offset, in.Length, len(data)),
+				fmt.Sprintf("%s: offset %d and length %d reach past the end of its %d bytes", name, in.Offset, in.Length, len(data)))
+			failed = true
+			continue
+		}
+		data = data[in.Offset:]
+		if in.Length > 0 {
+			data = data[:in.Length]
+		}
+		var err error
+		if in.Spread {
+			err = b.PlaceSpread(in.Bank, in.Chip, data, name)
+		} else {
+			err = b.Place(in.Bank, in.Chip, addr, data, name)
+		}
+		if err != nil {
 			res.addCartError(name, err)
 			failed = true
 		}
@@ -207,4 +235,54 @@ func (r *Result) addCartError(input string, err error) {
 		return
 	}
 	r.addError(input + ": " + err.Error())
+}
+
+// sliced reports whether an input is a piece of its file, not the whole.
+func sliced(in project.CartInput) bool { return in.Offset > 0 || in.Length > 0 || in.Spread }
+
+// buildPathProducers builds, once each and before the cartridge, the other
+// targets whose output file is named by a path input of t. It returns a
+// result only when one of them failed (its diagnostics and a note).
+func buildPathProducers(ctx context.Context, p *project.Project, t *project.Target, opts Options) (*Result, error) {
+	done := map[string]bool{}
+	for _, in := range t.Chips {
+		if in.Path == "" {
+			continue
+		}
+		for i := range p.Targets {
+			o := &p.Targets[i]
+			if o == t || o.Name == t.Name || o.Output == "" || done[o.Name] || !sameProjectPath(o.Output, in.Path) {
+				continue
+			}
+			done[o.Name] = true
+			if opts.needsDone[strings.ToLower(o.Name)] {
+				continue // built by this build already (needs)
+			}
+			nested := opts
+			nested.Defines = nil
+			sub, err := Build(ctx, p, o.Name, nested)
+			if err != nil {
+				return nil, fmt.Errorf("build: %q makes %s: %w", o.Name, in.Path, err)
+			}
+			if !sub.OK {
+				r := &Result{Diagnostics: append([]toolchain.Diagnostic(nil), sub.Diagnostics...), ToolOutput: sub.ToolOutput}
+				r.addKeyed("bld_needs_failed", fmt.Sprintf("%q", o.Name), fmt.Sprintf("needed target %q failed to build", o.Name))
+				return r, nil
+			}
+			if opts.needsDone != nil {
+				opts.needsDone[strings.ToLower(o.Name)] = true
+			}
+		}
+	}
+	return nil, nil
+}
+
+// sameProjectPath compares two project-relative paths after cleaning them, the
+// way the file system compares names.
+func sameProjectPath(a, b string) bool {
+	a, b = path.Clean(a), path.Clean(b)
+	if project.FoldCase() {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }

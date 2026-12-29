@@ -53,6 +53,8 @@ func (s *state) crtMessage(key, arg string) (string, bool) {
 		return s.tr.TF("crt_input_read", args), true
 	case "crt_input_short":
 		return s.tr.TF("crt_input_short", args), true
+	case "crt_input_range":
+		return s.tr.TF("crt_input_range", args), true
 	case "crt_cfg_type":
 		return s.tr.TF("crt_cfg_type", args), true
 	case "crt_cfg_name":
@@ -77,6 +79,10 @@ func (s *state) crtMessage(key, arg string) (string, bool) {
 		return s.tr.TF("crt_cfg_many", args), true
 	case "crt_cfg_eapi":
 		return s.tr.TF("crt_cfg_eapi", args), true
+	case "crt_cfg_range":
+		return s.tr.TF("crt_cfg_range", args), true
+	case "crt_cfg_spread":
+		return s.tr.TF("crt_cfg_spread", args), true
 	}
 	return "", false
 }

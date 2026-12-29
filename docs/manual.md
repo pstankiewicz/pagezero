@@ -8517,9 +8517,25 @@ chips = [
   { target = "rom" },                                  # bank 0, at the PRG's load address
   { bank = 1, chip = "romh", path = "data/x.bin" },    # a file
   { bank = 1, path = "data/y.bin", address = 0x8100 },
+  { bank = 2, path = "build/game.prg", spread = true },  # 8K per bank from bank 2 on
+  { bank = 9, path = "data/z.bin", offset = 256, length = 4096 },
 ]
 eapi = "lib/eapi.bin"           # easyflash only, optional
 ```
+
+An entry may take a piece of its data: `offset` (bytes to skip, default 0) and
+`length` (bytes to take, default: to the end). For a PRG the 2-byte load
+address is not counted: offset 0 is the first byte after it. The piece must lie
+in the data (the build says so when it does not) and, without `spread`, fit
+one chip (8K, or 16K where ROML runs on into ROMH). `spread = true` cuts the
+data into 8K pieces and fills the chip (ROML, or the `chip` named) of
+consecutive banks from `bank` on, one after the other, each piece at the start
+of the chip; the last piece may be shorter. A load address is not used for a
+spread and `address` is not allowed with it. It is an error when the pieces
+run past the last bank of the cartridge type or onto another entry. A piece
+(`offset`, `length` or `spread`) brings no debug information of its program.
+A `path` that is the `output` of another target builds that target first, so
+the cartridge never takes an old copy (like `needs`, each target once).
 
 Build and Run on a program that is an input of a cartridge target builds and
 runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The

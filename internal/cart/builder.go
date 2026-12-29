@@ -160,6 +160,27 @@ func Window(kind Kind, chip string) (start, size int, ok bool) {
 	return 0, 0, false
 }
 
+// Capacity returns how many bytes one input may hold when it starts at the
+// start of the chip of the kind: 8K, or 16K where ROML runs on into ROMH
+// (a 16K cartridge, EasyFlash) and chip is "roml" or empty. 0 for a chip the
+// kind does not have.
+func Capacity(kind Kind, chip string) int {
+	lay, ok := layoutOf(kind)
+	if !ok {
+		return 0
+	}
+	if chip == "" {
+		chip = ChipROML
+	}
+	if _, _, has := Window(kind, chip); !has {
+		return 0
+	}
+	if lay.spanROMLH && chip == ChipROML {
+		return 2 * winSize
+	}
+	return winSize
+}
+
 // MaxBank returns the highest bank number of the kind.
 func MaxBank(kind Kind) int {
 	lay, ok := layoutOf(kind)
@@ -223,6 +244,52 @@ func (b *Builder) Place(bank int, chip string, addr int, data []byte, name strin
 		pos += p.n
 	}
 	b.places = append(b.places, Placement{Bank: bank, Chip: b.lay.wins[first].name, Start: addr, End: addr + len(data), Name: name})
+	return nil
+}
+
+// PlaceSpread cuts data into pieces of one chip (8K) and puts them at the
+// start of the chip (chip empty means ROML) of consecutive banks, from bank
+// on, one bank after the other; the last piece may be shorter. It fails when
+// the data runs past the last bank of the kind or a piece overlaps another
+// input. Nothing is changed when it fails. Every piece is one placement.
+func (b *Builder) PlaceSpread(bank int, chip string, data []byte, name string) error {
+	if chip == "" {
+		chip = ChipROML
+	}
+	win := -1
+	for i, w := range b.lay.wins {
+		if w.name == chip {
+			win = i
+		}
+	}
+	if win < 0 {
+		return fail(CodeOutside, "%s is not a chip of this cartridge", chip)
+	}
+	if bank < 0 || bank >= b.lay.maxBank {
+		return fail(CodeBank, "%d (0 to %d)", bank, b.lay.maxBank-1)
+	}
+	n := (len(data) + winSize - 1) / winSize
+	if last := bank + n - 1; n > 0 && last >= b.lay.maxBank {
+		return fail(CodeBank, "%d (0 to %d): %d bytes from bank %d need banks up to %d", last, b.lay.maxBank-1, len(data), bank, last)
+	}
+	base := b.lay.wins[win].base
+	for i := 0; i < n; i++ {
+		c := b.chips[chipKey{bank + i, win}]
+		if c == nil {
+			continue
+		}
+		for j := 0; j < min(winSize, len(data)-i*winSize); j++ {
+			if c.used[j] {
+				return fail(CodeOverlap, "bank %d, $%04X", bank+i, base+j)
+			}
+		}
+	}
+	for i := 0; i < n; i++ {
+		piece := data[i*winSize : min(len(data), (i+1)*winSize)]
+		if err := b.Place(bank+i, chip, base, piece, name); err != nil {
+			return err // not reached: every piece was checked
+		}
+	}
 	return nil
 }
 

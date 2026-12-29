@@ -397,3 +397,127 @@ chips = [{ target = "rom" }]
 		t.Fatalf("old image lost: %q, %v", b, err)
 	}
 }
+
+func TestBuildCartSliceAndSpread(t *testing.T) {
+	game := make([]byte, 0x2000*2+500)
+	for i := range game {
+		game[i] = byte(i%251) + 1
+	}
+	prg := append([]byte{0x00, 0x40}, game...) // load address $4000
+	p := newProject(t, `
+[[targets]]
+name = "cart"
+output = "build/game.crt"
+cart_type = "magic-desk"
+chips = [
+  { bank = 0, path = "data/boot.bin" },
+  { bank = 1, path = "data/game.prg", spread = true },
+  { bank = 5, path = "data/game.prg", offset = 100, length = 50, address = 0x8200 },
+]
+`, map[string]string{"data/boot.bin": "BOOT", "data/game.prg": string(prg)})
+	res := buildCartTarget(t, p, "cart")
+	if !res.OK {
+		t.Fatalf("%+v", res.Diagnostics)
+	}
+	c, err := cart.Read(mustRead(t, res.Output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bank := func(n int) []byte {
+		for _, ch := range c.Chips {
+			if int(ch.Bank) == n {
+				return ch.Data
+			}
+		}
+		t.Fatalf("no bank %d", n)
+		return nil
+	}
+	if string(bank(0)[:4]) != "BOOT" {
+		t.Error("bank 0")
+	}
+	// The PRG's load address is skipped; the pieces start at $8000.
+	if !bytes.Equal(bank(1), game[:0x2000]) || !bytes.Equal(bank(2), game[0x2000:0x4000]) {
+		t.Error("banks 1 and 2")
+	}
+	if !bytes.Equal(bank(3)[:500], game[0x4000:]) || bank(3)[500] != 0xFF {
+		t.Error("bank 3 is the partial last piece with the fill after it")
+	}
+	if !bytes.Equal(bank(5)[0x200:0x232], game[100:150]) || bank(5)[0x231+1] != 0xFF || bank(5)[0x1FF] != 0xFF {
+		t.Error("bank 5 piece")
+	}
+}
+
+func TestBuildCartSliceErrors(t *testing.T) {
+	for name, in := range map[string]string{
+		"offset past": `{ path = "d.bin", offset = 11 }`,
+		"length past": `{ path = "d.bin", offset = 4, length = 7 }`,
+		"spread end":  `{ bank = 62, path = "d.bin", spread = true, length = 10 }, { bank = 62, path = "d.bin", length = 3 }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t, "[[targets]]\nname = \"c\"\noutput = \"build/c.crt\"\ncart_type = \"magic-desk\"\nchips = ["+in+"]\n",
+				map[string]string{"d.bin": "0123456789"})
+			res := buildCartTarget(t, p, "c")
+			if name == "spread end" {
+				if res.OK || len(res.Diagnostics) == 0 || res.Diagnostics[0].Key != string(cart.CodeOverlap) {
+					t.Fatalf("overlap: %+v", res.Diagnostics)
+				}
+				return
+			}
+			if res.OK || len(res.Diagnostics) == 0 || res.Diagnostics[0].Key != KeyCartRange {
+				t.Fatalf("%+v", res.Diagnostics)
+			}
+		})
+	}
+	// Past the last bank.
+	p := newProject(t, "[[targets]]\nname = \"c\"\noutput = \"build/c.crt\"\ncart_type = \"magic-desk\"\nchips = [{ bank = 63, path = \"d.bin\", spread = true }]\n",
+		map[string]string{"d.bin": strings.Repeat("x", 8193)})
+	if res := buildCartTarget(t, p, "c"); res.OK || res.Diagnostics[0].Key != string(cart.CodeBank) {
+		t.Fatalf("past end: %+v", res.Diagnostics)
+	}
+}
+
+// A file input that another target writes is built before the cartridge: the
+// cartridge never takes an old copy.
+func TestBuildCartBuildsProducerOfFile(t *testing.T) {
+	p := newProject(t, `
+[[targets]]
+name = "rom"
+assembler = "zpasm"
+output = "build/rom.prg"
+sources = ["src/rom.asm"]
+
+[[targets]]
+name = "cart"
+output = "build/game.crt"
+chips = [{ path = "build/rom.prg" }]
+`, map[string]string{"src/rom.asm": cartRom8})
+	if _, err := os.Stat(filepath.Join(p.Root, "build", "rom.prg")); err == nil {
+		t.Fatal("rom.prg exists before the build")
+	}
+	res := buildCartTarget(t, p, "cart")
+	if !res.OK {
+		t.Fatalf("%+v", res.Diagnostics)
+	}
+	c, err := cart.Read(mustRead(t, res.Output))
+	if err != nil || c.Chips[0].Data[0] != 0x09 {
+		t.Fatalf("image: %v", err)
+	}
+	// Change the source: the next cartridge build takes the new bytes.
+	src := filepath.Join(p.Root, "src", "rom.asm")
+	if err := os.WriteFile(src, []byte(strings.Replace(cartRom8, "lda #1", "lda #2", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = buildCartTarget(t, p, "cart")
+	c, _ = cart.Read(mustRead(t, res.Output))
+	if !res.OK || c.Chips[0].Data[11] != 2 {
+		t.Fatalf("stale piece: %+v % x", res.Diagnostics, c.Chips[0].Data[:16])
+	}
+	// A failing producer stops the cartridge build and says which target.
+	if err := os.WriteFile(src, []byte("        bogus\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = buildCartTarget(t, p, "cart")
+	if res.OK || res.Diagnostics[len(res.Diagnostics)-1].Key != "bld_needs_failed" {
+		t.Fatalf("failing producer: %+v", res.Diagnostics)
+	}
+}
