@@ -272,6 +272,14 @@ type Target struct {
 	// entry can also be bytes at an address, {address = 0xCF2D, bytes = "46
 	// 32"}, written to RAM as they are.
 	Preload []PreloadItem `toml:"preload"`
+	// Disk8 attaches a disk image to drive 8 of a run of this target, a
+	// game test and the like, beside the program: the name of a disk target
+	// (built first) or a path of the project to a .d64, .d71, .d81 or .g64.
+	// Not for a disk target. A game that saves on a disk uses it, also
+	// from a cartridge.
+	Disk8 string `toml:"disk8"`
+	// Drive8 is "none" to start without drive 8 (VICE -drive8type 0).
+	Drive8 string `toml:"drive8"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -289,6 +297,17 @@ type CartInput struct {
 	// Address is where the first byte goes in the CPU's address space. Zero
 	// means the load address of a PRG, or the start of the chip for raw bytes.
 	Address int `toml:"address"`
+	// Offset and Length take a piece of the input: Length bytes from Offset
+	// of its data (for a PRG, counted after the 2-byte load address). Length
+	// 0 means up to the end. A piece is not a whole program, so its debug
+	// information is not carried into the cartridge.
+	Offset int `toml:"offset"`
+	Length int `toml:"length"`
+	// Spread fills the chip (ROML unless Chip says otherwise) of consecutive
+	// banks, from Bank on, one after the other; each bank gets the next 8K
+	// at the start of the chip. A PRG's load address is not used, and
+	// Address is not allowed.
+	Spread bool `toml:"spread"`
 }
 
 // MaxCartInputs bounds the inputs of one cartridge target.
@@ -309,6 +328,8 @@ const (
 	KeyCartSources = "crt_cfg_sources"
 	KeyCartMany    = "crt_cfg_many"
 	KeyCartEAPI    = "crt_cfg_eapi"
+	KeyCartRange   = "crt_cfg_range"
+	KeyCartSpread  = "crt_cfg_spread"
 )
 
 // DiskProgram puts the PRG of another target on a disk.
@@ -813,6 +834,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	}
 	checkLoaderTargets(p, fold, add)
 	checkNeeds(p, add)
+	checkDisk8(p, fold, add)
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
@@ -921,6 +943,18 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 		}
 		if in.Address < 0 || in.Address > 0xFFFF {
 			add(f+".address", KeyCartAddress, fmt.Sprint(in.Address), fmt.Sprintf("address %d is outside 0-65535", in.Address))
+		}
+		if in.Offset < 0 || in.Length < 0 {
+			add(f, KeyCartRange, fmt.Sprintf("%d, %d", in.Offset, in.Length), "offset and length must not be negative")
+		}
+		if in.Spread && in.Address != 0 {
+			add(f+".address", KeyCartSpread, "address", "spread places each bank at the start of the chip: leave address out")
+		}
+		if ok && !in.Spread && in.Length > 0 {
+			if limit := cart.Capacity(kind, in.Chip); limit > 0 && in.Length > limit {
+				add(f+".length", KeyCartRange, fmt.Sprintf("%d (up to %d)", in.Length, limit),
+					fmt.Sprintf("length %d is more than a chip of a %s cartridge holds (%d); use spread to fill several banks", in.Length, kind, limit))
+			}
 		}
 		if ok {
 			if in.Bank < 0 || in.Bank > cart.MaxBank(kind) {

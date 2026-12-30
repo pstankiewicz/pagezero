@@ -169,10 +169,10 @@ func TestDebugReadsRegistersAndMemory(t *testing.T) {
 	r.startDebug()
 	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
 	d := r.ctl.Debug()
-	if _, err := d.ReadMemory(0x400, 2); !errors.Is(err, ErrNoSession) {
+	if _, err := d.ReadMemory(0x400, 2); !errors.Is(err, ErrRunning) || errors.Is(err, ErrNoSession) {
 		t.Fatalf("running program: %v", err)
 	}
-	if _, err := d.Registers(); !errors.Is(err, ErrNoSession) {
+	if _, err := d.Registers(); !errors.Is(err, ErrRunning) {
 		t.Fatalf("running program: %v", err)
 	}
 	fake.StopAt(0xA7D8, debugger.ReasonBreakpoint, "a.bas", 1)

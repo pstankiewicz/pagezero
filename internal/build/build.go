@@ -115,6 +115,9 @@ type Options struct {
 	// needsDone holds the needed targets already built by this build, so a
 	// target several others need is built once (see buildNeeds).
 	needsDone map[string]bool
+	// cartActive holds the cartridge targets being built, to refuse a
+	// cartridge whose file inputs lead back to itself (see buildCart).
+	cartActive map[string]bool
 	// Profile is "debug" or "release"; empty uses the project's default.
 	Profile string
 	// Defines are numeric symbols for this build alone, on top of the

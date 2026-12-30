@@ -76,6 +76,17 @@ type Config struct {
 	// VICIIModels. Empty leaves the model of Model/Video (the VICE default).
 	VICIIModel string
 
+	// NoHostKeys makes VICE ignore the host keyboard: a keymap with no keys
+	// and no keyboard joystick (see noKeysArgs). The program is then driven
+	// only through the monitor (keys fed by a tool) and the autostart, so
+	// keys meant for another program cannot reach the C64 while a window
+	// that a tool opened has the focus. The IDE's own interactive run
+	// leaves it false.
+	NoHostKeys bool
+
+	// noKeysFile is the keymap file of NoHostKeys; launch sets it.
+	noKeysFile string
+
 	// ConfirmOnExit keeps VICE's own question when its window is closed.
 	// False (the zero value) passes +confirmonexit, so closing the window
 	// quits at once.
@@ -129,6 +140,10 @@ type Config struct {
 	// Disk8RO attaches Disk8 read only (-attach8ro): the disk of an
 	// interpreter that the program must not write to.
 	Disk8RO bool
+
+	// NoDrive8 starts without drive 8 (-drive8type 0): a program that must
+	// not find a disk. It cannot go with Disk8 or a disk image as program.
+	NoDrive8 bool
 
 	// Disk9 is a disk image attached to unit 9 at start (-9), read write.
 	Disk9 string
@@ -253,6 +268,9 @@ func (c *Config) validate() error {
 	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
 	}
+	if c.NoDrive8 && c.Disk8 != "" {
+		return errors.New("vice: drive 8 is off, so no disk can be attached to it")
+	}
 	for _, d := range []string{c.Disk8, c.Disk9} {
 		if d == "" {
 			continue
@@ -350,6 +368,8 @@ func (p Program) resolve() (Program, error) {
 //	-sounddev NAME         only when asked (tests: dummy)
 //	+confirmonexit         closing the window quits without a question
 //	                       (unless Config.ConfirmOnExit)
+//	-keymap 2 -symkeymap F, -joydev1 0, -joydev2 0, +keyset
+//	                       the host keyboard does nothing (Config.NoHostKeys)
 //	+sound                 start muted (Config.Mute)
 //	-windowxpos/-windowypos/-windowwidth/-windowheight
 //	                       the remembered window (Config.Window)
@@ -367,6 +387,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if !c.ConfirmOnExit {
 		a = append(a, "+confirmonexit")
+	}
+	if c.NoHostKeys && c.noKeysFile != "" {
+		a = append(a, noKeysArgs(c.noKeysFile)...)
 	}
 	if c.Mute {
 		a = append(a, "+sound")
@@ -404,6 +427,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if c.NoDrive8 {
+		a = append(a, "-drive8type", "0")
 	}
 	if c.Disk8 != "" {
 		if c.Disk8RO {
@@ -498,4 +524,31 @@ func ValidVICIIModel(v string) bool {
 // lines of 63 cycles.
 func VICIIModelNTSC(v string) bool {
 	return v == "6567" || v == "8562" || v == "6567r56a"
+}
+
+// noKeysMap is a VICE keymap file that maps no key: "!CLEAR" drops every
+// entry and nothing follows.
+const noKeysMap = "# PageZero: no host keys\n!CLEAR\n"
+
+// noKeysArgs are the VICE options that cut the host keyboard off: the user
+// symbolic keymap (index 2) set to the empty map in file, and no joystick
+// on the numpad or the key sets.
+func noKeysArgs(file string) []string {
+	return []string{"-keymap", "2", "-symkeymap", file, "-joydev1", "0", "-joydev2", "0", "+keyset"}
+}
+
+// writeNoKeysMap writes the empty keymap into a new private folder and
+// returns the folder and the file in it. The caller removes the folder once
+// VICE has ended.
+func writeNoKeysMap() (dir, file string, err error) {
+	dir, err = os.MkdirTemp("", "pagezero-keys-")
+	if err != nil {
+		return "", "", err
+	}
+	file = filepath.Join(dir, "nokeys.vkm")
+	if err := os.WriteFile(file, []byte(noKeysMap), 0o600); err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	return dir, file, nil
 }

@@ -918,6 +918,77 @@ func (s *Server) waitAutostart(ctx context.Context, mach string) (started, certa
 	return started, certain, rerr
 }
 
+// breakWait is how long run watches the screen of a start that has no gate
+// (a disk image: the autostart loads it by itself) for a BREAK, counted from
+// the start of the emulator. It is a variable for the tests.
+var breakWait = 6 * time.Second
+
+// screenBreak returns the first screen line that shows BASIC's BREAK: the
+// "?BREAK  ERROR" of a load that was stopped, or "BREAK" / "BREAK IN n" of a
+// program that was stopped (RUN/STOP). It returns "" when there is none.
+// The scan is linear in the size of the screen.
+func screenBreak(lines []string) string {
+	for _, l := range lines {
+		t := strings.ToUpper(strings.TrimSpace(l))
+		if strings.HasPrefix(t, "?BREAK") || t == "BREAK" || strings.HasPrefix(t, "BREAK IN ") {
+			return strings.TrimSpace(l)
+		}
+	}
+	return ""
+}
+
+// screenBooting reports whether the screen still shows the boot or the load
+// of a start (nothing yet, the BASIC banner, READY., LOAD, SEARCHING,
+// LOADING): the program has not taken the screen over.
+func screenBooting(lines []string) bool {
+	blank := true
+	for _, l := range lines {
+		t := strings.ToLower(l)
+		if strings.TrimSpace(t) != "" {
+			blank = false
+		}
+		if strings.Contains(t, "basic v2") || strings.Contains(t, "ready.") || strings.Contains(t, "load") ||
+			strings.Contains(t, "searching") || strings.Contains(t, "break") {
+			return true
+		}
+	}
+	return blank
+}
+
+// waitBreak watches the text screen of a run whose program is started by the
+// emulator's own autostart (a disk) for BASIC's BREAK, up to breakWait while
+// the screen still shows the boot or the load. It returns the BREAK line, or
+// "" when none showed (the program started, the time passed or the screen
+// cannot be read). A BREAK during the load is a start that failed: keys that
+// reached the C64 (RUN/STOP) stopped it.
+func (s *Server) waitBreak(ctx context.Context, mach string) string {
+	ctl := s.controller()
+	seen := s.intr.Load()
+	var found string
+	next := time.Time{}
+	deadline := time.Now().Add(breakWait)
+	s.wait(ctx, breakWait+time.Second, func() bool {
+		if s.intr.Load() != seen || !ctl.Status().Running {
+			return true
+		}
+		now := time.Now()
+		if now.Before(next) {
+			return false
+		}
+		next = now.Add(250 * time.Millisecond)
+		sh, err := s.readScreen(mach, false, true)
+		if err != nil {
+			return true
+		}
+		lines := sh.lines()
+		if found = screenBreak(lines); found != "" {
+			return true
+		}
+		return !screenBooting(lines) || !now.Before(deadline)
+	})
+	return found
+}
+
 // screenHasAny reports whether the screen shows any of the texts.
 func screenHasAny(lines []string, texts ...string) bool {
 	for _, t := range texts {

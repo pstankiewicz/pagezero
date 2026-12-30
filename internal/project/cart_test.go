@@ -83,6 +83,11 @@ programs = [{ target = "rom" }]
 		{"eapi outside", "cart_type = \"easyflash\"\neapi = \"../e.bin\"\nchips = [{ target = \"rom\" }]", "..", ""},
 		{"eapi absolute", "cart_type = \"easyflash\"\neapi = \"/e.bin\"\nchips = [{ target = \"rom\" }]", "absolute", ""},
 		{"eapi backslash", "cart_type = \"easyflash\"\neapi = 'a\\e.bin'\nchips = [{ target = \"rom\" }]", "backslash", ""},
+		{"offset negative", `chips = [{ path = "a.bin", offset = -1 }]`, "must not be negative", "crt_cfg_range"},
+		{"length negative", `chips = [{ path = "a.bin", length = -5 }]`, "must not be negative", "crt_cfg_range"},
+		{"length too big", `chips = [{ path = "a.bin", length = 8193 }]`, "more than a chip", "crt_cfg_range"},
+		{"length too big ef romh", "cart_type = \"easyflash\"\nchips = [{ path = \"a.bin\", chip = \"romh\", length = 8193 }]", "more than a chip", "crt_cfg_range"},
+		{"spread address", `chips = [{ path = "a.bin", spread = true, address = 0x8000 }]`, "leave address out", "crt_cfg_spread"},
 		{"sources", "sources = [\"a.asm\"]\nchips = [{ target = \"rom\" }]", "no sources", "crt_cfg_sources"},
 		{"output", "output = \"build/x.prg\"\nchips = [{ target = \"rom\" }]", "writes a .crt file", ""},
 		{"assembler", "assembler = \"acme\"\nchips = [{ target = \"rom\" }]", "assembler cannot be set", ""},
@@ -167,5 +172,28 @@ func TestDiskWritingTargetsAreNotPrograms(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCartSliceKeys(t *testing.T) {
+	const src = `
+[[targets]]
+name = "cart"
+language = "cart"
+cart_type = "easyflash"
+chips = [
+  { bank = 1, path = "g.bin", offset = 8192, length = 16384 },
+  { bank = 3, path = "g.bin", spread = true },
+  { bank = 3, path = "g.bin", spread = true, length = 51187, chip = "romh" },
+  { path = "g.bin", length = 16384 },
+]
+`
+	p, err := parse([]byte(src), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := p.Targets[0].Chips
+	if c[0].Offset != 8192 || c[0].Length != 16384 || c[0].Spread || !c[1].Spread || !c[2].Spread || c[2].Length != 51187 {
+		t.Fatalf("chips: %+v", c)
 	}
 }

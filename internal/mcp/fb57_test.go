@@ -269,3 +269,26 @@ func TestSplitStop(t *testing.T) {
 		}
 	}
 }
+
+// The program can stop at the STOP hook the moment it is in: the baseline stop
+// must have been read before, else that stop looks old and the key is lost.
+func TestTypeStopKeyStopRightAfterHook(t *testing.T) {
+	r := liveRig(t)
+	r.dbg.Mem[keyBufLen] = 10
+	stopKeyHooked = func() {
+		r.dbg.StopAt(hookStop, debugger.ReasonBreakpoint, "", 0)
+		d := r.srv.controller().Debug()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) { // the status catches up
+			if st := d.Status(); st.Stopped() && st.Stop != nil && st.Stop.PC == hookStop {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	t.Cleanup(func() { stopKeyHooked = nil })
+	got := r.ok("type", map[string]any{"text": "{stop}{return}"})
+	if got["stop_pressed"].(float64) != 1 || got["typed"].(float64) != 1 {
+		t.Fatalf("%v", got)
+	}
+}

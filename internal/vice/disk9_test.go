@@ -50,3 +50,30 @@ func TestTrueDriveArg(t *testing.T) {
 		t.Errorf("-drive8truedrive must come before the user's options: %q", got)
 	}
 }
+
+// No drive 8: -drive8type 0, and no disk can go with it.
+func TestNoDrive8Args(t *testing.T) {
+	cfg := Config{Exe: os.Args[0], NoDrive8: true, SoundDevice: "dummy"}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.args(1, 0, Program{})
+	if i := slices.Index(got, "-drive8type"); i < 0 || got[i+1] != "0" {
+		t.Errorf("no -drive8type 0: %q", got)
+	}
+	d8 := filepath.Join(t.TempDir(), "a.d64")
+	if err := os.WriteFile(d8, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Disk8 = d8
+	if cfg.validate() == nil {
+		t.Error("a disk with the drive off is accepted")
+	}
+	cfg.NoDrive8 = false
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(cfg.args(1, 0, Program{}), "-drive8type") {
+		t.Error("-drive8type without NoDrive8")
+	}
+}

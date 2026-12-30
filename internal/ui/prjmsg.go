@@ -364,6 +364,9 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 	case "prj_preload_reserved":
 		return s.tr.TF("prj_preload_reserved", args), true
 	}
+	if m, ok := s.disk8Message(key, args); ok {
+		return m, true
+	}
 	return s.loaderMessage(key, args)
 }
 

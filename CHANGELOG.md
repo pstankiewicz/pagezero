@@ -10,6 +10,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.7] - 2026-12-29
+
+### Added
+
+- Cartridge `chips` entries take `offset` and `length` (a piece of the file; a PRG's load address is not counted) and `spread = true`, which fills the ROML (or `chip`) of consecutive banks from `bank` on, 8K each. Errors past the last bank or onto another entry. A `path` that is another target's `output` is built first, so the cartridge never takes an old copy. Manual 16.2.
+- MCP `run` and `game_test` `disk8` (a disk target or a project path to a .d64/.d71/.d81/.g64) and `drive8: "none"`, and the same target keys in `pagezero.toml`: a disk in drive 8 beside a PRG, disk or cartridge program, or no drive 8. Conflicts with a disk program are refused.
+- MCP `game_test` and the game test replay accept a cartridge target (`.crt`): frames count from the reset; a test disk is a fresh copy per file.
+
+### Fixed
+
+- MCP `type` with `{stop}` and `answer_keys` could miss a stop at their hook: the baseline stop was read after the hook went in, so a stop right then looked old ("did not call the KERNAL's STOP check"). It is read first now, once the status is the session's own.
+- MCP `read_memory` and `registers` on a running program (after `run` or `resume`) said "no emulator is running. Call run to start the program again", as if VICE had crashed. They now say "the program is running: call pause first".
+- MCP `run` of a disk target no longer takes host keys: VICE starts with an empty keymap and no keyboard joystick (Escape from another program was RUN/STOP and broke the load), also for `type_in_check` and `game_test`; `host_keys: true` brings the keyboard back. `run` is an error (`autostart: "break"`) when the screen shows BREAK during the start. Manual 3.5.
+
 ## [1.10.6] - 2026-12-28
 
 ### Added

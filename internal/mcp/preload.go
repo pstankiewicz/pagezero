@@ -99,3 +99,10 @@ func (s *Server) targetPreload(ctx context.Context, p *project.Project, target, 
 	}
 	return blocks, nil
 }
+
+// disk8Doc is the description of the disk8 argument of run and game_test.
+const disk8Doc = "A disk image in drive 8 beside the program, for any kind of target (PRG, disk or cartridge): the name of a disk target " +
+	"(built first) or a project-relative path to a .d64, .d71, .d81 or .g64 that exists (backslashes are fine; it must stay inside " +
+	"the project). The program may write to it. Replaces the target's disk8 and drive8 keys in pagezero.toml, which apply when " +
+	"this is left out. Refused when the program is itself a disk image in drive 8. VICE only. A reused VICE started with another " +
+	"disk is replaced."

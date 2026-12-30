@@ -483,3 +483,90 @@ func TestAgainstCartconv(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaceSpread(t *testing.T) {
+	data := make([]byte, 2*BankSize+100)
+	for i := range data {
+		data[i] = byte(i%250) + 1
+	}
+	b, _ := NewBuilder(KindEasyFlash, "x")
+	if err := b.PlaceSpread(1, "", data, "game"); err != nil {
+		t.Fatal(err)
+	}
+	pl := b.Placements()
+	if len(pl) != 3 || pl[0].Bank != 1 || pl[2].Bank != 3 || pl[2].Start != 0x8000 || pl[2].End != 0x8000+100 || pl[1].End != 0xA000 {
+		t.Fatalf("placements: %+v", pl)
+	}
+	for i := 0; i < 3; i++ {
+		got := b.buf(1+i, 0).data
+		want := data[i*BankSize : min(len(data), (i+1)*BankSize)]
+		if !bytes.Equal(got[:len(want)], want) {
+			t.Fatalf("bank %d differs", 1+i)
+		}
+	}
+	if b.buf(3, 0).data[100] != Fill {
+		t.Error("rest of the last bank is not the fill")
+	}
+	// romh spread; an exact multiple takes whole banks and no more.
+	b, _ = NewBuilder(KindEasyFlash, "x")
+	if err := b.PlaceSpread(0, "romh", make([]byte, 2*BankSize), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if pl := b.Placements(); len(pl) != 2 || pl[1].Bank != 1 || pl[1].Start != 0xA000 {
+		t.Fatalf("romh: %+v", pl)
+	}
+	// Empty data places nothing.
+	if err := b.PlaceSpread(5, "", nil, "e"); err != nil || len(b.Placements()) != 2 {
+		t.Fatalf("empty: %v", err)
+	}
+}
+
+func TestPlaceSpreadErrors(t *testing.T) {
+	b, _ := NewBuilder(KindMagicDesk, "x")
+	// Past the last bank (64 banks): nothing is placed.
+	if err := b.PlaceSpread(62, "", make([]byte, 2*BankSize+1), "a"); err == nil || codeOf(t, err) != CodeBank {
+		t.Fatalf("past the end: %v", err)
+	}
+	if len(b.Placements()) != 0 || len(b.chips) != 0 {
+		t.Fatal("a failed spread changed the builder")
+	}
+	if err := b.PlaceSpread(62, "", make([]byte, 2*BankSize), "a"); err != nil {
+		t.Fatalf("exactly to the last bank: %v", err)
+	}
+	if err := b.PlaceSpread(64, "", []byte{1}, "a"); err == nil || codeOf(t, err) != CodeBank {
+		t.Fatalf("bank 64: %v", err)
+	}
+	if err := b.PlaceSpread(0, "romh", []byte{1}, "a"); err == nil || codeOf(t, err) != CodeOutside {
+		t.Fatalf("romh: %v", err)
+	}
+	// Overlap in the second bank leaves the first untouched.
+	b, _ = NewBuilder(KindMagicDesk, "x")
+	if err := b.Place(1, "", 0x8010, []byte{9}, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.PlaceSpread(0, "", make([]byte, BankSize+0x20), "s"); err == nil || codeOf(t, err) != CodeOverlap {
+		t.Fatalf("overlap: %v", err)
+	}
+	if len(b.Placements()) != 1 || b.chips[chipKey{0, 0}] != nil {
+		t.Fatal("a failed spread changed the builder")
+	}
+	// A piece that stops short of the other input is fine.
+	if err := b.PlaceSpread(0, "", make([]byte, BankSize+0x10), "s"); err != nil {
+		t.Fatalf("no overlap: %v", err)
+	}
+}
+
+func TestCapacity(t *testing.T) {
+	for _, c := range []struct {
+		k    Kind
+		chip string
+		want int
+	}{
+		{Kind8K, "", BankSize}, {Kind16K, "roml", 2 * BankSize}, {Kind16K, "romh", BankSize},
+		{KindEasyFlash, "", 2 * BankSize}, {KindMagicDesk, "roml", BankSize}, {KindMagicDesk, "romh", 0}, {"nope", "", 0},
+	} {
+		if got := Capacity(c.k, c.chip); got != c.want {
+			t.Errorf("Capacity(%s, %q) = %d, want %d", c.k, c.chip, got, c.want)
+		}
+	}
+}

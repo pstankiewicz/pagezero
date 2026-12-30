@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.6. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.7. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -604,6 +604,25 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   without `boot: "attach"`, `debug: true` with it, `preload` with it (nothing
   would write it) and an output that is not a disk image are errors, and so is
   a prompt that does not show within 30 seconds: nothing is typed then. The built-in emulator is not used by `run`.
+  `disk8` and `drive8` give drive 8 beside the program, for a PRG, a disk or
+  a cartridge target (an EasyFlash game that saves on a disk): `disk8` is the
+  name of a disk target (built first) or a project-relative path (slashes or
+  backslashes, never outside the project) to an existing `.d64`, `.d71`,
+  `.d81` or `.g64`, attached read write; `drive8: "none"` starts without
+  drive 8 (`-drive8type 0`). They cannot go together, and a program that is
+  itself a disk image in drive 8 refuses another disk. Either one in the call
+  replaces the target's `disk8` and `drive8` keys (the target keys table), which
+  apply when the call gives neither. They are part of what a reused VICE must
+  have been started with; VICE only. `game_test` takes the same arguments.
+- `run` starts VICE without the host keyboard unless `host_keys` is true: an
+  empty keymap and no keyboard joystick, so keys meant for another program
+  (Escape is RUN/STOP) cannot reach the C64 while the VICE window has the
+  focus. The `type` tool, the program's own start and `game_test` replays
+  still work; the IDE's own Run keeps the keyboard. `host_keys` is part of the
+  options a reused emulator must have been started with. A run whose program
+  VICE autostarts itself (a disk image) is watched for a few seconds: when the
+  screen shows `?BREAK  ERROR`, `BREAK` or `BREAK IN n` during the boot or the
+  load, `run` is an error with `"started": false` and `"autostart": "break"`.
 - `run` `preload` loads PRG files into RAM after the machine's reset and
   before the program starts: a list of `{target}` (that target is built, its
   `.prg` is used) or `{file}` (a project-relative `.prg` path; a path that
@@ -903,6 +922,12 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   the IDE: passed and failed counts, and per file the frames, the
   assertions and each failed one (frame, what, got, want), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
+  A test runs a PRG or a cartridge (a `.crt` target): the cartridge is
+  attached and the machine reset, frame 0 is the stop right after the reset,
+  and keys and joystick work as for a PRG; `entry` and `preload` do not apply to
+  it. The target's `disk8` and `drive8` keys (or the same arguments of the call)
+  put a disk in drive 8 or switch it off; every test file gets a fresh copy of
+  the disk, so a program that writes to it leaves the project's image alone.
   Each file runs on the target it names with `target` (built once per target);
   a file without one runs on the target of the call, or the first. If the call
   names a target, a file that names another one is an error row. Assertions
@@ -1396,6 +1421,9 @@ PageZero. The full list is in `CHANGELOG.md`.
   warning for names in included files.
 - 1.10.6 (2026-12-28): MCP `screen` `border`, `vicii_model` for `run` and
   `game_test`, and the `[emulator] vicii_model` setting.
+- 1.10.7 (2026-12-29): cartridge chip `offset`, `length` and `spread`, `disk8`
+  and `drive8` for `run`, `game_test` and targets, game tests for cartridges,
+  `host_keys`, and BREAK reported at the start of `run`.
 
 
 ## 4. A first session
@@ -3407,6 +3435,7 @@ Other keys of a target:
 | `compiler` | C targets; BASIC targets | C: `auto`, `cc65`, `oscar64`, `llvm-mos`. BASIC: `mospeed` |
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
+| `disk8`, `drive8` | PRG and cartridge targets | `disk8 = "save"` (a disk target, built first) or `disk8 = "build/save.d64"` puts a disk in drive 8 of a run and of game tests, beside the program; `drive8 = "none"` starts without drive 8 |
 | `needs` | any target | names of targets built first, e.g. `needs = ["drive"]`; see below |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
@@ -8508,9 +8537,25 @@ chips = [
   { target = "rom" },                                  # bank 0, at the PRG's load address
   { bank = 1, chip = "romh", path = "data/x.bin" },    # a file
   { bank = 1, path = "data/y.bin", address = 0x8100 },
+  { bank = 2, path = "build/game.prg", spread = true },  # 8K per bank from bank 2 on
+  { bank = 9, path = "data/z.bin", offset = 256, length = 4096 },
 ]
 eapi = "lib/eapi.bin"           # easyflash only, optional
 ```
+
+An entry may take a piece of its data: `offset` (bytes to skip, default 0) and
+`length` (bytes to take, default: to the end). For a PRG the 2-byte load
+address is not counted: offset 0 is the first byte after it. The piece must lie
+in the data (the build says so when it does not) and, without `spread`, fit
+one chip (8K, or 16K where ROML runs on into ROMH). `spread = true` cuts the
+data into 8K pieces and fills the chip (ROML, or the `chip` named) of
+consecutive banks from `bank` on, one after the other, each piece at the start
+of the chip; the last piece may be shorter. A load address is not used for a
+spread and `address` is not allowed with it. It is an error when the pieces
+run past the last bank of the cartridge type or onto another entry. A piece
+(`offset`, `length` or `spread`) brings no debug information of its program.
+A `path` that is the `output` of another target builds that target first, so
+the cartridge never takes an old copy (like `needs`, each target once).
 
 Build and Run on a program that is an input of a cartridge target builds and
 runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
