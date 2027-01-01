@@ -20,8 +20,9 @@ func TestArgsCart(t *testing.T) {
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
 		"-sounddev", "dummy",
 		"-model", "c64", "+warp", "-raminitrandomchance", "0", "+autostart-warp",
-		"-cartcrt", "/my games/a.crt",
 	}
+	want = append(want, cartWriteOffArgs...)
+	want = append(want, "-cartcrt", "/my games/a.crt")
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}

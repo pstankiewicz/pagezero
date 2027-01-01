@@ -8558,7 +8558,9 @@ A `path` that is the `output` of another target builds that target first, so
 the cartridge never takes an old copy (like `needs`, each target once).
 
 Build and Run on a program that is an input of a cartridge target builds and
-runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
+runs the cartridge (`-cartcrt`) from a private temporary copy, so what VICE
+writes back when it ends (an EasyFlash image, flash writes) never changes the
+built `.crt`. Debug starts it under the debugger. The
 EasyFlash API (EAPI) is not shipped; give your own image with `eapi = "path"`
 and it is checked (768 bytes, signature `eapi`) and placed at `$B800` of bank 0.
 `dinamic`, `funplay` and `gmod2` are fixed-size (128K, 128K, 512K) and always
