@@ -144,6 +144,7 @@ var toolGameTest = &tool{
 		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
 		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
 		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes); " +
+		"[[input]] steps set joy1, joy2, type or drive8 = \"off\"/\"on\" (switch drive 8 off or back on at the frame, to test a load that breaks off); " +
 		"[[screenshot]] steps (frame, path) save the display as a PNG at the frame, in a path below build/ (default build/gametest/NAME-fFRAME.png) and return it as screenshots (frame, path). " +
 		"A test runs 60000 frames at most (20 minutes of PAL) unless its file sets max_frames = N at the top (up to 216000, one hour of NTSC; a 30 minute soak is 90225 frames PAL, 107687 NTSC). " +
 		"A program must not be running (call stop first). Takes a few seconds a test; the whole call stops after 10 minutes (plus 5 ms for each frame beyond 60000 in the files, at most 1 hour) with timed_out true and the rows done so far.",

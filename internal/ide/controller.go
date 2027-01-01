@@ -634,8 +634,12 @@ type live struct {
 	// machine ID of the remembered window, empty when it is not tracked.
 	sig     string
 	machine string
-	lastWin vice.Geometry // guarded by winMu
-	winMu   sync.Mutex
+	// drive8Off is set when drive 8 was switched off in this emulator (the
+	// MCP tool drive): a run does not reuse it, it would start without
+	// drive 8. Guarded by the controller's mutex.
+	drive8Off bool
+	lastWin   vice.Geometry // guarded by winMu
+	winMu     sync.Mutex
 }
 
 func (l *live) closeWatch() {
@@ -1325,7 +1329,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if (set.Emulator.Reuse || job.Restart) && !job.Debug && !job.Attach && loader == "" && res.Loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		// The watch of the last run lets go of the monitor's events first;
 		// when it cannot, a fresh emulator is started instead.
-		if l := c.reusable(); l != nil && l.sig == sig && !faulted {
+		if l := c.reusable(); l != nil && l.sig == sig && !faulted && !c.driveOff(l) {
 			if c.releaseWatch(ctx, l) == nil {
 				reused = l
 			} else {
