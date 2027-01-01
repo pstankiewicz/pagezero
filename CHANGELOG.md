@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- A run of a cartridge no longer rewrites the built `.crt`. VICE saved an EasyFlash image back when it ended (smaller, with the name `EasyFlash`). Every VICE run (MCP, game tests, IDE Run and Debug) now attaches a private temporary copy, removed when VICE ends, and passes the cartridge write-back off options (`+easyflashcrtwrite` and the others).
+
 ## [1.10.7] - 2026-12-29
 
 ### Added
