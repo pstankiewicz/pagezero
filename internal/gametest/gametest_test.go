@@ -110,10 +110,11 @@ func TestJoy(t *testing.T) {
 
 // fake is a Machine that logs what the player does, one line per call.
 type fake struct {
-	log   []string
-	frame int
-	mem   map[uint16]byte
-	regs  Regs
+	log      []string
+	frame    int
+	mem      map[uint16]byte
+	regs     Regs
+	driveErr error
 }
 
 func (f *fake) NextFrame(context.Context) error {
@@ -145,6 +146,11 @@ func (f *fake) Regs(context.Context) (Regs, error) { return f.regs, nil }
 func (f *fake) SetJoy(_ context.Context, p int, s byte) error {
 	f.log = append(f.log, fmt.Sprintf("joy%d=%s", p, JoyString(s)))
 	return nil
+}
+
+func (f *fake) SetDrive8(_ context.Context, off bool) error {
+	f.log = append(f.log, fmt.Sprintf("drive8 off=%v", off))
+	return f.driveErr
 }
 
 func (f *fake) Type(_ context.Context, s string) error {
@@ -662,5 +668,59 @@ func TestJoyBytes(t *testing.T) {
 	want := []byte{0xE5&^0x1F | ^byte(Left)&0x1F, 0xAD&^0x1F | 0x1F, 0xDF | 0x1F, 0x1F}
 	if string(got) != string(want) {
 		t.Fatalf("% x, want % x", got, want)
+	}
+}
+
+const driveSample = `name = "cut"
+frames = 10
+
+[[input]]
+frame = 3
+drive8 = "off"
+
+[[input]]
+frame = 6
+drive8 = "on"
+`
+
+func TestDrive8Step(t *testing.T) {
+	tst, err := Parse([]byte(driveSample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := tst.Write()
+	if err != nil || !strings.Contains(string(out), `drive8 = "off"`) {
+		t.Fatalf("round trip: %v\n%s", err, out)
+	}
+	f := &fake{}
+	if r := Play(context.Background(), f, tst, 0); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	var got []string
+	for _, l := range f.log {
+		if strings.HasPrefix(l, "drive8") {
+			got = append(got, l)
+		}
+	}
+	if strings.Join(got, ";") != "drive8 off=true;drive8 off=false" {
+		t.Fatalf("log %v", f.log)
+	}
+	// the emulator refuses: the replay ends with the frame and the reason
+	f = &fake{driveErr: fmt.Errorf("drive 8 is already off")}
+	r := Play(context.Background(), f, tst, 0)
+	if r.Err == nil || !strings.Contains(r.Err.Error(), "frame 3: drive8 off: drive 8 is already off") {
+		t.Fatalf("err %v", r.Err)
+	}
+}
+
+func TestDrive8StepInvalid(t *testing.T) {
+	for _, in := range []string{
+		"drive8 = \"maybe\"",
+		"drive8 = \"off\"\njoy1 = \"fire\"",
+	} {
+		src := "name = \"x\"\nframes = 5\n\n[[input]]\nframe = 1\n" + in + "\n"
+		if _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("accepted %q", in)
+		}
 	}
 }

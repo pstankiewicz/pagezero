@@ -104,6 +104,9 @@ type Input struct {
 	Joy2 *string `toml:"joy2,omitempty"`
 	// Type is typed text; \r is Return.
 	Type string `toml:"type,omitempty"`
+	// Drive8 is "off" or "on": drive 8 is switched off or back on at the
+	// frame (a load that breaks off). VICE only.
+	Drive8 string `toml:"drive8,omitempty"`
 }
 
 // Assert is one check at a frame. Exactly one of Mem, Screen, Reg and PC.
@@ -308,8 +311,14 @@ func (t *Test) Validate() error {
 				return bad("input %d: text longer than %d", i+1, MaxText)
 			}
 		}
+		if in.Drive8 != "" {
+			n++
+			if in.Drive8 != "off" && in.Drive8 != "on" {
+				return bad("input %d: drive8 is \"off\" or \"on\"", i+1)
+			}
+		}
 		if n != 1 {
-			return bad("input %d: set exactly one of joy1, joy2, type", i+1)
+			return bad("input %d: set exactly one of joy1, joy2, type, drive8", i+1)
 		}
 	}
 	last = 0

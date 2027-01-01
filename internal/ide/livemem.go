@@ -166,3 +166,33 @@ func (c *Controller) SetWarp(on bool) error {
 	}
 	return set(ctx, l.sess, on)
 }
+
+// SetDrive8 switches drive 8 of the running emulator off (off) or back on,
+// for the MCP tool drive. ErrNoSession: nothing runs; the errors of
+// vice.SetDrive8 and ErrDrive8Unsupported say why it cannot be done.
+func (c *Controller) SetDrive8(off bool) error {
+	c.mu.Lock()
+	l := c.sess
+	set := c.deps.SetDrive8
+	c.mu.Unlock()
+	if l == nil {
+		return ErrNoSession
+	}
+	if set == nil {
+		return ErrDrive8Unsupported
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if l.dbg != nil && l.dbg.TargetUnit() == 0 {
+		// Held CPU under the debugger, as in SetWarp.
+		return l.dbg.sess.WithHalted(ctx, func(debugger.Halted) error { return set(ctx, l.sess, off) })
+	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
+	err := set(ctx, l.sess, off)
+	if m, ok := l.sess.(monitorClient); ok {
+		// Resource commands stop the CPU in the monitor: let the program go on.
+		_ = m.Client().Resume(context.WithoutCancel(ctx))
+	}
+	return err
+}

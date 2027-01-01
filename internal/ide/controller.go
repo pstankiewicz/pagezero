@@ -130,6 +130,9 @@ type Deps struct {
 	// WaitSettled waits until the screen stops changing (the program
 	// has been read), at most max.
 	SetWarp func(ctx context.Context, s Session, on bool) error
+	// SetDrive8 switches drive 8 of a running emulator off or back on (the
+	// MCP tool drive); see vice.SetDrive8 for the errors.
+	SetDrive8 func(ctx context.Context, s Session, off bool) error
 	// Volume and SetVolume read and set the sound volume of a running
 	// emulator (the fast boot of a guest language is silent).
 	Volume      func(ctx context.Context, s Session) (int, error)
@@ -160,6 +163,7 @@ func DefaultDeps() Deps {
 		ResetMachine: resetMachine,
 		SetSound:     setSound,
 		SetWarp:      setWarp,
+		SetDrive8:    setDrive8,
 		Volume:       volumeOf,
 		SetVolume:    setVolume,
 		WaitSettled:  waitSettled,
