@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.8] - 2027-01-01
+
 ### Added
 
 - MCP `drive` (`drive8: "off"` or `"on"`) and the game test step `drive8 = "off"` at a frame: drive 8 of the running VICE goes off while the program runs, so a LOAD fails with DEVICE NOT PRESENT; on, it answers again with the same disk. Refused with no drive 8, with no run, or on the built-in emulator. Manual 3.5.
