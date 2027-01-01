@@ -331,3 +331,39 @@ func TestReusedRunWithEmulatorGoneDuringTheLoadIsNotRunning(t *testing.T) {
 		t.Fatal("the dead session is still kept")
 	}
 }
+
+// An emulator whose drive 8 was switched off is not reused (it would start
+// the next program without drive 8); switched back on, it is.
+func TestRunDoesNotReuseAfterDrive8Off(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	cf := r.comfort()
+	r.ctl.deps.SetDrive8 = func(context.Context, Session, bool) error { return nil }
+	r.start(true)
+	r.wait("first run", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	s1 := <-r.sessions
+	if err := r.ctl.SetDrive8(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ctl.SetDrive8(false); err != nil {
+		t.Fatal(err)
+	}
+	r.start(true)
+	r.wait("reused after on", func(st Status) bool { return idle(st) && st.Kind == KindRunning && cf.nStarted() == 1 })
+	if err := r.ctl.SetDrive8(true); err != nil {
+		t.Fatal(err)
+	}
+	r.start(true)
+	s2 := <-r.sessions
+	r.wait("fresh after off", func(st Status) bool { return idle(st) && st.Kind == KindRunning })
+	if s2 == s1 || cf.nStarted() != 1 {
+		t.Fatal("reused after drive 8 was switched off")
+	}
+	select {
+	case <-s1.exited:
+	default:
+		t.Fatal("the first emulator was not stopped")
+	}
+	// the new emulator has its drive: it is reused again
+	r.start(true)
+	r.wait("reused", func(st Status) bool { return idle(st) && st.Kind == KindRunning && cf.nStarted() == 2 })
+}

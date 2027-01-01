@@ -18,6 +18,19 @@ func setWarp(ctx context.Context, s Session, on bool) error {
 	return vice.SetWarp(ctx, c, on)
 }
 
+// ErrDrive8Unsupported: the emulator of the session is not a VICE with a
+// monitor connection (the built-in emulator has no switchable drive).
+var ErrDrive8Unsupported = errors.New("ide: this emulator has no drive 8 to switch")
+
+// setDrive8 switches drive 8 of a running VICE off or on.
+func setDrive8(ctx context.Context, s Session, off bool) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return ErrDrive8Unsupported
+	}
+	return vice.SetDrive8(ctx, c, off)
+}
+
 // waitSettled waits until the screen of the emulator stops changing, at most
 // max.
 func waitSettled(ctx context.Context, s Session, max time.Duration) error {

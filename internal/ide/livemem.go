@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -165,4 +166,49 @@ func (c *Controller) SetWarp(on bool) error {
 		return l.dbg.sess.WithHalted(ctx, func(debugger.Halted) error { return set(ctx, l.sess, on) })
 	}
 	return set(ctx, l.sess, on)
+}
+
+// driveOff reports whether drive 8 of l was switched off.
+func (c *Controller) driveOff(l *live) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return l.drive8Off
+}
+
+// SetDrive8 switches drive 8 of the running emulator off (off) or back on,
+// for the MCP tool drive. ErrNoSession: nothing runs; the errors of
+// vice.SetDrive8 and ErrDrive8Unsupported say why it cannot be done. An
+// emulator whose drive 8 was switched off is not reused by the next run.
+func (c *Controller) SetDrive8(off bool) error {
+	c.mu.Lock()
+	l := c.sess
+	set := c.deps.SetDrive8
+	c.mu.Unlock()
+	if l == nil {
+		return ErrNoSession
+	}
+	if set == nil {
+		return ErrDrive8Unsupported
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	var err error
+	if l.dbg != nil && l.dbg.TargetUnit() == 0 {
+		// Held CPU under the debugger, as in SetWarp.
+		err = l.dbg.sess.WithHalted(ctx, func(debugger.Halted) error { return set(ctx, l.sess, off) })
+	} else {
+		c.mon.Lock()
+		defer c.mon.Unlock()
+		err = set(ctx, l.sess, off)
+		if m, ok := l.sess.(monitorClient); ok {
+			// Resource commands stop the CPU in the monitor: let the program go on.
+			_ = m.Client().Resume(context.WithoutCancel(ctx))
+		}
+	}
+	if err == nil || errors.Is(err, vice.ErrDrive8Off) || errors.Is(err, vice.ErrDrive8On) {
+		c.mu.Lock()
+		l.drive8Off = off && (err == nil || errors.Is(err, vice.ErrDrive8Off))
+		c.mu.Unlock()
+	}
+	return err
 }

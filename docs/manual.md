@@ -614,6 +614,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaces the target's `disk8` and `drive8` keys (the target keys table), which
   apply when the call gives neither. They are part of what a reused VICE must
   have been started with; VICE only. `game_test` takes the same arguments.
+- `drive` (`drive8`: `"off"` or `"on"`): switches drive 8 of the running VICE
+  off or back on while the program keeps running, to see what a program does
+  when a load breaks off. Off, a KERNAL LOAD or OPEN on device 8 fails with
+  DEVICE NOT PRESENT (error 5, carry set); on, the drive answers again with the
+  same disk. It sets VICE's `Drive8TrueEmulation` resource and leaves the drive
+  type and the disk alone (setting the type to 0 would detach the disk). It
+  refuses when nothing runs, when the run has no drive 8 (`drive8: "none"`),
+  when the drive is already in that state, and on the built-in emulator.
 - `run` starts VICE without the host keyboard unless `host_keys` is true: an
   empty keymap and no keyboard joystick, so keys meant for another program
   (Escape is RUN/STOP) cannot reach the C64 while the VICE window has the
@@ -928,6 +936,8 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   it. The target's `disk8` and `drive8` keys (or the same arguments of the call)
   put a disk in drive 8 or switch it off; every test file gets a fresh copy of
   the disk, so a program that writes to it leaves the project's image alone.
+  An `[[input]]` step `drive8 = "off"` (or `"on"`) at a frame switches drive 8
+  off or back on there, as the `drive` tool does (see docs/game-tests.md).
   Each file runs on the target it names with `target` (built once per target);
   a file without one runs on the target of the call, or the first. If the call
   names a target, a file that names another one is an error row. Assertions

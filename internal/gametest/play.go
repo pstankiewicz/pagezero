@@ -28,6 +28,8 @@ type Machine interface {
 	Type(ctx context.Context, text string) error
 	// Write puts bytes into memory as the CPU sees it (a poke).
 	Write(ctx context.Context, addr uint16, data []byte) error
+	// SetDrive8 switches drive 8 off (off) or back on.
+	SetDrive8(ctx context.Context, off bool) error
 }
 
 // Failure is one failed assertion.
@@ -143,6 +145,12 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 			if in.Type != "" {
 				if err := m.Type(ctx, TypeText(in.Type)); err != nil {
 					res.Err = err
+					return res
+				}
+			}
+			if in.Drive8 != "" {
+				if err := m.SetDrive8(ctx, in.Drive8 == "off"); err != nil {
+					res.Err = fmt.Errorf("frame %d: drive8 %s: %w", f, in.Drive8, err)
 					return res
 				}
 			}

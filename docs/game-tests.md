@@ -55,6 +55,10 @@ joy2 = "left+fire"     # up down left right fire, "none"
 frame = 9
 type = "go\r"          # typed into the KERNAL keyboard buffer
 
+[[input]]
+frame = 20
+drive8 = "off"         # or "on": switch drive 8 off/on here (a load that breaks off)
+
 [[assert]]
 frame = 25
 mem = "$0002"          # address

@@ -75,6 +75,10 @@ type rig struct {
 	dbg      *idetest.Session
 	sessions chan *fakeSession
 	warps    []bool // the calls of SetWarp
+	// drives are the calls of SetDrive8 (true: off); driveErr is what it
+	// answers.
+	drives   []bool
+	driveErr error
 	// cfgs are the configurations VICE was launched with, guarded by cfgMu;
 	// output is what the fake emulator prints.
 	cfgMu  sync.Mutex
@@ -145,6 +149,12 @@ func newRig(t *testing.T, o opts) *rig {
 				},
 				Shutdown: func() error { return nil },
 				SetWarp:  func(_ context.Context, _ ide.Session, on bool) error { r.warps = append(r.warps, on); return nil },
+				SetDrive8: func(_ context.Context, _ ide.Session, off bool) error {
+					r.cfgMu.Lock()
+					defer r.cfgMu.Unlock()
+					r.drives = append(r.drives, off)
+					return r.driveErr
+				},
 			}
 			if o.typeGuest {
 				deps.TypeGuest = func(_ context.Context, _ ide.Session, ready, keys string, _ time.Duration) error {
@@ -375,7 +385,7 @@ func TestUntrustedRefusesEverythingElse(t *testing.T) {
 		"step": nil, "wait_stop": nil, "screen": nil, "wait_for_screen": map[string]any{"text": "x"},
 		"type": map[string]any{"text": "x"}, "listing": nil, "export_listing": nil, "game_test": nil, "basic_cost": nil, "profile": nil,
 		"answer_keys": map[string]any{"keys": []string{"a"}},
-		"basic_heap":  nil, "vice_log": nil, "type_in_check": nil,
+		"basic_heap":  nil, "vice_log": nil, "type_in_check": nil, "drive": map[string]any{"drive8": "off"},
 	}
 	for _, tl := range allTools {
 		if tl.open {
