@@ -53,7 +53,7 @@ func checkLoader(t *Target, field, root string, fold bool, add addFunc, addErr f
 	if t.TapeFormat() != "" || !strings.EqualFold(filepath.Ext(t.Output), ".d64") {
 		add(field+".output", "prj_loader_output", "", "a loader disk is a .d64 file")
 	}
-	if len(t.Programs) > 0 || len(t.Files) > 0 || t.ErrorInfo || t.TapeNTSC {
+	if len(t.Programs) > 0 || len(t.Files) > 0 || t.ErrorInfo || t.Interleave != 0 || t.TapeNTSC {
 		add(field, "prj_loader_files", "", "a loader disk lists what goes on it in parts, not in programs or files")
 	}
 	if t.DiskName == "" {

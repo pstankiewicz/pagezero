@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Disk targets: `interleave` sets the sector interleave of the files of a `.d64`, `.d71` or `.d81` (default: the DOS one), and `interleave` on a `programs` or `files` entry overrides it for that entry, for games whose own loader expects another sector spacing. Manual 16.1.
+
 ### Fixed
 
 - A game test with many failing assertions no longer loses the rest silently. The replay counts all failed assertions and lists the first 256 (was 16); MCP `game_test` gives `failed_asserts` and `failures_truncated` per file, and Problems shows a line "...and N more failures" when the list was cut.

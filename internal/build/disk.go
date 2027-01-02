@@ -37,7 +37,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return buildTape(ctx, p, t, output, opts, res)
 	}
 
-	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: t.DiskFormat(), ErrorInfo: t.ErrorInfo})
+	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: t.DiskFormat(), ErrorInfo: t.ErrorInfo, Interleave: t.Interleave})
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
@@ -60,7 +60,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		if err != nil {
 			return fmt.Errorf("build: program %q: %w", pr.Target, err)
 		}
-		if err := w.Add(pr.Name, disk.PRG, data); err != nil {
+		if err := w.AddInterleave(pr.Name, disk.PRG, data, pr.Interleave); err != nil {
 			res.addDiskError(pr.Target, err)
 			failed = true
 		}
@@ -79,7 +79,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 			return fmt.Errorf("build: file %q: %w", f.Path, err)
 		}
 		typ, _ := disk.ParseType(f.Type)
-		if err := w.Add(f.Name, typ, data); err != nil {
+		if err := w.AddInterleave(f.Name, typ, data, f.Interleave); err != nil {
 			res.addDiskError(f.Path, err)
 			return nil
 		}

@@ -177,6 +177,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_disk_target_required"), true
 	case "prj_disk_self":
 		return s.tr.T("prj_disk_self"), true
+	case "prj_disk_interleave":
+		return s.tr.TF("prj_disk_interleave", args), true
 	case "prj_disk_type":
 		return s.tr.TF("prj_disk_type", args), true
 	case "disk_tracks":
@@ -459,6 +461,7 @@ var prjKeys = []string{
 	"prj_disk_name_used",
 	"prj_disk_target_required",
 	"prj_disk_self",
+	"prj_disk_interleave",
 	"prj_disk_type",
 	"prj_sid_chips_many",
 	"prj_sid_chip",
