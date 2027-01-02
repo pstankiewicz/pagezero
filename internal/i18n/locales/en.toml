@@ -4093,6 +4093,7 @@ gt_recorded = "Game test recorded: {{.Path}} ({{.Frames}} frames). Add assertion
 gt_assert_added = "An assertion on the current screen will be added to the recording."
 gt_done = "Game tests: {{.Pass}} passed, {{.Fail}} failed."
 gt_pass = "Game test \"{{.Name}}\" passed ({{.Frames}} frames, {{.Asserts}} assertions, {{.Time}})."
+gt_more = "Game test \"{{.Name}}\": ...and {{.More}} more failures not listed."
 gt_fail = "Game test \"{{.Name}}\" failed at frame {{.Frame}}: {{.What}} = {{.Got}}, expected {{.Want}}"
 gt_err = "Game test \"{{.Name}}\" could not run: {{.Err}}"
 gt_shot = "Game test \"{{.Name}}\" saved a screenshot at frame {{.Frame}}: {{.Path}}"

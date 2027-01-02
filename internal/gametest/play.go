@@ -51,9 +51,12 @@ type ReadResult struct {
 
 // Result is the outcome of a replay.
 type Result struct {
-	Frames   int // frames played
-	Asserts  int // assertions evaluated
+	Frames  int // frames played
+	Asserts int // assertions evaluated
+	// Failures are the first failed assertions, at most MaxFailures.
 	Failures []Failure
+	// Failed counts all failed assertions, also those past MaxFailures.
+	Failed int
 	// Reads are the values of the read steps, in order.
 	Reads []ReadResult
 	// Shots are the screenshots the replay saved, in order.
@@ -64,10 +67,14 @@ type Result struct {
 }
 
 // OK reports a finished replay without failures.
-func (r Result) OK() bool { return r.Err == nil && len(r.Failures) == 0 }
+func (r Result) OK() bool { return r.Err == nil && r.Failed == 0 && len(r.Failures) == 0 }
 
-// MaxFailures bounds the failures one replay collects.
-const MaxFailures = 16
+// Truncated reports failures that were counted but not listed.
+func (r Result) Truncated() bool { return r.Failed > len(r.Failures) }
+
+// MaxFailures bounds the failures one replay lists; Result.Failed still
+// counts all of them (a test has at most MaxEvents assertions).
+const MaxFailures = 256
 
 // Play replays t on m. At each frame, in this order: the pokes of the frame
 // are written, the reads of the frame are taken, the assertions of the frame look at the state of the boundary, the screenshots of the frame are saved, the input events of the frame are
@@ -122,8 +129,11 @@ func Play(ctx context.Context, m Machine, t *Test, limit int) Result {
 				res.Err = err
 				return res
 			}
-			if fl != nil && len(res.Failures) < MaxFailures {
-				res.Failures = append(res.Failures, *fl)
+			if fl != nil {
+				res.Failed++
+				if len(res.Failures) < MaxFailures {
+					res.Failures = append(res.Failures, *fl)
+				}
 			}
 		}
 		for ; si < len(t.Shots) && t.Shots[si].Frame == f; si++ {

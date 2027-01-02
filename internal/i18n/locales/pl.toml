@@ -4093,6 +4093,7 @@ gt_recorded = "Test gry nagrany: {{.Path}} ({{.Frames}} klatek). Dodaj do niego 
 gt_assert_added = "Asercja o bieżącym ekranie zostanie dodana do nagrania."
 gt_done = "Testy gier: {{.Pass}} zaliczone, {{.Fail}} niezaliczone."
 gt_pass = "Test gry \"{{.Name}}\" zaliczony ({{.Frames}} klatek, {{.Asserts}} asercji, {{.Time}})."
+gt_more = "Test gry \"{{.Name}}\": ...i {{.More}} kolejnych niezaliczonych asercji poza listą."
 gt_fail = "Test gry \"{{.Name}}\" niezaliczony w klatce {{.Frame}}: {{.What}} = {{.Got}}, oczekiwano {{.Want}}"
 gt_err = "Test gry \"{{.Name}}\" nie mógł się wykonać: {{.Err}}"
 gt_shot = "Test gry \"{{.Name}}\" zapisał zrzut ekranu w klatce {{.Frame}}: {{.Path}}"

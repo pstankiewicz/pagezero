@@ -724,3 +724,15 @@ func TestDrive8StepInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestManyFailuresCounted(t *testing.T) {
+	tst := &Test{}
+	n := MaxFailures + 10
+	for i := 0; i < n; i++ {
+		tst.Asserts = append(tst.Asserts, Assert{Frame: 0, Mem: "$d020", Eq: "9"})
+	}
+	r := Play(context.Background(), &fake{mem: map[uint16]byte{0xd020: 2}}, tst, 0)
+	if r.Err != nil || r.Failed != n || len(r.Failures) != MaxFailures || !r.Truncated() || r.OK() {
+		t.Fatalf("failed %d listed %d: %+v", r.Failed, len(r.Failures), r.Err)
+	}
+}

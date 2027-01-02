@@ -928,7 +928,7 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   (`tests/*.gametest.toml`, [section 10.1a](#101a-game-tests-recorded-input))
   in VICE, with the same replay code, caps and rules as `Run 6502 Tests` in
   the IDE: passed and failed counts, and per file the frames, the
-  assertions and each failed one (frame, what, got, want), or the error.
+  assertions, `failed_asserts` (all failed ones), each failed one (frame, what, got, want; the first 256, with `failures_truncated` when cut), or the error.
   C64 programs only; call `stop` first, as the tests start VICE themselves.
   A test runs a PRG or a cartridge (a `.crt` target): the cartridge is
   attached and the machine reset, frame 0 is the stop right after the reset,

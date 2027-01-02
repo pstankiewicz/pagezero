@@ -41,9 +41,13 @@ type gameRow struct {
 	Asserts int           `json:"asserts,omitempty"`
 	Error   string        `json:"error,omitempty"`
 	Fails   []gameFailure `json:"failures,omitempty"`
-	Reads   []gameRead    `json:"reads,omitempty"`
-	Shots   []gameShot    `json:"screenshots,omitempty"`
-	MS      int64         `json:"duration_ms"`
+	// FailedAsserts counts all failed assertions; FailuresTruncated is set
+	// when the failures list was cut.
+	FailedAsserts     int        `json:"failed_asserts,omitempty"`
+	FailuresTruncated bool       `json:"failures_truncated,omitempty"`
+	Reads             []gameRead `json:"reads,omitempty"`
+	Shots             []gameShot `json:"screenshots,omitempty"`
+	MS                int64      `json:"duration_ms"`
 }
 
 // gameShot is a picture a [[screenshot]] step saved.
@@ -140,7 +144,7 @@ var toolGameTest = &tool{
 	name: "game_test", title: "Run the game tests",
 	description: "Build the target and replay the recorded-input game tests (tests/*.gametest.toml) in VICE, one after the " +
 		"other, as Run 6502 Tests does in the IDE (same replay, caps and results): C64 PRG or cartridge (.crt) targets (a cartridge: frames count from the reset), VICE from the settings, " +
-		"no sound. Returns passed and failed counts and one row per file with the frames, assertions and each failed " +
+		"no sound. Returns passed and failed counts and one row per file with the frames, assertions, failed_asserts (all failed; failures lists the first 256 and failures_truncated says it was cut) and each failed " +
 		"assertion (frame, what, got, want). Each file is run on the target it names with `target` (built once per target), " +
 		"else on the target of the call or the first. Assertions compare mem (an address or a label) with eq, ne, ge, le or between, " +
 		"size 1, 2 or 4 bytes; [[poke]] steps write memory before a frame's assertions, [[read]] steps (frame, mem, length) return bytes as reads (address, hex, and word for 2 bytes); " +
@@ -418,9 +422,15 @@ func runGameFile(ctx context.Context, env gametest.Env, root, rel, def, asked st
 		}
 		row.Reads = append(row.Reads, g)
 	}
+	row.addFailures(res)
+	return row
+}
+
+// addFailures copies the failures of a replay into the row.
+func (row *gameRow) addFailures(res gametest.Result) {
 	for _, f := range res.Failures {
 		row.Fails = append(row.Fails, gameFailure{Frame: f.Frame, What: cli.OneLine(f.What, 200), Got: cli.OneLine(f.Got, 300), Want: cli.OneLine(f.Want, 300)})
 	}
-	row.Passed = len(res.Failures) == 0
-	return row
+	row.FailedAsserts, row.FailuresTruncated = res.Failed, res.Truncated()
+	row.Passed = res.OK()
 }
