@@ -21,17 +21,22 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 to 1.10.8 are released** (tags `v1.0.0` 2026-12-07,
+- **1.0.0 to 1.10.9 are released** (tags `v1.0.0` 2026-12-07,
   `v1.1.0` and `v1.2.0` 2026-12-08, `v1.3.0` 2026-12-12, `v1.4.0` 2026-12-15,
   `v1.5.0` 2026-12-19, `v1.6.0` and `v1.7.0` 2026-12-22,
-  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25, `v1.10.2` and `v1.10.3` 2026-12-26, `v1.10.4` and `v1.10.5` 2026-12-27, `v1.10.6` 2026-12-28, `v1.10.7` 2026-12-29, `v1.10.8` 2027-01-01,
+  `v1.8.0` and `v1.9.0` 2026-12-24, `v1.10.0` and `v1.10.1` 2026-12-25, `v1.10.2` and `v1.10.3` 2026-12-26, `v1.10.4` and `v1.10.5` 2026-12-27, `v1.10.6` 2026-12-28, `v1.10.7` 2026-12-29, `v1.10.8` 2027-01-01, `v1.10.9` 2027-01-02,
   <https://github.com/pstankiewicz/pagezero/releases>). `main` is merged by the
   owner (the current work branch is `f28-int`); the repository is public.
+- **1.10.9 is released 2027-01-02** from `f28-int` (patch: disk targets take
+  `interleave` on the target and per `programs`/`files` entry, 1-16 on d64/d71
+  and 1-39 on d81; game tests count all failed assertions and list the first
+  256 (was 16), MCP `game_test` gives `failed_asserts` and `failures_truncated`,
+  Problems shows "...and N more failures"). `baseVersion` is `1.10.9`.
 - **1.10.8 is released 2027-01-01** from `f28-int` (patch: a cartridge run in
   VICE attaches a private copy with write-back off, so the built `.crt` never
   changes; MCP `drive` (`drive8` `"off"`/`"on"`) and the game test `[[input]]`
   step `drive8 = "off"`/`"on"`; a VICE with drive 8 switched off is not reused
-  by `run`). `baseVersion` is `1.10.8`.
+  by `run`).
 - **1.10.7 is released 2026-12-29** from `f28-int` (patch: cartridge chips
   `offset`, `length` and `spread` with producer targets built first, `disk8`
   and `drive8` for `run`, `game_test` and target keys, game tests for

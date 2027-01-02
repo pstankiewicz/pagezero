@@ -120,3 +120,4 @@ history of this file.
 - 2026-12-28: release 1.10.6 prepared (MCP screen border, vicii_model for run/game_test, [emulator] vicii_model setting)
 - 2026-12-29: release 1.10.7 prepared (cartridge chip offset/length/spread, disk8/drive8, game tests for cartridges, MCP VICE host_keys and BREAK at start, pause-first message for read_memory/registers)
 - 2027-01-01: release 1.10.8 prepared (cartridge runs use a private copy with write-back off, MCP drive tool and game test drive8 step, VICE with drive 8 off not reused)
+- 2027-01-02: release 1.10.9 prepared (disk target interleave key, game tests count all failed assertions and list the first 256)
