@@ -3456,7 +3456,7 @@ Other keys of a target:
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
 | `preload` | targets that run | names of targets (`.prg` output), or tables `{address = 0xCF2D, bytes = "46 32"}` (hex bytes written as they are, up to 4096, not into `$D000`-`$DFFF`, `$0000`-`$0001`, `$2B`-`$2E`, `$C6` or `$0277`-`$0280`), put into RAM after the reset and before the program starts, in a run, a game test, `basic_cost` and `profile` with the built-in emulator; see [section 3.5](#35-ai-agents-mcp) |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
-| `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
+| `disk_name`, `disk_id`, `tracks`, `interleave`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `loader`, `parts`, `entry`, `resident_page`, `buffer_page`, `zero_page`, `squeeze` | disk targets with an IRQ loader | [section 8.14](#814-irq-loaders-and-trackmo-builds-spindle) |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
 
@@ -8375,9 +8375,21 @@ disk_name = "my game"           # up to 16 characters; default: the target name
 disk_id = "01"                  # two characters
 tracks = 35                     # .d64: 35 (default) or 40; .d71: 70; .d81: 80
 error_info = false              # true appends the error bytes (all "no error")
+interleave = 10                 # sector interleave of all files; default: the DOS one
 programs = [{ target = "main", name = "game" }]          # PRGs of other targets
-files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]  # prg, seq, usr, del
+files = [{ path = "data/level1.bin", name = "level1", type = "seq", interleave = 15 }]  # type: prg, seq, usr, del
 ```
+
+**Sector interleave.** A game that reads its files with its own loader often
+needs another spacing of the sectors of a file than the DOS default (10 on a
+`.d64` and `.d71`, 1 on a `.d81`). `interleave` on a disk target sets the
+step for all files of the target; `interleave` on a `programs` or `files`
+entry overrides it for that entry. Leaving it out, or `0`, keeps the default.
+The value is 1 to 16 on a `.d64` and `.d71` and 1 to 39 on a `.d81`: one less
+than the sectors of the shortest track, so the step never lands on the sector
+it started from. The step wraps at the end of a track the way the DOS does
+(one sector is skipped after the wrap). The directory keeps its own
+interleave. The key is refused on a target that is not a disk, and on a tape.
 
 | Format | Tracks | Blocks free when empty | Notes |
 |---|---|---|---|

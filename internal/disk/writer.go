@@ -2,6 +2,7 @@ package disk
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 )
 
@@ -12,12 +13,38 @@ type Options struct {
 	Tracks    int    // 35 (default) or 40 for a .d64; 70 for a .d71; 80 for a .d81
 	Format    Format // D64 (default), D71 or D81
 	ErrorInfo bool   // append the error bytes (all "no error")
+	// Interleave is the default sector interleave of file chains; 0 is the
+	// DOS default (10 on a .d64 and .d71, 1 on a .d81). See MaxInterleave.
+	Interleave int
 }
 
 type file struct {
-	name []byte
-	typ  FileType
-	data []byte
+	name  []byte
+	typ   FileType
+	data  []byte
+	inter int // 0: the disk's interleave
+}
+
+// ErrBadInterleave is a sector interleave outside 1 .. MaxInterleave.
+var ErrBadInterleave = errors.New("interleave out of range")
+
+// MaxInterleave is the largest sector interleave the format takes: one less
+// than the sectors of its shortest track (16 on a .d64 and .d71, whose outer
+// tracks hold 17; 39 on a .d81). A larger step would wrap past the track end
+// onto the sector it started from.
+func MaxInterleave(f Format) int {
+	if f == D81 {
+		return 39
+	}
+	return 16
+}
+
+// checkInterleave accepts 0 (the default) and 1 .. MaxInterleave.
+func checkInterleave(f Format, n int) error {
+	if n < 0 || n > MaxInterleave(f) {
+		return fmt.Errorf("%w: %d (1 to %d)", ErrBadInterleave, n, MaxInterleave(f))
+	}
+	return nil
 }
 
 // Writer collects files and lays them out on a disk image.
@@ -36,6 +63,9 @@ func New(o Options) (*Writer, error) {
 	if o.Format == 0 {
 		o.Format = D64
 	}
+	if err := checkInterleave(o.Format, o.Interleave); err != nil {
+		return nil, err
+	}
 	if o.Format != D64 {
 		if o.Tracks == 0 {
 			o.Tracks = o.Format.DefaultTracks()
@@ -51,6 +81,7 @@ func New(o Options) (*Writer, error) {
 		return nil, err
 	}
 	w.errInfo = o.ErrorInfo
+	w.opts = o
 	return w, nil
 }
 
@@ -109,6 +140,15 @@ func blocksFor(n int) int {
 // the caller must not change it until Image returns. Only PRG, SEQ, USR and
 // DEL files can be written.
 func (w *Writer) Add(name string, typ FileType, data []byte) error {
+	return w.AddInterleave(name, typ, data, 0)
+}
+
+// AddInterleave is Add with a sector interleave for this file's chain; 0
+// uses the interleave of the disk (Options.Interleave).
+func (w *Writer) AddInterleave(name string, typ FileType, data []byte, inter int) error {
+	if err := checkInterleave(w.format, inter); err != nil {
+		return err
+	}
 	pn, err := FileName(name)
 	if err != nil {
 		return &nameError{name: name, msg: fmt.Sprintf("file name %q: %v", name, err), err: err}
@@ -127,12 +167,13 @@ func (w *Writer) Add(name string, typ FileType, data []byte) error {
 	if len(data) > w.Capacity()*blockPayload {
 		return &nameError{name: name, msg: fmt.Sprintf("%q: %v", name, ErrDiskFull), err: ErrDiskFull}
 	}
-	w.files = append(w.files, file{name: pn, typ: typ, data: data})
+	w.files = append(w.files, file{name: pn, typ: typ, data: data, inter: inter})
 	return nil
 }
 
 // layout is the working state of the image: which sectors are used.
 type layout struct {
+	inter  int // interleave of file chains
 	tracks int
 	img    []byte
 	used   [41][21]bool
@@ -140,7 +181,7 @@ type layout struct {
 }
 
 func newLayout(tracks int) *layout {
-	l := &layout{tracks: tracks}
+	l := &layout{tracks: tracks, inter: fileInter}
 	l.img = make([]byte, trackStart[tracks+1]*256)
 	for t := 1; t <= tracks; t++ {
 		l.free[t] = SectorsPerTrack(t)
@@ -217,7 +258,7 @@ func (l *layout) nextTrack(t int) int {
 // nextFree continues a file chain after sector (t, s).
 func (l *layout) nextFree(t, s int) (nt, ns int, ok bool) {
 	if l.free[t] > 0 {
-		ns, ok = l.findFree(t, interleaved(s, fileInter, SectorsPerTrack(t)))
+		ns, ok = l.findFree(t, interleaved(s, l.inter, SectorsPerTrack(t)))
 		return t, ns, ok
 	}
 	for i := 0; i < 2*l.tracks; i++ {
@@ -225,10 +266,25 @@ func (l *layout) nextFree(t, s int) (nt, ns int, ok bool) {
 		if t == dirTrack || l.free[t] == 0 {
 			continue
 		}
-		ns, ok = l.findFree(t, interleaved(s, fileInter, SectorsPerTrack(t)))
+		ns, ok = l.findFree(t, interleaved(s, l.inter, SectorsPerTrack(t)))
 		return t, ns, ok
 	}
 	return 0, 0, false
+}
+
+// interOf is the interleave for a file's chain: its own, else the disk's,
+// else the DOS default (0 falls through to it).
+func (w *Writer) interOf(f file) int {
+	switch {
+	case f.inter > 0:
+		return f.inter
+	case w.opts.Interleave > 0:
+		return w.opts.Interleave
+	}
+	if w.format == D81 {
+		return 1
+	}
+	return fileInter
 }
 
 // MaxFiles is the number of files a directory of the format holds.
@@ -247,7 +303,10 @@ func (w *Writer) Image() ([]byte, error) {
 			return nil, err
 		}
 		for _, f := range w.files {
-			if _, err := im.AddFile(f.name, f.typ, f.data); err != nil {
+			im.inter = w.interOf(f)
+			_, err := im.AddFile(f.name, f.typ, f.data)
+			im.inter = 0
+			if err != nil {
 				return nil, err
 			}
 		}
@@ -303,6 +362,7 @@ func (w *Writer) image() ([]byte, error) {
 	places := make([]placed, len(w.files))
 	for i, f := range w.files {
 		nb := blocksFor(len(f.data))
+		l.inter = w.interOf(f)
 		t, s, ok := l.firstFree()
 		if !ok {
 			return nil, &nameError{name: ASCII(f.name), msg: fmt.Sprintf("%q: %v", ASCII(f.name), ErrDiskFull), err: ErrDiskFull}

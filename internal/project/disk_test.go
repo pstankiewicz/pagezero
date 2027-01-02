@@ -92,3 +92,50 @@ files = [{ path = "a.bin" }]
 		t.Fatalf("%+v %+v", a, b)
 	}
 }
+
+func TestParseDiskInterleave(t *testing.T) {
+	const ok = `
+[[targets]]
+name = "g"
+output = "build/g.d64"
+interleave = 15
+programs = [{ target = "m", interleave = 4 }]
+files = [{ path = "a.bin", interleave = 16 }]
+
+[[targets]]
+name = "m"
+sources = ["m.bas"]
+`
+	p, err := parse([]byte(ok), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := p.Targets[0]
+	if g.Interleave != 15 || g.Programs[0].Interleave != 4 || g.Files[0].Interleave != 16 {
+		t.Fatalf("%+v", g)
+	}
+	for _, c := range []struct{ from, to, field, key string }{
+		{"interleave = 15", "interleave = 17", "targets[0].interleave", "prj_disk_interleave"},
+		{"interleave = 4", "interleave = -1", "targets[0].programs[0].interleave", "prj_disk_interleave"},
+		{"interleave = 16", "interleave = 17", "targets[0].files[0].interleave", "prj_disk_interleave"},
+		{"build/g.d64", "build/g.d81\"\ntracks = 80\n#", "", ""},
+	} {
+		src := strings.Replace(ok, c.from, c.to, 1)
+		_, err := parse([]byte(src), t.TempDir(), false)
+		if c.key == "" {
+			if err != nil { // 16 and 15 are fine on a .d81 too
+				t.Errorf("%s: %v", c.to, err)
+			}
+			continue
+		}
+		ve, isVE := err.(*ValidationError)
+		if !isVE || len(ve.Issues) != 1 || ve.Issues[0].Key != c.key || ve.Issues[0].Field != c.field {
+			t.Errorf("%s: %v", c.to, err)
+		}
+	}
+	// Not on a program target.
+	_, err = parse([]byte("[[targets]]\nname = \"m\"\nsources = [\"m.bas\"]\ninterleave = 5\n"), t.TempDir(), false)
+	if ve, isVE := err.(*ValidationError); !isVE || ve.Issues[0].Key != "prj_disk_fields" {
+		t.Errorf("non-disk target: %v", err)
+	}
+}

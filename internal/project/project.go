@@ -61,8 +61,9 @@
 //	disk_id = "01"                 # two characters
 //	tracks = 35                    # .d64: 35 (default) or 40; .d71: 70; .d81: 80
 //	error_info = false             # append the error bytes (all "no error")
+//	interleave = 10                # sector interleave of the files (default: the DOS one)
 //	programs = [{ target = "main", name = "game" }]   # name is optional
-//	files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]
+//	files = [{ path = "data/level1.bin", name = "level1", type = "seq", interleave = 15 }]
 //
 // A cartridge target (language "cart", or an output that ends in .crt) writes
 // a .crt image with the built-in writer (internal/cart). It lists what goes
@@ -229,12 +230,15 @@ type Target struct {
 	// toolchain.ExomizerOption are accepted, and only with pack = "exomizer".
 	PackOptions []string `toml:"pack_options"`
 	// The next six apply to disk targets (language "disk").
-	DiskName  string        `toml:"disk_name"`  // default: the target name
-	DiskID    string        `toml:"disk_id"`    // default "01"
-	Tracks    int           `toml:"tracks"`     // .d64: 35 (default) or 40; .d71: 70; .d81: 80
-	ErrorInfo bool          `toml:"error_info"` // append the error bytes to the image
-	Programs  []DiskProgram `toml:"programs"`   // PRG outputs of other targets
-	Files     []DiskFile    `toml:"files"`      // data files of the project
+	DiskName  string `toml:"disk_name"`  // default: the target name
+	DiskID    string `toml:"disk_id"`    // default "01"
+	Tracks    int    `toml:"tracks"`     // .d64: 35 (default) or 40; .d71: 70; .d81: 80
+	ErrorInfo bool   `toml:"error_info"` // append the error bytes to the image
+	// Interleave is the sector interleave of the files of a disk target;
+	// 0 is the DOS default. A program or file can set its own.
+	Interleave int           `toml:"interleave"`
+	Programs   []DiskProgram `toml:"programs"` // PRG outputs of other targets
+	Files      []DiskFile    `toml:"files"`    // data files of the project
 	// TapeNTSC records a .tap with NTSC pulse lengths (default PAL).
 	TapeNTSC bool `toml:"tape_ntsc"`
 	// The next three apply to cartridge targets (language "cart").
@@ -336,6 +340,8 @@ const (
 type DiskProgram struct {
 	Target string `toml:"target"`
 	Name   string `toml:"name"` // name on the disk; default: the target name
+	// Interleave overrides the target's sector interleave; 0 keeps it.
+	Interleave int `toml:"interleave"`
 }
 
 // DiskFile puts a project file on a disk.
@@ -343,6 +349,8 @@ type DiskFile struct {
 	Path string `toml:"path"`
 	Name string `toml:"name"` // name on the disk; default: the file name without its extension
 	Type string `toml:"type"` // prg, seq, usr or del; default prg for .prg files, else seq
+	// Interleave overrides the target's sector interleave; 0 keeps it.
+	Interleave int `toml:"interleave"`
 }
 
 // DiskFormat is the image format of a disk target: the extension of its
@@ -715,8 +723,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkDisk(t, field, root, fold, add, addErr)
-		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || t.TapeNTSC || len(t.Programs) > 0 || len(t.Files) > 0 {
-			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, tape_ntsc, programs and files apply to language \"disk\" only")
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || t.Interleave != 0 || t.TapeNTSC || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, interleave, tape_ntsc, programs and files apply to language \"disk\" only")
 		}
 		if t.Language == LangCart {
 			if len(t.Sources) > 0 {
@@ -996,6 +1004,13 @@ func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr fun
 	if t.Tracks == 0 {
 		t.Tracks = format.DefaultTracks()
 	}
+	maxInter := disk.MaxInterleave(format)
+	checkInter := func(f string, n int) {
+		if n < 0 || n > maxInter {
+			add(f, "prj_disk_interleave", fmt.Sprint(maxInter), "interleave must be 1 to %d", maxInter)
+		}
+	}
+	checkInter(field+".interleave", t.Interleave)
 	if _, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: format}); err != nil {
 		switch {
 		case errors.Is(err, disk.ErrBadTracks):
@@ -1040,6 +1055,7 @@ func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr fun
 			pr.Name = pr.Target
 		}
 		use(f+".name", pr.Name)
+		checkInter(f+".interleave", pr.Interleave)
 	}
 	for j := range t.Files {
 		df := &t.Files[j]
@@ -1063,6 +1079,7 @@ func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr fun
 			add(f+".type", "prj_disk_type", fmt.Sprintf("%q", df.Type), "unknown file type %q (prg, seq, usr, del)", df.Type)
 		}
 		use(f+".name", df.Name)
+		checkInter(f+".interleave", df.Interleave)
 	}
 }
 
@@ -1180,8 +1197,8 @@ func errIssue(field string, err error) Issue {
 // checkTape validates a target whose output is a .t64 or a .tap and fills in
 // defaults. A tape holds PRG files only.
 func checkTape(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
-	if t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo {
-		add(field, "prj_tape_fields", "", "disk_id, tracks and error_info do not apply to a tape")
+	if t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || t.Interleave != 0 {
+		add(field, "prj_tape_fields", "", "disk_id, tracks, error_info and interleave do not apply to a tape")
 	}
 	switch t.TapeFormat() {
 	case "t64":
@@ -1236,6 +1253,9 @@ func checkTape(t *Target, field, root string, fold bool, add addFunc, addErr fun
 			pr.Name = pr.Target
 		}
 		use(f+".name", pr.Name)
+		if pr.Interleave != 0 {
+			add(f+".interleave", "prj_tape_fields", "", "disk_id, tracks, error_info and interleave do not apply to a tape")
+		}
 	}
 	for j := range t.Files {
 		df := &t.Files[j]
@@ -1255,6 +1275,9 @@ func checkTape(t *Target, field, root string, fold bool, add addFunc, addErr fun
 			add(f+".type", "prj_tape_type", fmt.Sprintf("%q", df.Type), "only PRG files can go on a tape, not %q", df.Type)
 		}
 		use(f+".name", df.Name)
+		if df.Interleave != 0 {
+			add(f+".interleave", "prj_tape_fields", "", "disk_id, tracks, error_info and interleave do not apply to a tape")
+		}
 	}
 }
 

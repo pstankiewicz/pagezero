@@ -1,4 +1,4 @@
-targets[1]: disk_id, tracks and error_info do not apply to a tape
+targets[1]: disk_id, tracks, error_info and interleave do not apply to a tape
 targets[1].tape_ntsc: tape_ntsc applies to a .tap output only
 targets[1].disk_name: tape name is longer than 24 characters
 targets[1].programs[1].name: the name "main" is already used by targets[1].programs[0].name

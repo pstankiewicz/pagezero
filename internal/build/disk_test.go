@@ -276,3 +276,43 @@ func TestBuildDiskD71AndD81(t *testing.T) {
 		}
 	}
 }
+
+// chainSectors follows the chain of a file of a .d64 and returns its sectors.
+func chainSectors(img []byte, t, s int) []int {
+	var out []int
+	for t != 0 && len(out) < 100 {
+		out = append(out, s)
+		off := 0
+		for i := 1; i < t; i++ {
+			off += disk.SectorsPerTrack(i)
+		}
+		off = (off + s) * 256
+		t, s = int(img[off]), int(img[off+1])
+	}
+	return out
+}
+
+func TestBuildDiskInterleave(t *testing.T) {
+	src := strings.Replace(diskProject, `disk_id = "ab"`, "disk_id = \"ab\"\ninterleave = 15", 1)
+	src = strings.Replace(src, `name = "SAVE", type = "usr"`, `name = "SAVE", type = "usr", interleave = 3`, 1)
+	src = strings.Replace(src, `name = "level1"`, `name = "level1", interleave = 0`, 1)
+	p := newProject(t, src, diskFiles())
+	res, err := Build(context.Background(), p, "game", diskOpts())
+	if err != nil || !res.OK {
+		t.Fatalf("%v %+v", err, res)
+	}
+	img, _ := os.ReadFile(res.Output)
+	im, err := disk.Open(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, _ := im.Entries()
+	// level1 has 3 blocks; its interleave is the target's 15.
+	got := chainSectors(img, ents[1].Track, ents[1].Sector)
+	if len(got) != 3 || (got[1]-got[0]+21)%21 != 15 && (got[1]-got[0]+21)%21 != 14 {
+		t.Errorf("level1 chain %v", got)
+	}
+	if got[1] == got[0]+1 || got[1] == got[0]+10 {
+		t.Errorf("level1 uses a default interleave: %v", got)
+	}
+}

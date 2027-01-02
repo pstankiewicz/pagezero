@@ -20,6 +20,7 @@ type Image struct {
 	lo, hi   int // tracks the BAM covers (all tracks, or those of a partition)
 	readOnly bool
 	depth    int // partition nesting
+	inter    int // file interleave for the next allocations; 0 is the default
 }
 
 // Info about the layout of the image.
@@ -523,6 +524,9 @@ func (im *Image) Partition(i int) (*Image, error) {
 
 // interleave of file data and of the directory.
 func (im *Image) fileInterleave() int {
+	if im.inter > 0 {
+		return im.inter
+	}
 	if im.g.format == D81 {
 		return 1
 	}
