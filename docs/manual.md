@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.10.7. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.10.8. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -614,6 +614,14 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   replaces the target's `disk8` and `drive8` keys (the target keys table), which
   apply when the call gives neither. They are part of what a reused VICE must
   have been started with; VICE only. `game_test` takes the same arguments.
+- `drive` (`drive8`: `"off"` or `"on"`): switches drive 8 of the running VICE
+  off or back on while the program keeps running, to see what a program does
+  when a load breaks off. Off, a KERNAL LOAD or OPEN on device 8 fails with
+  DEVICE NOT PRESENT (error 5, carry set); on, the drive answers again with the
+  same disk. It sets VICE's `Drive8TrueEmulation` resource and leaves the drive
+  type and the disk alone (setting the type to 0 would detach the disk). It
+  refuses when nothing runs, when the run has no drive 8 (`drive8: "none"`),
+  when the drive is already in that state, and on the built-in emulator.
 - `run` starts VICE without the host keyboard unless `host_keys` is true: an
   empty keymap and no keyboard joystick, so keys meant for another program
   (Escape is RUN/STOP) cannot reach the C64 while the VICE window has the
@@ -928,6 +936,8 @@ monitor and the text remote monitor) belong to PageZero. A second client, such a
   it. The target's `disk8` and `drive8` keys (or the same arguments of the call)
   put a disk in drive 8 or switch it off; every test file gets a fresh copy of
   the disk, so a program that writes to it leaves the project's image alone.
+  An `[[input]]` step `drive8 = "off"` (or `"on"`) at a frame switches drive 8
+  off or back on there, as the `drive` tool does (see docs/game-tests.md).
   Each file runs on the target it names with `target` (built once per target);
   a file without one runs on the target of the call, or the first. If the call
   names a target, a file that names another one is an error row. Assertions
@@ -1424,6 +1434,9 @@ PageZero. The full list is in `CHANGELOG.md`.
 - 1.10.7 (2026-12-29): cartridge chip `offset`, `length` and `spread`, `disk8`
   and `drive8` for `run`, `game_test` and targets, game tests for cartridges,
   `host_keys`, and BREAK reported at the start of `run`.
+- 1.10.8 (2027-01-01): a cartridge run in VICE attaches a private copy, so the
+  built `.crt` never changes; MCP `drive` and the game test step
+  `drive8 = "off"`/`"on"`; a VICE with drive 8 switched off is not reused.
 
 
 ## 4. A first session
@@ -8558,7 +8571,9 @@ A `path` that is the `output` of another target builds that target first, so
 the cartridge never takes an old copy (like `needs`, each target once).
 
 Build and Run on a program that is an input of a cartridge target builds and
-runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
+runs the cartridge (`-cartcrt`) from a private temporary copy, so what VICE
+writes back when it ends (an EasyFlash image, flash writes) never changes the
+built `.crt`. Debug starts it under the debugger. The
 EasyFlash API (EAPI) is not shipped; give your own image with `eapi = "path"`
 and it is checked (768 bytes, signature `eapi`) and placed at `$B800` of bank 0.
 `dinamic`, `funplay` and `gmod2` are fixed-size (128K, 128K, 512K) and always

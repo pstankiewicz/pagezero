@@ -316,6 +316,22 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 			return nil, fmt.Errorf("vice: keymap: %w", err)
 		}
 	}
+	// VICE writes some cartridges back when it ends: it gets copies.
+	cfg, prog, cartDirs, err := cartCopies(cfg, prog)
+	if err != nil {
+		if keysDir != "" {
+			os.RemoveAll(keysDir)
+		}
+		return nil, fmt.Errorf("vice: cartridge copy: %w", err)
+	}
+	cleanup := func() {
+		if keysDir != "" {
+			os.RemoveAll(keysDir)
+		}
+		for _, d := range cartDirs {
+			os.RemoveAll(d)
+		}
+	}
 	args := cfg.args(port, textPort, prog)
 	if slices.Contains(cfg.ExtraArgs, identityOption) {
 		nonce = "" // the caller set it: only ping
@@ -324,9 +340,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	}
 	dir, err := cfg.workDir()
 	if err != nil {
-		if keysDir != "" {
-			os.RemoveAll(keysDir)
-		}
+		cleanup()
 		return nil, err
 	}
 	out := &tail{}
@@ -344,8 +358,8 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		stopTimeout: cfg.stopTimeout(),
 		exited:      make(chan struct{}),
 	}
-	if keysDir != "" {
-		go func() { <-s.exited; os.RemoveAll(keysDir) }()
+	if keysDir != "" || len(cartDirs) > 0 {
+		go func() { <-s.exited; cleanup() }()
 	}
 
 	// Start and wait from one goroutine pinned to its OS thread: on Linux

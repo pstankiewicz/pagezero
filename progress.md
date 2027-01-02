@@ -119,3 +119,4 @@ history of this file.
 - 2026-12-27: release 1.10.5 prepared (MCP export_listing, slimmer listing, defines/profile for release builds, run boot attach and type_after_boot, data-only preload items, implicit consts from defines, read_memory to a file, type_in_check, game test joystick fix (RAM under CIA), include-scope fix for undefined-name warnings)
 - 2026-12-28: release 1.10.6 prepared (MCP screen border, vicii_model for run/game_test, [emulator] vicii_model setting)
 - 2026-12-29: release 1.10.7 prepared (cartridge chip offset/length/spread, disk8/drive8, game tests for cartridges, MCP VICE host_keys and BREAK at start, pause-first message for read_memory/registers)
+- 2027-01-01: release 1.10.8 prepared (cartridge runs use a private copy with write-back off, MCP drive tool and game test drive8 step, VICE with drive 8 off not reused)

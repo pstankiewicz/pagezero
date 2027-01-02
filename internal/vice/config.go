@@ -374,6 +374,7 @@ func (p Program) resolve() (Program, error) {
 //	-windowxpos/-windowypos/-windowwidth/-windowheight
 //	                       the remembered window (Config.Window)
 //	-cartcrt FILE          a cartridge image, instead of -autostart
+//	+easyflashcrtwrite ... cartridge write-back off (cartWriteOffArgs)
 //	-autostart FILE        the program
 func (c Config) args(port, textPort int, p Program) []string {
 	a := []string{
@@ -427,6 +428,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if c.Cartridge.Path != "" || p.Kind == KindCart {
+		a = append(a, cartWriteOffArgs...)
 	}
 	if c.NoDrive8 {
 		a = append(a, "-drive8type", "0")

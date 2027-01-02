@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pagezero/internal/preload"
+	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -394,6 +395,12 @@ func (d *Driver) Type(ctx context.Context, text string) error {
 		text = text[n:]
 	}
 	return nil
+}
+
+// SetDrive8 implements [Machine]: the emulator is stopped at the frame
+// boundary, so the resource change needs no resume.
+func (d *Driver) SetDrive8(ctx context.Context, off bool) error {
+	return vice.SetDrive8(ctx, d.c, off)
 }
 
 // SetJoy implements [Machine].
