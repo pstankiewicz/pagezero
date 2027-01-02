@@ -233,11 +233,14 @@ func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string,
 		case err != nil:
 			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, errText(err)))
 			fail++
-		case len(res.Failures) > 0:
+		case res.Failed > 0 || len(res.Failures) > 0:
 			fail++
 			for _, f := range res.Failures {
 				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_fail", name,
 					strconv.Itoa(f.Frame), f.What, f.Got, f.Want))
+			}
+			if res.Truncated() {
+				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_more", name, strconv.Itoa(res.Failed-len(res.Failures))))
 			}
 		default:
 			pass++
@@ -285,6 +288,8 @@ func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
 		return s.tr.TF("gt_pass", map[string]any{"Name": arg(0), "Frames": arg(1), "Asserts": arg(2), "Time": arg(3)}), true
 	case "gt_fail":
 		return s.tr.TF("gt_fail", map[string]any{"Name": arg(0), "Frame": arg(1), "What": arg(2), "Got": arg(3), "Want": arg(4)}), true
+	case "gt_more":
+		return s.tr.TF("gt_more", map[string]any{"Name": arg(0), "More": arg(1)}), true
 	case "gt_err":
 		return s.tr.TF("gt_err", map[string]any{"Name": arg(0), "Err": arg(1)}), true
 	case "gt_shot":

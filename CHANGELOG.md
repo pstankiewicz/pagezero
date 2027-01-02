@@ -10,6 +10,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- A game test with many failing assertions no longer loses the rest silently. The replay counts all failed assertions and lists the first 256 (was 16); MCP `game_test` gives `failed_asserts` and `failures_truncated` per file, and Problems shows a line "...and N more failures" when the list was cut.
+
 ## [1.10.8] - 2027-01-01
 
 ### Added
