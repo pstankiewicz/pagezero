@@ -10,6 +10,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.10.9] - 2027-01-02
+
 ### Added
 
 - Disk targets: `interleave` sets the sector interleave of the files of a `.d64`, `.d71` or `.d81` (default: the DOS one), and `interleave` on a `programs` or `files` entry overrides it for that entry, for games whose own loader expects another sector spacing. Manual 16.1.
